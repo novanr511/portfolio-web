@@ -1,87 +1,75 @@
 ---
 title: "AI Watermarking Explained"
-description: "Watermarking for LLM text is a statistical control, not a proof. Read how detection scores map to governance decisions, a worked example, and the limits."
-date: 2026-11-18
+description: "A watermark is a statistical test, not proof of authorship. What keyed detection can and cannot show, and what to decide when no scheme was deployed here."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - AI
-  - Method
-  - Content provenance
-  - Verified
+  - Evaluation
+  - Machine Learning
+  - RAG
 ---
 
-<Lead>
-Teams that publish machine-generated text often need a way to say where it came from. Plain text carries no provenance, and detectors that inspect finished text without cooperating with the generator are unreliable. Watermarking takes a different route: it puts a signal into the text as it is produced, so that provenance can be tested later.
-</Lead>
+Published text carries no provenance by itself. A watermark tries to change that by adding a signal during generation, so a verifier can test it later. The claim such a test supports is narrower than most discussions suggest. Scope note: I deployed no watermarking scheme, ran no detection experiment, and built no voice agent. The first-hand AI-governance artifacts available here are a retrieval agent's numeric consistency check, a default-deny consent setting, and a human-reviewed editorial pipeline. They are decisions about defaults and accountability, not measurements of any watermark.
 
-**Direct answer:** An LLM watermark is a statistical signal added during generation by nudging token choices toward a keyed subset, then recovered by a test that compares observed token frequencies with chance. The Kirchenbauer paper reports a detectable signal; the NIST AI Risk Management Framework describes how to govern such a control. The result is evidence of provenance, not a guarantee of authorship, and detection needs the generation process under your control.
+## What does a text watermark actually do?
 
-**Delta:** This article adds a governance mapping beyond the sources: it maps a detector's statistical score to a documented risk decision, with claim status explicit.
+A keyed watermark changes generation, not the finished document. Before a token is sampled, a hash of recent context partitions the vocabulary, and a small logit bias nudges sampling toward one part. A verifier holding the key counts those tokens and compares the count with chance. The output is a statistic, not a verdict.
 
-## The mechanism
+Kirchenbauer and colleagues introduced this green-list construction in 2023: a randomised set of tokens is chosen before each word, softly promoted during sampling, and recovered by a statistical test with interpretable p-values. The paper reports negligible impact on text quality and detection without access to the model API or parameters, provided the verifier has the key and the algorithm. That last condition is the one summaries tend to omit.
 
-The Kirchenbauer method operates at decoding time. A hash of the recent token context partitions the vocabulary into a green list and a red list. During sampling, a small bias is added to the logits of green-list tokens, so a watermarked model is slightly more likely to choose them. A detector that knows the key and the hash rule recounts how many tokens fall in the green list and compares that count with what chance would predict, producing a z-score. The practical consequence is that detection is statistical: it returns <Mark>a score and a p-value, not a yes-or-no label</Mark>, and it only works when the same key and algorithm are available at detection time.
+The mechanism matters because it determines what evidence exists. A style classifier asks whether text resembles a reference corpus; its score is distance from a training distribution. A watermark asks whether the token distribution matches what a known key would have produced. The second question has an explicit null model, which is why a false-positive rate can be stated at all. Neither question is about truth or authorship, and the distinction between them is the thread through everything below.
 
-<Figure src="/images/articles/inline/ai-watermarking-explained-1.png" alt="A flow from a keyed green-list bias at token sampling to a detector z-score, error-rate measurement on local content, and an owned threshold that triggers a documented action." caption="Conceptual: a watermark yields a score; governance gives it meaning." />
+## What does the statistical test actually prove?
 
-That statistical nature creates a tunable trade-off. A stronger bias makes the signal easier to detect but can nudge word choice enough to degrade quality; a weaker bias preserves fluency but shrinks the signal. The paper reports that the watermark can survive some edits, but rewriting, translation, or regenerating the passage can weaken or remove it. The practical consequence is that a watermark is a deterrent and a forensic aid, not a tamper-proof seal. A team should expect a probability of detection that depends on text length and on how much the text has been changed.
+Under the null that no green-list bias was applied, the count of green tokens is roughly binomial. Standardising it gives a z-score; a small p-value says the observed sequence is unlikely under that null. That is evidence the keyed method was used, conditional on the null being the right model of the text.
 
-The NIST AI Risk Management Framework supplies the surrounding discipline. It organizes risk work into four functions - Govern, Map, Measure, and Manage - and treats transparency and provenance as part of managing AI risk. The practical consequence is that a watermark is one control inside a risk process, not a standalone answer. Under Measure, the team records false-positive and false-negative rates; under Govern, it assigns ownership of the key and the decision threshold; under Manage, it decides what action a detection triggers.
+Concretely, if γ is the green-list fraction, T the token count, and g the observed green tokens, the paper's statistic is (g − γT) divided by the square root of Tγ(1 − γ). Under the assumed null, that quantity behaves approximately like a standard normal for long enough text, so a one-sided threshold maps to a p-value. Set the threshold at 0.01 and, if the null is true and the assumptions hold, about one in a hundred unmarked passages will cross it.
 
-The two sources connect at a point neither states directly. The watermark produces a statistic; the risk framework supplies a place to decide what that statistic means for a given use case.
+Every clause in that sentence carries weight. The tokenisation must match, the key and hash rule must be the ones used at generation, the vocabulary partition must be the same, and the passage must be long enough for the approximation to be useful. The null is a model of chance, not a fact about the world. When those conditions are wrong, the stated false-positive rate is a number on paper, not a property of the detector you are running.
 
-<KeyPoint>
-A detection score becomes actionable only when someone owns the threshold and records the error rates behind it.
-</KeyPoint>
+## What can a watermark never prove?
 
-Neither source supplies a universal threshold, so any specific cutoff is local and must be marked as inferred. The output is a mapping from a detection score to a documented action, with the statistic and the decision kept separate.
+A p-value is not the probability that a person wrote the text. It does not establish authorship, intent, quality, truth, or which model produced a passage. An absent mark does not prove human authorship, and a present mark does not identify an individual. Those are category errors, not edge cases.
 
-## A worked example
+A p-value conditions on the null and reports how surprising the data would be if it were true. The question people want answered is the reverse: how likely is the null given the data? Converting one to the other needs a base rate and a likelihood under the alternative, neither of which the watermark supplies on its own.
 
-The following is hypothetical and illustrative. A team publishes AI-assisted product descriptions and wants readers to be able to verify provenance. Three checks decide the approach. First, do they control generation? They run their own decoding stack, so they can apply the green-list bias and hold the key. Second, what are the error rates on their own content? They run the detector on a held-out set of human-written and generated descriptions and record false positives and false negatives rather than assuming published figures transfer. Third, what does a detection warrant? They set a threshold that triggers human review, not automatic rejection. The outcome is a documented control with an owned key and a measured error rate. The numbers are hypothetical; the verification method is the contribution.
+The base-rate effect is easy to feel and hard to estimate without numbers, so here is an ASSUMED illustration. Imagine 100,000 passages of which 1 in 1,000 is genuinely marked, and a detector with a 1% false-positive rate and perfect sensitivity. DERIVED: about 100 true marks and about 999 false flags, so roughly 91% of the flags are wrong. Those figures are arithmetic on invented inputs; no detection run produced them, and no local base rate was measured. A small false-positive rate is not the same thing as a trustworthy flag when the marked class is rare.
 
-## Evidence status
+## Why do key control and editing limits matter?
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| Watermark biases token sampling toward a keyed green list | `source-reported` | Kirchenbauer et al. | 2026-11-18 | Method revised |
-| AI RMF organizes risk work into Govern, Map, Measure, Manage | `source-reported` | NIST AI RMF | 2026-11-18 | Framework version changes |
-| Detection threshold is a governed local decision | `inferred` | Derived from the sources | 2026-11-18 | Use case or risk tolerance changes |
+Detection needs cooperation at generation time and a secret key at verification. A team calling a third-party API without logit access cannot apply this method. Rewriting, translation, or summarisation can erode the mark, and a leaked key lets others forge or remove it. The signal is fragile, not tamper-proof.
 
-The first two rows are factual claims taken directly from the sources. The third is an inference, because neither source fixes a detection threshold for a particular use case. Recheck the method claim when the watermark algorithm changes, the framework claim when the NIST document is revised, and the inferred claim when the use case or risk tolerance changes.
+The Kirchenbauer paper treats robustness and security as part of the method, not as footnotes. Short passages are weak because there are too few tokens for the statistic to separate from chance. A paraphrase changes the surface distribution the verifier counts. An adversary who knows the scheme can steer tokens deliberately. None of that makes the watermark useless; it makes the question of whether it survives the edits your text actually undergoes the decisive one.
 
-## What it cannot do
+The NIST adversarial-ML taxonomy is useful here for naming the attacker's capability rather than for scoring a deployment. A watermark is a control with an attack surface, and that surface includes people who can see the key. Treat key storage and rotation as part of the control, not as an administrative detail. If you do not own the decoding step, you cannot claim the control exists at all.
 
-A watermark cannot prove authorship. The detector returns a statistic, and a statistic carries error. A low p-value is evidence that text was generated with the keyed method, not proof that a particular person or model produced it, and a high score cannot rule out generation that simply missed the key. Treating a detection as a verdict is a category error: it answers how surprising the token distribution is under a model of chance, not who wrote the text. Anyone using the signal in a consequential decision has to keep that distinction visible.
+## How does a score become a governance decision?
 
-The hidden cost is operational. Watermarking requires control of the generation stack, because the bias must be applied while tokens are sampled. Teams that call a third-party API with no access to logits cannot apply this method at all. Keys must be generated, stored, rotated, and protected, and a leaked key lets others remove or forge the signal. There is also a quality cost: a strong enough bias to survive paraphrasing can make word choice measurably worse. These costs are paid in engineering time and in a small, continuous tax on output quality.
+A score becomes actionable only when someone owns the threshold and records the measured error rates. In the NIST framework, Govern assigns key and decision ownership, Measure records false positives and negatives on your own text, and Manage defines what a match triggers. Without that, a p-value is an orphan.
 
-<Trap>
-The main failure mode is assuming the signal survives real-world editing.
-</Trap>
+The AI Risk Management Framework organises risk work into Govern, Map, Measure and Manage, and is voluntary rather than a certificate. Its value here is structural: it says where the decisions around a statistic belong. The watermark supplies a number; the framework supplies a place to record who chose the threshold and why.
 
-Paraphrasing, translation, summarization, and simple rewriting can all erode it. Detection is also weaker on short passages, where there are too few tokens for the statistic to separate from chance. An adversary who knows the scheme can deliberately steer tokens back toward the red list. The practical question is not whether the watermark works on clean output, but whether it still works after the text has been edited as it will be in practice.
+The first-hand artifacts on this site show the same shape without pretending to validate it. The editorial pipeline separates drafting from verification, gives a reviewer power to fix or reject, and promotes only approved work. Consent Mode denies storage by default until a decision changes it. The retrieval agent's audit checked numbers against retrieved files and could not check the files against reality. Each is a decision about ownership, default, or independence — and each has untested effectiveness. They justify a way of writing down a watermark policy, not a claim that any watermark worked. For the wider framing, see [Responsible AI](/articles/responsible-ai-ethics-fairness-and-regulatory-compliance).
 
-There is a boundary around what the method covers. It marks text only when the generator cooperates by applying the bias. It cannot detect output from an unrelated model, cannot identify intent, and cannot settle a copyright or plagiarism dispute. It does not replace a provenance record that logs which system produced a document and under what policy. A watermark is <Mark>a hint embedded in the text</Mark>; a provenance ledger is an external record. Conflating the two overstates what a statistical mark can carry.
+## What would an honest deployment test require?
 
-Because models, decoding strategies, and content change, the signal and its error rates need periodic review. A threshold that was safe on last year's model may produce different false-positive rates on a new one. The key and the decision rule should be owned by a named party, with a recorded recheck condition. Without that record, a future reader cannot tell whether a detection policy was deliberate or inherited by default. The evidence and the decision must be <Mark>revisited together</Mark>.
+Control the generation stack, hold a rotatable key, measure false positives and negatives on a held-out set of your own text, then set a threshold that triggers review rather than rejection. Test the mark after the edits your text undergoes. If any piece is missing, you have a demo, not a control.
 
-<PullQuote>
-The counterargument that watermarking is fair as a low-cost deterrent is incomplete when a detection score is treated as proof of authorship in a high-stakes decision.
-</PullQuote>
+Take an ASSUMED test set of 10,000 passages, half marked and half unmarked. Suppose the detector flags 4,900 of the marked and 60 of the unmarked passages (ASSUMED counts). DERIVED: a false-negative rate of 2.0% (100 of 5,000) and a false-positive rate of 1.2% (60 of 5,000). Those rates are arithmetic on invented inputs. No detector was run, no text was generated, and no threshold was chosen here.
 
-## A decision test
+What the illustration shows is the discipline, not the answer. Measure on your own corpus because published figures come from another model, another tokenizer, and another editing pipeline. Set the threshold against the cost of a false accusation, not against a target that looks good in a demo. Route matches to a person who can consider drafts and writing history. Then recheck when the model or the editing workflow changes, because a rate measured on one version does not describe the next.
 
-1. Do you control the generation step where the bias must be applied?
-2. Is the watermark key owned, stored, and rotatable by a named party?
-3. Have you measured false-positive and false-negative rates on your own content?
-4. Does the signal survive the edits your text actually undergoes?
-5. Is the detection threshold a recorded decision, not a default?
-6. Does a detection trigger review rather than an automatic verdict?
-7. Is there a recheck condition tied to model or policy changes?
+## What is the decision test before relying on a watermark?
 
-A watermark is useful when the statistic and the decision it drives are both documented. The test keeps provenance evidence separate from the governance choice that acts on it, so a reviewer can see who owns the key, what the measured error rates were, and when the threshold must be revisited. For further reading, see [Responsible AI](/articles/responsible-ai-ethics-fairness-and-regulatory-compliance).
+Decide whether you control generation, whether the mark survives your editing workflow, whether the measured error rates suit the decision it triggers, and who owns the key and threshold. Keep provenance records separate from statistical marks. If the case rests on treating a p-value as proof, do not rely on it.
+
+Run the test as a sequence, because the first failure makes the rest academic. No control of decoding means no watermark, whatever a vendor's dashboard says. No survival through ordinary editing means no forensic value after publication. No measured error rates means no basis for a threshold. No named owner means no one to revisit it when the model changes.
+
+A provenance ledger is worth keeping beside the mark. It records which system produced a document, under what policy, and when, and it does not depend on the token distribution surviving a paraphrase. Conflating the two overstates what a statistical mark can carry. This article contains no watermarking deployment, no detection experiment, and no local false-positive rate; the only first-hand evidence is governance configuration and process. That boundary is the decision. For a related treatment of detector scores, see [AI Content Detection](/articles/ai-content-detection-what-it-can-and-cannot-prove).
 
 ## References & Further Reading
 
-- John Kirchenbauer et al., 2023. [A Watermark for Large Language Models](https://arxiv.org/abs/2301.10226) — A statistical watermarking method for generated text, with which it can and cannot prove.
-- NIST, 2023. [AI Risk Management Framework | NIST](https://www.nist.gov/itl/ai-risk-management-framework) — The governance framework referenced in AI risk and compliance work.
+- John Kirchenbauer et al., 2023. [A Watermark for Large Language Models](https://arxiv.org/abs/2301.10226) — a keyed green-list watermark with interpretable p-values, and a discussion of robustness and security.
+- Vinu Sadasivan et al., 2023. [Can AI-Generated Text be Reliably Detected?](https://arxiv.org/abs/2303.11156) — limits of text detectors, adversarial edits and false positives.
+- NIST, 2023. [AI Risk Management Framework 1.0](https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.100-1.pdf) — govern, map, measure and manage as a frame for recording control decisions.
+- NIST, 2025. [AI 100-2 E2025: Adversarial Machine Learning — A Taxonomy and Terminology of Attacks and Mitigations](https://csrc.nist.gov/pubs/ai/100/2/e2025/final) — formal categories for naming attacker capability and mitigations.

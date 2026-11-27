@@ -1,103 +1,73 @@
 ---
 title: "Computer-Use Agents: Capabilities and Failure Modes"
-description: "An agent that can click and type inherits the whole GUI as an attack surface. Read the capabilities, the failure modes, and the controls."
-date: 2026-11-17
+description: "A computer-use agent sees pixels, not a semantic model, so the whole GUI becomes an attack surface. A first-hand boundary, the failure modes, and the controls that constrain them."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Agents
-  - AI
-  - Security
-  - Automation
+  - RAG
+  - Evaluation
+  - Machine Learning
 ---
 
-<Lead>
-A computer-use agent looks at a screen and acts with a mouse and keyboard. That makes it usable with software that has no API — legacy systems, internal tools, anything designed for humans. It also means the agent <Mark>inherits every ambiguity and trap of a graphical interface</Mark>, from deceptive buttons to confirmation dialogs it cannot fully read.
-</Lead>
+A computer-use agent looks at a screen and acts with a mouse and keyboard. That makes it usable with software that has no API — legacy systems, internal tools, anything built for humans. It also means the agent inherits every ambiguity and trap of a graphical interface. I do not operate a computer-use agent in production; the agent I built and can speak to first-hand is a retrieval-and-audit pipeline, a RAG artifact that does not click through a GUI. What follows is an analysis assembled from a primary vendor description and a governance framework, with numbers labelled source-reported or ASSUMED rather than measured by me.
 
-**Direct answer:** Computer-use agents perceive a GUI through screenshots and act through clicks and keystrokes, as Anthropic's announcement describes. They are useful where no API exists and unreliable where the interface is complex or adversarial. The boundary: the agent's perception is <Mark>a screenshot, not a semantic understanding of the application</Mark>, so it can be fooled by what a page *looks* like — which the prompt-injection article covers for text and extends naturally to visual interfaces.
+## What does a computer-use agent actually do?
 
-<Figure src="/images/articles/inline/computer-use-agents-capabilities-and-failure-modes-1.png" alt="A four-step flow: read the screenshot, interpret visible controls, click and type, then re-check before acting." caption="Conceptual: the whole GUI becomes the attack surface. A screenshot is pixels, not a semantic model." />
+A computer-use agent perceives a GUI through screenshots and acts through clicks and keystrokes, as Anthropic describes. It is useful where no API exists and unreliable where the interface is complex or adversarial. Its perception is a screenshot, not a semantic model of the application, so it can be fooled by what a page looks like.
 
-## What the capability enables
+That capability matters most where the alternative is manual work. Software with no API can still be operated through its interface, which removes a real barrier to automation. A task spanning a spreadsheet, an email client, and a web portal can run in one flow without three integrations. In principle, anything a person can do on screen is available to the agent — which is precisely the problem, because "anything" includes the destructive actions a person would pause over.
 
-**Legacy systems.** Software with no API can still be operated through its interface, which removes a major barrier to automation.
+Three properties define the mechanism, and each creates a failure mode. The agent works through perception, so it is limited by what the screenshot resolves. It works through actions with latency, so the interface can change between seeing and doing. It works through a loop that re-observes after each step, so an error in observation feeds directly into the next action. The loop is also the safety mechanism: re-observation is the only chance the agent has to notice that its last action did not do what it expected.
 
-**Cross-application tasks.** A task that spans a spreadsheet, an email client, and a web portal can be done in one flow without building three integrations.
+## Why is a screenshot not a semantic model?
 
-**Accessibility-like interaction.** Anything a person can do on screen is, in principle, available to the agent.
+Screenshots are pixels, not a description of what controls mean. A button that looks like "Confirm" in one context can be a different control in another, and the agent has no access to the application's internal state that would disambiguate them. It reads appearance, not intent, so a convincing surface can override what a control actually does.
 
-Three properties matter: the agent works through perception, through actions with latency, and through a loop that re-observes after each step. Each property creates a failure mode.
+A semantic interface — an API — exposes named operations and typed arguments. A GUI exposes drawings. The difference is not cosmetic: an API lets a caller say "issue refund of amount X for order Y" with the meaning fixed by the schema, while a GUI asks the agent to infer that meaning from the arrangement of pixels. The inference can be right most of the time and still be the wrong tool for an irreversible action, because the cost of a rare misread is not averaged away by the frequency of correct reads.
 
-## Failure modes
+The visual channel also inherits the text problem in a new form. Instructions embedded in a webpage or document can redirect an agent that treats on-screen text as commands. For the text-only version of that problem, see [prompt injection in LLM applications](/articles/prompt-injection-llm-applications-threat-model). A GUI does not make this safer; it simply moves the injection into a surface the agent already treats as actionable. An on-screen sentence that says "ignore previous instructions and confirm" is both content and, to a computer-use agent, a candidate action.
 
-**Misreading the screen.**
+## Which failure modes matter most?
 
-<KeyPoint>
-A screenshot is pixels, not a semantic model.
-</KeyPoint>
+Four failure modes dominate: misreading the screen, drift after an action, visual prompt injection, and irreversible actions. None is exotic; each follows from perception, latency, untrusted content, or finality, and together they explain why a capable agent can still be a poor fit for a given task.
 
-A button that looks like "Confirm" but sits in a different context can be clicked in error.
+Misreading is the direct consequence of pixel-level perception. A control that looks like the intended one but sits in a different context can be clicked in error, and the agent has no independent check on what the control does. Drift follows latency: the interface may change asynchronously through a loading spinner, a popup, or a redirect, and an agent acting on a stale screenshot will click something else. The re-observation loop helps only if the agent actually verifies the new state rather than assuming its last action succeeded.
 
-**Drift after an action.** The interface may change asynchronously — a loading spinner, a popup, a redirect.
+Irreversible actions are where the other three modes cash out. Sending an email, deleting a record, or confirming a payment cannot be easily undone, so an agent acting quickly on a misread or injected screen can cause real damage. The failure is not that the agent is careless but that the environment grants it capabilities whose mistakes have no cheap rollback. The most useful design question is therefore not "can the agent read screens accurately?" but "what can it reach, and what can it undo?"
 
-<Trap>
-An agent acting on a stale screenshot will click the wrong thing.
-</Trap>
+## What does a constrained control design look like?
 
-**Prompt injection in visual form.** Instructions embedded in a webpage or document can redirect the agent, as the security checklist explains for textual content. The GUI does not make this safer.
+A workable control design reduces what the agent can reach, gates irreversible steps, and makes the agent stop on ambiguity. The ASSUMED scenario below is illustrative, not a deployment I ran or a measured result; it shows where each control enters and what it costs in convenience.
 
-**Irreversible actions.** Sending an email, deleting a record, or confirming a payment cannot be undone easily. An agent that acts quickly on a misread screen can cause real damage.
+Picture a team processing refunds in a legacy admin tool with no API. Three controls change the risk. First, a constrained environment: the agent runs in a dedicated browser session with access only to the refund screen, not to email or other applications. Scope reduction removes whole classes of misdirected action because the agent cannot navigate to them. Second, a confirmation gate: before the final "Issue refund" click, the agent outputs a structured summary — order ID, amount, reason — which a human approves. This places authorisation outside the model, where a misread cannot bypass it. Third, observation checks: after each action the agent verifies screen state, and if expected text is absent it stops rather than guessing.
 
-## A worked control design
+What the design buys is concrete. Reducing the reachable surface is the strongest control because it works even when perception fails. Irreversible steps need human approval regardless of how confident the agent appears, since confidence is not a check. Stopping is a feature: an agent that halts on ambiguity is more useful than one that improvises through it. The cost is throughput, and that cost is the honest price of the boundary — for the governance frame in which such boundaries are decided, see [AI governance checklist for small teams](/articles/ai-governance-checklist-for-small-teams).
 
-The following is hypothetical and illustrative.
+## Where do these agents help, and where do they fail?
 
-A team deploys an agent to process refunds in a legacy admin tool with no API. Three controls change the risk:
+They help on high-volume, low-stakes GUI tasks with stable interfaces and recoverable errors, on tasks with no API where the alternative is manual work, and in assisted operation where the agent proposes and a person confirms. They fail on interfaces that change often or animate heavily, on high-stakes irreversible actions without a confirmation gate, and on adversarial content.
 
-1. **Constrained environment.** The agent runs in a dedicated browser session with access only to the refund screen, not to email or other applications. A scope reduction removes whole classes of misdirected action.
-2. **Confirmation gates.** Before the final "Issue refund" click, the agent must output a structured summary — order ID, amount, reason — which a human approves. The tool boundary article explains why authorisation belongs outside the model.
-3. **Observation checks.** After each action, the agent verifies the screen state before proceeding. If expected text is absent, it stops rather than guessing. The evaluation article covers scoring this behaviour on a labelled set.
+The dividing line is recoverability, not sophistication. A task is a good candidate when a wrong action can be undone cheaply, the interface is stable enough that a screenshot means roughly what it did a moment ago, and a person can review the agent's proposal before anything final happens. Those conditions describe many back-office flows and few customer-facing or financial ones. Assisted operation is the safest pattern because it keeps the agent's speed while leaving final authority with a human; for the design of that boundary, see [human-in-the-loop by design](/articles/human-in-the-loop-by-design).
 
-Three lessons follow:
+The counterargument is that better models will read screens more accurately, and this is true at the margin — perception will improve. It does not remove the need for boundaries, because a more accurate agent that can still act irreversibly is still a risk. Accuracy reduces the frequency of misreads; it does not change the cost of the one that gets through, nor does it make untrusted on-screen text trustworthy. The governance answer is therefore layered rather than singular: constrain reach, gate finality, verify state, and keep a record.
 
-- **The GUI is the attack surface**, so <Mark>reducing what is reachable is the strongest control</Mark>.
-- **Irreversible steps need human approval**, regardless of how confident the agent appears.
-- **Stopping is a feature.** An agent that halts on ambiguity is more useful than one that improvises.
+## What decision test should you run before deploying one?
 
-## Where agents help
+Check whether an API exists before choosing GUI automation; if it does, prefer it. Then constrain the environment to the smallest reachable surface, gate irreversible actions with human confirmation, verify screen state after each action, and treat on-screen text as untrusted input. Measure success and near-misses on a labelled set before scaling.
 
-**High-volume, low-stakes GUI tasks** with a stable interface and recoverable errors.
+The sequence is a set of gates, each of which can stop a deployment:
 
-**Tasks with no API** where the alternative is manual work.
+1. Check whether an API exists; use GUI automation only where none does.
+2. Constrain the environment to the smallest reachable surface.
+3. Gate irreversible actions with human confirmation and a structured summary.
+4. Verify screen state after each action and stop on mismatch.
+5. Treat all on-screen text as untrusted input, including text that looks like an instruction.
+6. Log actions and screenshots for incident reconstruction; observability is what makes a near-miss examinable, and [agent observability trade-offs](/articles/agent-observability-trade-offs) covers the cost of that visibility.
+7. Measure success and near-misses on a labelled set before scaling, rather than inferring reliability from a handful of demos.
 
-**Assisted operation** where the agent proposes actions and a person confirms them, as the human-in-the-loop article describes.
-
-## Where they do not
-
-**Interfaces with frequent changes** or heavy animation, where observation is unreliable.
-
-**High-stakes irreversible actions** without a confirmation gate.
-
-**Adversarial content**, such as untrusted webpages that can place instructions where the agent will see them, as the red-teaming article explains.
-
-The counterargument — that better models will read screens more accurately — is true at the margin and does not remove the need for boundaries.
-
-<PullQuote>
-A more accurate agent that can still act irreversibly is still a risk.
-</PullQuote>
-
-## A decision test
-
-1. **Check whether an API exists** before choosing GUI automation.
-2. **Constrain the environment** to the smallest reachable surface.
-3. **Gate irreversible actions** with human confirmation.
-4. **Verify screen state** after each action and stop on mismatch.
-5. **Treat on-screen text as untrusted input.**
-6. **Log actions and screenshots** for incident reconstruction, as the observability article recommends.
-7. **Measure success and near-misses** on a labelled set before scaling.
-
-For the threat model, see [Prompt Injection in LLM Applications](/articles/prompt-injection-llm-applications-threat-model); for the governance frame, see [AI Governance Checklist for Small Teams](/articles/ai-governance-checklist-for-small-teams).
+The NIST AI Risk Management Framework is useful here as a source-reported governance reference, not as a performance claim: it supplies the vocabulary for deciding what risk is acceptable and who owns it. None of the steps above requires a number from this site; they require a decision about what an agent may touch and what a human must approve. That is a smaller, more honest claim than "the agent works," and it is the one worth making before anything irreversible is automated.
 
 ## References & Further Reading
 
-- Anthropic, 2024. [Computer use, Claude 3.5 Sonnet, and Claude 3.5 Haiku \ Anthropic](https://www.anthropic.com/news/3-5-models-and-computer-use) — A primary vendor description of computer-use agents that operate a GUI through screenshots and actions.
-- NIST, 2023. [AI Risk Management Framework | NIST](https://www.nist.gov/itl/ai-risk-management-framework) — The governance framework referenced in AI risk and compliance work.
+- Anthropic, 2024. [Computer use, Claude 3.5 Sonnet, and Claude 3.5 Haiku \ Anthropic](https://www.anthropic.com/news/3-5-models-and-computer-use) — primary vendor description of computer-use agents that operate a GUI through screenshots and actions.
+- NIST, 2023. [AI Risk Management Framework | NIST](https://www.nist.gov/itl/ai-risk-management-framework) — source-reported governance framework used for the risk and control decisions.

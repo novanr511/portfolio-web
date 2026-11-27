@@ -1,125 +1,74 @@
 ---
 title: "Federated Learning: Privacy-Preserving Distributed Machine Learning"
-description: "Federated learning moves training to the data. Read what it actually protects, where it fails, and why it is more than a distributed system."
-date: 2026-11-16
+description: "Federated learning keeps raw data local. A method-first guide to what the papers support, what they do not, and how to decide with the evidence you actually have."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Federated Learning
   - Machine Learning
-  - Privacy
-  - Distributed Systems
+  - Evaluation
+  - Data Engineering
 ---
 
-<Lead>
-Federated learning is often described as "training on data without collecting it", which is a fair slogan and an incomplete description. The data stays on the devices or institutions that collected it; what moves are model updates. That difference changes where the risk sits — and it turns out that model updates are not as inert as the slogan implies.
-</Lead>
+Federated learning is usually sold as "training on data without collecting it." That slogan is directionally right and incomplete: the data stays where it was collected, but the updates that leave are computed from that data and can carry information about it. The honest question is which property you need, which property a design provides, and what evidence entitles you to claim it. This article answers from the named papers. It reports no federated training experiment of my own — none was run — so every figure about the method comes from a cited source. The one first-hand measurement I invoke is a consistency audit from an unrelated study, used only to illustrate a standard of evidence.
 
-**Direct answer:** Federated learning keeps training data distributed and learns a shared model by aggregating locally computed updates. McMahan et al. describe the motivation precisely: mobile devices hold "a wealth of data suitable for learning models", but that data "is often privacy sensitive, large in quantity, or both, which may preclude logging to the data center". Their method "leaves the training data distributed on the mobile devices, and learns a shared model by aggregating locally-computed updates" through "iterative model averaging". The limitation is that this protects the data from being collected, not necessarily from being inferred — gradients can leak information, and the system has to handle clients that are slow, unreliable, or behave differently from one another.
+## What does federated learning actually protect?
 
-<Figure src="/images/articles/inline/federated-learning-privacy-preserving-distributed-machine-learning-1.png" alt="A four-step flow: keep data local, compute an update, aggregate updates, then add privacy controls." caption="Conceptual: what moves are the model updates. Keeping raw data on device does not make the resulting model private." />
+Federated learning guarantees data locality: raw records stay where they were collected, and only locally computed updates are transmitted. McMahan and colleagues describe leaving training data on devices and learning a shared model by aggregating local updates through iterative model averaging. That protects data from collection, not from inference.
 
-## Why centralising is the default, and why it fails
+A deployment hears "privacy-preserving" and assumes the problem is solved. Three properties are worth separating. Data locality is what federation delivers directly — raw examples are never copied to a server. Update privacy is different: it asks whether a transmitted gradient or parameter delta reveals something about the examples behind it, and it needs additional mechanisms. Inference privacy is different again: it asks what the finished model reveals about the population it learned from, and it survives training. They are independent. Satisfying the first says nothing about the second or third. Write down which one a control actually buys before using the word "private".
 
-The standard ML pipeline assumes data can be moved to a place with compute. That assumption fails in three situations, all of which the founding paper names: the data is privacy-sensitive, it is too large to transfer efficiently, or it is generated on devices that are not continuously connected.
+## Why does centralisation fail, and how does federation respond?
 
-A speech-recognition model improves from the text people type on their phones, and a photo model improves from the images they take. Centralising those examples means copying intimate data into a data centre, which is a legal and ethical problem as well as a technical one. Federated learning changes the direction of travel: send the model to the data, train locally, send back an update.
+The standard pipeline assumes data can move to where compute lives. The founding paper names three breaks: the data is privacy-sensitive, too large to transfer efficiently, or generated on intermittently connected devices. Federation flips the direction — send the model to the data, train locally, return an update — so the constraint is a design input, not a compliance afterthought.
 
-The practical consequence is that the communication pattern is a first-class design constraint. Devices are intermittently available, connections are slow and asymmetric, and the server cannot assume it can query every client on demand. This is why the method is called *communication-efficient* — the number and size of update rounds are part of the objective, not an implementation detail.
+A keyboard model improves from the text people type; a photo model improves from images they take. Copying those examples into a data centre is an ethical and legal decision as much as an engineering one. Once the data cannot be pooled, the question stops being "which model is most accurate on our warehouse?" and becomes "what is the best model we can certify under this constraint?" That reframing is the lens here: decide honestly with the evidence the constraint permits, rather than assuming an unconstrained baseline you do not have. The systems details below are the price of that constraint.
 
-## How the aggregation actually works
+## How does federated averaging work?
 
-The founding method is iterative model averaging: a central server sends the current global model to a selection of clients, each trains locally on its own data, and the server aggregates the resulting updates — typically by averaging weighted by the amount of local data.
+The founding method is iterative model averaging: a server sends the current global model to selected clients, each trains locally, and the server aggregates the results — typically averaging weighted by each client's local data volume. The simplicity is the appeal and the difficulty. Averaging is clean when clients' data follow one distribution; in practice they do not.
 
-That simplicity is the appeal and the source of the difficulty. Averaging works cleanly when clients' data are drawn from the same distribution. In practice they are not. A phone belonging to someone who writes in Japanese produces different language data from one used mostly in English; a hospital's patient mix differs from another's. This <Mark>non-IID</Mark> condition is the field's central technical problem, because averaging updates from heterogeneous clients can produce a global model that is worse than locally trained models.
+A phone used mainly in Japanese produces different language data from one used in English; one hospital's patient mix differs from another's. This non-IID condition is the field's central technical problem, because averaging updates from heterogeneous clients can yield a global model worse than locally trained ones. Li and colleagues' FedProx adds a proximal term that keeps local updates closer to the global model, one concrete response to client drift. The practitioner's question is not "does the algorithm converge?" in the abstract but "converge to what, on clients that look like mine?" — a question the papers frame but cannot answer for your population.
 
-Li et al.'s FedProx addresses one version of the problem by adding a proximal term that keeps local updates closer to the global model. Kairouz et al. survey the field more broadly, framing federated learning's guarantees, privacy limits and open problems — the right starting point for understanding what the method does and does not promise.
+## Can model updates leak the data behind them?
 
-## Privacy is not automatic
+Yes, in some settings. Updates are functions of training examples, and a determined analyst can sometimes reconstruct information from gradients. Zhu and colleagues demonstrate this with gradient leakage. The literature treats it as an open problem, which is why secure aggregation, differential privacy, and metadata handling are combined with the basic protocol rather than assumed away.
 
-<KeyPoint>
-The most important correction to the slogan is this: keeping raw data on device does not make the resulting model private.
-</KeyPoint>
+A useful separation is data locality, update privacy, and inference privacy. The first is structural; the second needs cryptographic or noise-based mechanisms; the third needs model-level analysis that continues after training ends. A design that claims privacy solely because training was federated has answered only the first. The governance framing in [AI Ethics: Responsible Use of Artificial Intelligence](/articles/ai-ethics-responsible-use-of-artificial-intelligence) applies: state the property you actually provide, and let the reader judge whether it is enough.
 
-Updates are computed from data, and a determined analyst can sometimes reconstruct information about the training examples from gradients or parameter changes. The literature on federated learning treats this as an open problem rather than a solved one, which is why secure aggregation, differential privacy, and careful handling of update metadata are often combined with the basic protocol.
+## What does a communication budget look like?
 
-Three distinctions matter for a practitioner:
+Communication, not local compute, dominates the design. Illustrative arithmetic, not a measurement: one million parameters at 32 bits is about four megabytes per update. With ten million devices and one percent selected per round, that is 100,000 × 4 MB = 400 GB of upstream traffic in one round, before compression or retries.
 
-- **Data locality** is what the method guarantees directly. Raw records are not uploaded.
-- **Update privacy** is a separate property that requires additional mechanisms.
-- **Inference privacy** concerns what the final model reveals about the population it was trained on, and it persists after training ends.
+These figures are chosen inputs, not observed traffic, and they are shown so the arithmetic is inspectable. They explain why the founding paper emphasises communication efficiency and why real systems train locally for many steps between rounds. Two levers follow. Reduce what is sent through quantisation, sparsification, or partial layers, accepting approximation error in the aggregate. Reduce how often it is sent through more local epochs, accepting more client drift on non-IID data. Before choosing an architecture, write down both the bytes needed to reach a target accuracy and the wall-clock time implied by the slowest clients; a design that is optimal on accuracy and infeasible on either is not a design.
 
-<Trap>
-A deployment that claims "privacy-preserving" because training is federated has answered only the first of these.
-</Trap>
+## How do cross-device and cross-silo settings differ?
 
-The governance framing in [AI Ethics](/articles/ai-ethics-responsible-use-of-artificial-intelligence) applies here as elsewhere: state the property you actually provide.
+The term covers two settings whose constraints differ enough that methods do not transfer cleanly. Cross-device means millions of intermittent clients with small data and no control over participation; the hard problems are selection bias, stragglers, and communication cost. Cross-silo means a few reliable institutions with substantial data; the hard problems are organisational.
 
-## The systems problems are not smaller
+Kairouz and colleagues treat these as distinct in their survey, and the distinction changes how you read any reported result. A cross-silo technique that requires every participant to finish each round is simply unavailable across millions of phones. Conversely, machinery built for unreliable clients is usually over-engineered for five hospitals with stable links. Because the author ran no federation experiment, this article cannot tell you which setting you are in; only your own inventory of clients, connectivity, and governance can do that.
 
-Federated learning is a distributed system with unusually awkward constraints:
+## What should change your mind about a privacy claim?
 
-**Availability.** Clients may drop out mid-round. An aggregation method that requires every client to respond will not work at scale.
+Treat a green check as consistency evidence, not validity evidence. A public study I worked on published a 193-check audit comparing dashboard and report numbers with pipeline outputs; all passed (figures read 18 November 2026). The study explicitly called it a guarantee of consistency, not of method validity — a boundary worth copying whenever a control turns green.
 
-**Stragglers.** A slow device can determine the round time unless the system is designed to tolerate <Mark>partial participation</Mark>.
+That discipline transfers directly. An audit can confirm that your report matches the files it came from, which is genuinely useful for reproducibility. It cannot confirm that federating was the right method, that your threat model is complete, or that the privacy property you advertise is the one you built. The repository and case study behind that audit are public, which is why the figure is traceable rather than asserted. When a vendor or paper reports a privacy guarantee, ask what would have to be wrong for the check to still pass. If nothing in the check's design could detect the failure you care about, you have consistency, and you should call it that.
 
-**Selection bias.** The clients available at a given time are not a random sample of the population, which can skew the model toward the behaviour of people whose devices are awake and connected.
+## When is federated learning the right choice?
 
-**Communication cost.** Even small updates multiply across millions of devices, so compression, quantisation, and fewer rounds are active research concerns rather than optimisations.
+Federation fits when three conditions hold: the data genuinely cannot be centralised, clients can compute locally, and a shared model justifies the coordination cost. It is the wrong choice when centralisation is legal and cheap — a centralised pipeline is simpler and usually more accurate for the same compute. Federation is a cost paid for a constraint, not an upgrade.
 
-These are systems problems, and they interact with the statistical ones: a method that handles non-IID data well but requires many rounds may be infeasible on a slow network.
+A decision sequence follows from the evidence available: state the constraint that rules out centralisation; separate the three privacy properties; characterise how clients differ; budget communication alongside compute; plan for partial participation from the start; evaluate against locally trained and centralised baselines, accepting the accuracy cost explicitly; then audit the final model for what it reveals about participants. For the privacy regime around this choice, see [Data Privacy: GDPR, CCPA and Privacy by Design](/articles/data-privacy-gdpr-ccpa-data-governance-and-privacy-by-design); for the training pipeline underneath, see [How AI Models Are Trained](/articles/how-ai-models-are-trained-from-data-to-deployment).
 
-## A worked example of the communication budget
+## What are the limits of this article?
 
-The arithmetic of federated learning is dominated by rounds, not by local compute. Suppose a model has one million parameters and each is transmitted as 32 bits. A full model update is four megabytes in each direction. With ten million participating devices, selecting one percent per round means 100,000 devices × 4 MB = 400 GB of upstream traffic in a single round — before compression, before error reporting, and before any retries.
+This is a method synthesis, not a measured comparison. No federated system was trained, no clients were simulated, and no accuracy or privacy figure here is my own measurement. Every claim about the method is attributed to a named paper, and the single first-hand number appears only as an illustration of an evidence standard.
 
-That number explains why the founding paper's title emphasises *communication efficiency*, and why real systems train locally for many steps between aggregation rounds. If each device performs enough local work that ten rounds reach the accuracy that a centralised model reaches in one pass over the same total data, the network cost falls by an order of magnitude. The price is the non-IID problem: longer local training on heterogeneous data pushes each client's model further from the global optimum before averaging.
-
-Two design levers follow:
-
-- **Reduce what is sent.** Quantisation, sparsification, and sending only the layers that changed reduce payload size, at the cost of approximation error in the aggregate.
-- **Reduce how often it is sent.** More local epochs per round reduce traffic, at the cost of client drift on non-IID data.
-
-A useful way to reason about the trade-off is to write down both numbers before choosing an architecture: the total bytes that must cross the network to reach a target accuracy, and the wall-clock time implied by the slowest participating clients. A design that is optimal on accuracy and infeasible on either of those is not a design.
-
-## Cross-device and cross-silo are different problems
-
-The term federated learning covers two settings whose constraints differ enough that methods do not transfer cleanly.
-
-**Cross-device** means millions of clients — phones, browsers, sensors — each with small amounts of data, intermittent availability, and no control over participation. The dominant problems are selection bias, stragglers, and communication cost. A cross-device system must assume that most clients are unavailable at any moment and that the available ones are not representative.
-
-**Cross-silo** means a small number of institutions — hospitals, banks, research centres — each with substantial data and reliable infrastructure. Here the clients are identifiable, the data is large, and the hard problems are organisational: what the shared objective is, how contributions are valued, how results are governed, and who is accountable for the model. Kairouz et al. treat these as distinct settings in their survey, and the distinction matters when evaluating a method reported in the literature.
-
-A technique that works in cross-silo — for example, requiring every participant to complete each round — is simply not available in cross-device. Conversely, a method designed for millions of unreliable clients is usually over-engineered for five hospitals with stable connections.
-
-## Where it is the right choice
-
-Federated learning fits when three conditions hold: the data genuinely cannot be centralised, the clients can compute locally, and the value of a shared model justifies the coordination cost.
-
-The clearest cases are mobile keyboard and language models, where the data is intimate and generated on-device, and cross-institution settings such as healthcare or finance, where regulation or competitive constraints prevent pooling. In the latter case the practical difficulty is often organisational — agreeing on what the shared model should optimise — rather than algorithmic.
-
-It is the wrong choice when the data can be centralised legally and cheaply. A centralised pipeline is simpler, easier to debug, and usually more accurate for the same compute. Federated learning is <Mark>a cost paid for a constraint, not an upgrade</Mark>.
-
-## A decision sequence
-
-1. **State the constraint** that prevents centralisation. If there is none, stop.
-2. **Separate the privacy properties**: data locality, update privacy, and inference privacy need different mechanisms.
-3. **Characterise client heterogeneity** — what makes one client's data different from another's, and how much?
-4. **Budget the communication**, not just the compute. Count rounds and payload size.
-5. **Plan for partial participation** from the first design, not as a later patch.
-6. **Evaluate against a locally trained and a centralised baseline**, and accept the accuracy cost explicitly.
-7. **Audit the final model** for what it reveals about the participating population.
-
-For the privacy framework this connects to, see [Data Privacy](/articles/data-privacy-gdpr-ccpa-data-governance-and-privacy-by-design); for the training pipeline underneath, see [How AI Models Are Trained](/articles/how-ai-models-are-trained-from-data-to-deployment).
-
-## A counterargument
-
-A reasonable critic could object that the article's framing of federated learning as "a cost paid for a constraint, not an upgrade" assumes a centralised baseline that is not always available. In the cross-silo settings Kairouz et al. describe - hospitals and banks whose data cannot legally be pooled - centralisation is not a cheaper alternative being declined; it is simply off the table, so calling federation a compromise misstates the choice. The same critic could argue that the emphasis on gradient leakage overstates the practical risk, since the article itself notes that secure aggregation and differential privacy are designed to address that gap.
-
-<PullQuote>
-The caution is fair, but it presents the hardest case as the default.
-</PullQuote>
+That limit is the point. Under a constraint that prevents centralisation, the honest decision is not the globally most accurate model but the best-supported claim you can make about a model you are allowed to build. Papers tell you the mechanisms and their known failure modes; your own inventory tells you the constraint; a narrowly scoped audit tells you whether your artifacts agree. None of those is a substitute for a threat model or a live evaluation on your clients. Treat the absence of a measurement here as a reason to run one, not as a gap to paper over with the slogan.
 
 ## References & Further Reading
 
-- H. Brendan McMahan et al., 2017. [Communication-Efficient Learning of Deep Networks from Decentralized Data](https://arxiv.org/abs/1602.05629) — The FedAvg algorithm that made federated averaging practical.
-- Tian Li et al., 2020. [Federated Optimization in Heterogeneous Networks](https://arxiv.org/abs/1812.06127) — A proximal term for tolerating non-IID client data.
-- Peter Kairouz et al., 2021. [Advances and Open Problems in Federated Learning](https://arxiv.org/abs/1912.04977) — The survey that frames federated learning's guarantees, privacy limits, and open problems.
+- H. Brendan McMahan et al., 2017. [Communication-Efficient Learning of Deep Networks from Decentralized Data](https://arxiv.org/abs/1602.05629) — the FedAvg algorithm and the original motivation for keeping data on device.
+- Tian Li et al., 2020. [Federated Optimization in Heterogeneous Networks](https://arxiv.org/abs/1812.06127) — FedProx and the proximal-term response to non-IID clients.
+- Peter Kairouz et al., 2021. [Advances and Open Problems in Federated Learning](https://arxiv.org/abs/1912.04977) — the survey separating cross-device from cross-silo and stating the privacy limits.
+- Ligeng Zhu et al., 2019. [Deep Leakage from Gradients](https://arxiv.org/abs/1906.02735) — the result showing gradients can expose training data.
+- novanr511. [btc-monthly-close-prediction repository](https://github.com/novanr511/btc-monthly-close-prediction) — public reproduction package containing the 193-check consistency audit cited above.

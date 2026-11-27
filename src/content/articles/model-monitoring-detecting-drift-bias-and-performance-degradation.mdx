@@ -1,117 +1,88 @@
 ---
 title: "Model Monitoring: Detecting Drift, Bias, and Performance Degradation"
-description: "Drift, concept drift, and performance decay are different failures with different evidence. Learn what to measure, what to trust, and how to alert."
-date: 2026-11-16
+description: "Three failures need three kinds of evidence. No production model was monitored and no drift was measured here — what transfers is the BTC study's discipline for deciding."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - MLOps
-  - Model Monitoring
-  - Data Drift
-  - Reliability
+  - Machine Learning
+  - Evaluation
+  - Data Engineering
 ---
 
-<Lead>
-"Monitor your model" is advice that sounds like a responsibility and is actually an underspecified instruction. Monitor it for what? There are at least three distinct failures here, and they need different evidence: the inputs have changed, the relationship between inputs and outputs has changed, and the model's output quality has fallen. A signal that detects one will not detect the others, and a dashboard that conflates them gives false confidence in exactly the situations where you need it.
-</Lead>
+"Monitor your model" sounds like a responsibility and functions as an underspecified instruction. Monitor it for what? I have not operated a production monitor, measured drift on a live feed, or tuned a live alert. What I do have is a finished study whose 12-month holdout, partly post-hoc protocol and refusal to claim tradability set a standard for deciding what evidence supports. The figures below are either quoted from named sources or taken from that case study; illustrative thresholds are labelled as assumed.
 
-**Direct answer:** *Drift* monitoring asks whether the input distribution has moved. *Concept* monitoring asks whether the relationship between inputs and the target has moved — <Mark>the one failure that actually changes the model's correctness</Mark>, and the one that is hardest to see without labels. *Performance* monitoring asks whether measured quality has fallen. The reliable design is to instrument all three, to be explicit about which signal triggers which action, and — because production labels usually arrive late — to use input-distribution signals as an early warning for a quality signal you cannot yet observe.
+## What separates drift, concept change, and performance decay?
 
-<KeyPoint>
-Model monitoring is three separate disciplines.
-</KeyPoint>
+Drift, concept change and performance decay are three failures with different evidence. Drift is a change in inputs, concept change is a change in the input-to-target relationship, and performance decay is measured quality falling. A signal that catches one will not catch the others.
 
-<Figure src="/images/articles/inline/model-monitoring-detecting-drift-bias-and-performance-degradation-1.png" alt="A four-step flow: watch input drift, concept drift, performance, then raise trusted alerts." caption="Conceptual: three failures need three pieces of evidence. Concept drift is the one failure that actually changes the model's correctness." />
+Input drift is directly observable at serving time, without labels, and is the earliest signal available. It is also the weakest on its own: a changed input distribution means the model is operating in unfamiliar territory, not that it is wrong. Concept change is the failure that actually breaks correctness — the inputs look the same, the answer changed — and by definition an input monitor cannot see it.
 
-## Three failures, three different pieces of evidence
+Gama and colleagues survey this distinction under concept drift, separating changes in the data distribution from changes in the target mapping. Performance decay is the observable consequence: accuracy, error rate or calibration has fallen. It is the most decision-relevant signal and the least available, because ground truth arrives late, or never for unlabelled traffic.
 
-The confusion is worth naming precisely, because the three failures have different latencies and different consequences.
+The design consequence is that you cannot wait for quality. Input signals are an early warning for a quality signal you cannot yet observe.
 
-**Input drift** is a change in the distribution of the features. It is directly observable at serving time, without labels, and it is the earliest signal you will get. It is also the weakest evidence on its own: <Mark>a shift in the input distribution does not imply the model is wrong</Mark>. It implies the model is operating in unfamiliar territory.
+## What evidence does the finished study actually provide?
 
-**Concept drift** is a change in the relationship between features and the target. The inputs look the same, the answer changed. This is the failure that makes a model wrong, and it is invisible to input monitoring by construction — by definition, the input distribution did not move.
+The first-hand evidence here is a finished study, not a monitored service. The BTC pipeline froze a 12-month holdout, was partly shaped by exploration before its protocol settled, and refused to claim tradability. That discipline governs how I evaluate models; it is not experience running production monitoring.
 
-**Performance decay** is the observable consequence: measured accuracy, error rate, or calibration has fallen. It is the most decision-relevant signal and the least available, because measuring it requires ground-truth labels, and labels arrive late — sometimes days, sometimes never for unlabelled traffic.
+The pipeline produced 133 out-of-sample months from seven candidate models across six information sets, then stopped. Its last 12 months were sealed before selection and opened once, returning 91.7% accuracy with an edge of 0.0 over a zero-parameter sign rule. At day 25 the model reached 92.5% against the rule's 94.0%, with every model-versus-rule comparison carrying a Holm-adjusted p-value of 1.0.
 
-The design implication is that you cannot wait for performance signals. You instrument input drift as an *early warning system* for concept drift, and you treat the gap between the two as a risk to be sized rather than a problem to be solved.
+Those are results from a closed dataset, not readings from a live feed. Nothing updates when a new month arrives, and there is no threshold, recipient or response log. The full protocol is recorded in the [BTC Monthly ML case study](/projects/btc-monthly-ml). What transfers is the insistence on a sealed tail, an honest comparator and an inference narrow enough to survive both.
 
-## Measuring drift without fooling yourself
+## How do you detect drift without labels?
 
-The first discipline is the easiest to implement and the easiest to implement badly. Two failure modes dominate.
+Without labels you can observe input distributions and the model's own outputs, but neither proves error. Input drift warns that conditions changed; output drift may simply reflect a confidently wrong model. I have not measured drift on any live system, so what follows is detection design rather than a report.
 
-**You leak the label.** If the monitoring features are computed from a table that includes the target — or from any downstream transformation of it — then your drift metric is partly a proxy for the label, and your "early warning" is really a delayed performance signal with extra steps. The rule from the pipeline side applies here too: split first, fit nothing on the future, and keep the monitoring computation in the same object as the serving computation so the two cannot drift apart.
+The output distribution is tempting because it is always available, but it is circular: the proxy is produced by the model under inspection. A confidently wrong model generates a confident, unremarkable output distribution. Proxies detect unusualness, not error, and a stable bad model produces no alarm at all.
 
-**You alert on the wrong thing.** A distribution statistic that moves is a signal to look, not a decision. The useful form of a drift alert names the action it triggers. If a feature's distribution shifts, what happens — retrain, route to a fallback, disable a segment, or page someone? An alert with no mapped action trains the team to ignore alerts.
+Input-side signals are model-independent and therefore more trustworthy as warnings. scikit-learn's outlier-detection documentation is useful here because it compares estimators by behaviour, noting that local-density methods perform reasonably on the datasets considered while OneClassSVM is sensitive to outliers and needs careful tuning. It also warns that `LocalOutlierFactor` does not expose per-row scores by default — the novelty-detection variant is needed for a scoring job.
 
-For the mechanics, scikit-learn's outlier-detection documentation is a good source of concrete guidance because it compares estimators on their actual behaviour rather than in the abstract. It reports that "IsolationForest and neighbors" — the local-density-based methods — "perform reasonably well on the data sets considered here", and it is blunt about the alternative: "OneClassSVM is known to be sensitive to outliers and thus does not perform very well for outlier detection", requiring "fine-tuning of its hyperparameter nu to handle outliers and prevent overfitting". For scale, "SGDOneClassSVM provides an implementation of a linear One-Class SVM with a linear complexity in the number of samples."
+A useful series needs a centre line, limits and an investigation rule, as NIST's control-chart handbook describes. One reading cannot show a trend. Any numeric threshold you add is assumed until you test it against your own traffic.
 
-There is a practical trap in that documentation worth internalising because it bites people in production. `LocalOutlierFactor` "does not support `predict`, `decision_function` and `score_samples` methods by default but only a `fit_predict` method, as this estimator was originally meant to be applied for outlier detection." A monitoring job that wants per-row scores from LOF needs the novelty-detection variant instead of the default one. This is exactly the kind of detail that turns "we monitor outliers" into a broken job at 03:00.
+## How should a signal become an alert people trust?
 
-## Detecting concept drift, and the proxy problem
+An alert is only useful if it names an action someone can take inside the relevant window. Google's SRE guidance defines burn rate as how fast an error budget is consumed relative to the SLO. Copy that structure: define a quality target, then alert on how quickly it is being spent.
 
-Concept drift cannot be measured directly without labels. So monitoring systems use proxies, and the quality of the proxy determines everything.
+Google's worked example sets a 99.9% SLO over 30 days, where a constant 0.1% error rate is a burn rate of 1 and uses exactly all of the budget by the window's end. Its table gives a burn rate of 10 — a 1% error rate — exhausting the same budget in three days. That figure appears in the source and agrees with division (30 ÷ 10); it is not measured here. The behavioural benefit is that a slow drift stays quiet while a fast one pages immediately.
 
-The proxy you have at serving time is the model's own output distribution. If the model starts predicting a class it almost never predicted, something changed upstream. The weakness is circularity: the proxy is generated by the model you are trying to monitor, so a confidently wrong model produces a confident, unremarkable output distribution. Proxies detect *unusualness*, not *error*.
+Two rules make that work. Every alert must map to an action — retrain, roll back, fall back to a rules path, or investigate — and the action must be executable inside the window you chose. A retraining trigger you cannot run that fast is a system that documents failure rather than preventing it. The comparison and uncertainty machinery behind a quality target is covered in [Confidence Intervals and p-values](/articles/confidence-intervals-and-p-values) and [Classification Metrics Beyond Accuracy](/articles/classification-metrics-beyond-accuracy).
 
-The second class of proxy uses the inputs: drift in the feature distribution, drift in the volume or shape of traffic, drift in the mix of request types. These are model-independent, which makes them more trustworthy as warnings, but they are one step removed from quality.
+## Why is bias a different question from drift?
 
-The third class is delayed truth: when labels do arrive, use them. The work here is not statistical, it is operational — you need a way to join a prediction to its eventual label, a way to evaluate the prediction using exactly the same feature computation as at serving time, and enough of a delay buffer that you are not evaluating on a partially-labelled population and calling the result a degradation.
+Bias is not a change. A model can be biased from the day it ships and never drift, or drift from an unbiased state into a biased one. Monitoring it needs a permanent measurement against defined groups, not a change alarm. A stable disparity is a decision to make.
 
-Sculley et al. place this in the wider taxonomy of production ML failure: "boundary erosion, entanglement, hidden feedback loops, undeclared consumers, data dependencies, configuration issues, changes in the external world, and a variety of system-level anti-patterns". "Changes in the external world" is the drift case. The rest are the reason your drift detector may itself be broken — if the feature is computed in two places and one of them changes, you have a monitoring artefact that no longer describes the serving system.
+The evidence required resembles an audit: performance reported by relevant group, including intersectional groups where the application calls for it. Model cards were proposed to document benchmarked evaluation across cultural, demographic and phenotypic groups and to disclose intended use. Datasheets do the dataset-side equivalent, recording motivation, composition and collection process. Neither is a watch on a running system; both create the baseline a watch would need.
 
-## Turning signals into alerts that people trust
+The failure to avoid is treating a group disparity as a drift alert that will resolve itself. It will not. A disparity that is stable is a decision about acceptable behaviour, and no amount of waiting converts it into a fluctuation. Evaluating that documentation is the subject of [How to Evaluate a Model Card](/articles/how-to-evaluate-model-cards).
 
-The alerting problem has been solved for services and the solution transfers directly.
+## What does a monitoring design you can actually run look like?
 
-Google's site reliability guidance introduces burn rate as the core idea: "Burn rate is how fast, relative to the SLO, the service consumes the error budget." The worked example is unambiguous — a service with "a burn rate of 1" consumes budget at a rate that "leaves you with exactly 0 budget at the end of the SLO's time window", and "1% error rate uses exactly all of the error budget: a burn rate of 1."
+Keep drift, concept proxies and measured quality as separate signals with separate owners; share the computation with serving; make drift a warning and quality the decision; use burn rate; map each alert to an executable action; measure group performance permanently; and plan now for delayed labels.
 
-That is the model to copy for model quality. Define an acceptable quality level as an SLO — say, an error rate on a 30-day window. A burn rate of 1 exhausts the allowance exactly at the end of the window; a burn rate of 10 exhausts it in three days. The alerting guidance then applies: alert on the burn rate, so that a slow drift does not page anyone and a fast one pages immediately. The short-window and long-window burn-rate alerts that service teams use map directly onto "short-window drift" and "long-window quality" signals.
+Sharing the computation matters more than it sounds. If the feature is computed in two places and one changes, the monitor describes a system that no longer exists. Sculley and colleagues place this among the hidden technical debts of production machine learning: data dependencies, configuration issues, glue code and changes in the external world are the reasons a detector can be broken even when its statistics are sound.
 
-<KeyFigures items={[
-  { value: "1%", label: "error rate that uses exactly all of the error budget, a burn rate of 1", source: "Google, Alerting on SLOs" },
-]} />
+Delayed labels need an operational answer, not a statistical one. Decide now how a prediction will be joined to its eventual outcome, using exactly the serving feature computation, with enough buffer that you are not scoring a partially labelled population and calling the result degradation. For the pipeline contracts that must hold first, see [Why Data Quality Matters More Than Model Complexity](/articles/why-data-quality-matters-more-than-model-complexity).
 
-The benefit is behavioural as much as statistical. A single threshold on a drift statistic produces a stream of alerts that drift slowly across, and the team learns to dismiss them. A burn-rate scheme produces few alerts, each of which means something.
+## What does the BTC study refuse to claim?
 
-Two rules make the scheme work. First, every alert must have a mapped action — retrain, roll back, fall back to a rules path, or investigate. Second, the action must be possible: a retraining trigger you cannot execute within the burn-rate window is a monitoring system that documents failure rather than preventing it.
+The BTC study's honesty is the model: a 12-month holdout opened once, a partly post-hoc protocol, no PnL, Sharpe, slippage or costs, and no claim of tradability. Its 92.5% late-month rate was descriptive. Treating that restraint as a template improves evaluation even without a live feed.
 
-## Bias is a different question from drift
+That number was `P(GREEN | move so far this month)`, not a signal executable at the previous month-end price. The study also reported its negative results: a conformal quantile model lost to a Gaussian baseline, and the 12-month path forecast approached a coin flip. Part of the protocol was shaped by exploration before it was frozen, which weakens inference even though the holdout stayed sealed.
 
-Bias monitoring is often filed under "model monitoring", but it fails for a reason the others do not: bias is not necessarily a change.
+The refusal is the contribution. A 193-check audit confirmed consistency between report and outputs, not validity of the method — the distinction that keeps an impressive number from becoming a false claim. The same habit transfers to any evaluation: say which decisions were fixed in advance, which numbers are descriptive, and what was never measured.
 
-A model can be biased from deployment and never drift. It can also drift from an unbiased state into a biased one. Monitoring bias therefore requires a permanent measurement against a defined group, not a change-detection alarm on a group statistic.
+## What can this approach never establish?
 
-The evidence required is the same evidence you would produce for an audit: performance reported by relevant group, including intersectional groups where the application calls for it. Model cards are the format for this, because they "provide benchmarked evaluation in a variety of conditions, such as across different cultural, demographic, or phenotypic groups ... and intersectional groups" relevant to the intended application, and they disclose "the context in which models are intended to be used". Datasheets do the dataset-side equivalent, documenting "its motivation, composition, collection process, recommended uses".
+This is a design method, not an account of operating a monitor. No production model was monitored, no drift was measured, and no live alert was tuned here. The figures quoted come from named sources or the finished case study; illustrative thresholds are labelled as assumed.
 
-<Trap>
-The failure mode to avoid is treating a group disparity as a drift alert that resolves itself.
-</Trap>
+A design has no feed, no owner and no post-incident record, so it cannot demonstrate that an alert fired correctly or that a response helped. Reproducing a method is not the same as running it. And a partly post-hoc protocol cannot be made confirmatory by re-running it with fresher timestamps; new evidence requires a rule fixed before the next number is seen.
 
-A disparity that is stable is <Mark>a decision you have to make, not a fluctuation you wait out</Mark>.
-
-## A monitoring design you can actually run
-
-1. **Separate the three signals in the data model.** Drift, concept-proxy, and measured quality are different columns with different owners. Conflating them makes the dashboard unreadable.
-2. **Keep the monitoring computation identical to the serving computation.** Share the code path, not a copy of it. This is what prevents the "monitoring says the data is stable while the model degrades" failure.
-3. **Make drift a warning and quality a decision.** Input drift triggers investigation; measured quality triggers action.
-4. **Use burn rate, not fixed thresholds,** so that slow drift is quiet and fast drift is loud. Define the quality SLO first and derive the windows from it.
-5. **Map every alert to an action,** and confirm the action is executable inside the window you chose.
-6. **Measure group performance permanently,** against the groups the application affects, and treat a stable disparity as a decision.
-7. **Plan for delayed labels.** Decide now how predictions will be joined to outcomes, because retrofitting it during an incident will not work.
-
-For the pipeline contracts that have to hold before any of this is meaningful, see [MLOps: From Experiment to Production Pipeline](/articles/mlops-from-experiment-to-production-pipeline), and for the limits that make this hard, see [The Limits of AI](/articles/the-limits-of-ai-what-machines-cannot-do).
-
-For an applied example of regression monitoring with a run registry and an investigate node that fires when accuracy drops, see the [BTC Monthly ML case study](/projects/btc-monthly-ml).
-
-## A counterargument
-
-The article borrows SRE burn rate as "the model to copy for model quality," but the analogy breaks on its own premise. Error budgets assume a signal observable inside the window; here labels arrive late or never, and the piece warns against evaluating on a partially-labelled population, so a 30-day quality SLO can measure an incomplete outcome. The early warning is weaker than presented: input drift "does not imply the model is wrong," and the output proxy "detects unusualness, not error," so it may fire on harmless shifts and miss the concept drift it should catch.
-
-<PullQuote>
-The objection is that a framework designed for services is applied to a signal far less observable than the one it was built for.
-</PullQuote>
+The honest decision is to name what the evidence supports. Study results support judgements about a closed experiment. Burn-rate and control-chart ideas support the design of a future monitor. Neither substitutes for the other, and neither licenses a claim about a system that was never deployed. The agent built to keep the study's narrative consistent with its artifacts is described in the [RAG research agent build log](/projects/rag-research-agent).
 
 ## References & Further Reading
 
-- D. Sculley et al., 2015. [Hidden Technical Debt in Machine Learning Systems](https://proceedings.neurips.cc/paper_files/paper/2015/hash/86df7dcfd896fcaf2674f757a2463eba-Abstract.html) — Why production ML fails for organisational reasons rather than algorithmic ones.
-- scikit-learn developers, 2026. [Common pitfalls and recommended practices (scikit-learn)](https://scikit-learn.org/stable/common_pitfalls.html) — Data leakage, overfitting, and preprocessing mistakes that quietly inflate reported accuracy.
-- scikit-learn developers, 2026. [Outlier detection with scikit-learn](https://scikit-learn.org/stable/modules/outlier_detection.html) — How the classic unsupervised outlier detectors are actually implemented and when each one fails.
-- Google, 2016. [Alerting on SLOs](https://sre.google/workbook/alerting-on-slos/) — How to alert on symptoms and burn rate rather than on causes.
+- D. Sculley et al., 2015. [Hidden Technical Debt in Machine Learning Systems](https://proceedings.neurips.cc/paper_files/paper/2015/hash/86df7dcfd896fcaf2674f757a2463eba-Abstract.html) — how data dependencies and glue code, not algorithms, cause most production failures.
+- Google SRE, 2016. [Alerting on SLOs](https://sre.google/workbook/alerting-on-slos/) — burn rate, error budgets and the worked burn-rate figures quoted above.
+- João Gama et al., 2014. [A Survey on Concept Drift Adaptation](https://dl.acm.org/doi/10.1145/2523813) — the distinction between changing inputs and a changing target mapping.
+- Margaret Mitchell et al., 2019. [Model Cards for Model Reporting](https://arxiv.org/abs/1810.03993) — group-wise evaluation and intended use as a documented baseline.
+- NIST/SEMATECH. [6.3.1. What are Control Charts?](https://www.itl.nist.gov/div898/handbook/pmc/section3/pmc31.htm) — centre line, limits and an investigation rule are what make a series monitorable.

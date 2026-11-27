@@ -1,277 +1,87 @@
 ---
-title: "Technical SEO for Next.js and Headless CMS"
-description: "A production guide to technical SEO in Next.js and headless CMS: App Router metadata API, dynamic sitemaps, canonicals, ISR revalidation, and build audits."
-date: 2026-11-13
+title: "Technical SEO for Next.js and a Headless CMS"
+description: "A first-hand account of how a Next.js and MDX site emits canonicals, sitemap, redirects and llms-full.txt from one allowlisted data layer."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
   - Technical SEO
-  - Next.js
-  - Headless CMS
-  - Web Infrastructure
+  - Crawlability
+  - Structured Data
 ---
 
-<Lead>
-Decoupling content management from frontend presentation using a headless CMS (such as Keystatic, Sanity, or Strapi) and a modern meta-framework like Next.js gives engineering teams unparalleled developer velocity and content flexibility. However, architectural decoupling shifts the entire burden of technical SEO—URL canonicalization, metadata generation, XML sitemap synthesis, and crawlable HTML rendering—onto frontend developers.
-</Lead>
+Decoupling content from presentation moves the public URL lifecycle into the frontend. On this site, as of 22 November 2026, that frontend is Next.js 16.4.6 with MDX files editable through Keystatic, and I can inspect the whole chain from file to HTTP response. What I cannot report is traffic: no crawl, ranking, or indexation outcome was measured here. Every claim below is about code paths and emitted bytes, not search performance.
 
-**Direct Answer:**
+## Who owns the public URL when the CMS is headless?
 
-<KeyPoint>
-In a headless Next.js architecture, the Next.js App Router owns the public URL lifecycle.
-</KeyPoint>
+The frontend owns it. A headless CMS stores content entities; it emits no canonical tag, status code, or sitemap by itself. Here the App Router maps an allowlisted slug to a route, builds the head from frontmatter, returns 404 for anything absent, and signals permanent moves at the edge. The CMS never appears in the response.
 
-To ensure optimal search crawlability, applications must generate complete HTML at build time using `generateStaticParams` (SSG) or incremental regeneration (ISR), emit deterministic head tags via the `generateMetadata` API, dynamically synthesize `sitemap.ts` and `robots.ts` directly from the CMS data layer, and verify raw server output before deployment.
+A monolithic CMS bundles these jobs: permalink rewriting, redirect tables, sitemap generation and page caching all happen inside one application. Remove that core and the responsibilities do not disappear; they become application code you must write and verify. Keystatic at `/keystatic` writes the same MDX files that a hand edit writes, so there is no hidden publishing API between the editor and the route. What crawlers receive is decided by `generateMetadata`, `generateStaticParams`, `notFound()`, and the redirect configuration — all in the Next.js application.
 
-When properly configured, a headless Next.js application delivers sub-100ms Time to First Byte (TTFB), guaranteed Wave 1 crawler indexability, and <Mark>automated sitemap synchronization</Mark>.
+The practical split is between source and signal. `src/content/articles/<slug>.mdx` is the source; `src/lib/articles.ts` reads its frontmatter with gray-matter and filters it through the curated slug set; everything downstream is a derived signal. If a field is missing from frontmatter, no CMS setting repairs the canonical. If a slug is not on the allowlist, no CMS menu makes it public. For the status-code semantics behind 200, 404 and permanent redirects, see [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx).
 
-```text
-[Headless CMS Data Layer] (e.g., Keystatic MDX / Headless API)
-             │
-             ├── Pull Content & Slugs via Data Layer (src/lib/articles.ts)
-             │
-             ▼
-[Next.js App Router Server Runtime]
-  ├── generateStaticParams() ──► Pre-renders static HTML for all slugs at build
-  ├── generateMetadata()      ──► Injects canonicals, OpenGraph, title, and meta tags
-  ├── app/sitemap.ts         ──► Synthesizes dynamic sitemap.xml from CMS dates
-  └── app/robots.ts          ──► Serves dynamic robots.txt pointing to sitemap.xml
-             │
-             ▼
-[Edge CDN / Vercel] ─────────► Serves complete static HTML directly to Googlebot
-```
+## How does one data layer drive every discovery surface?
 
----
+Every surface reads the same filtered article list, so adding or removing a slug changes all of them at once. `getSortedArticles()` is the single gate: it reads the MDX files, keeps only allowlisted slugs, derives reading time, and sorts by date. The homepage, `/articles`, the sitemap, the feed, category pages, `llms.txt` and `llms-full.txt` all call it.
 
-<Figure src="/images/articles/inline/technical-seo-nextjs-headless-cms-1.png" alt="A four-step flow: own the URL lifecycle, generate metadata, synthesise the sitemap, then verify crawlable HTML." caption="Conceptual: decoupling moves the SEO burden. Never assume the Next.js build rendered crawlable HTML without verifying the output." />
+This is a design property, not a claim about crawl behaviour. `src/app/sitemap.ts` builds static entries, article entries and project-study entries from that one list, stamping each with `updated ?? date`. It does not maintain a separate URL table that could drift. `src/app/robots.ts` advertises the resulting `/sitemap.xml` and splits crawler policy into three groups: training crawlers such as GPTBot, ClaudeBot, CCBot, Google-Extended and Applebot-Extended are disallowed; answer-surface crawlers such as OAI-SearchBot, ChatGPT-User, Claude-SearchBot and PerplexityBot are allowed except on `/keystatic`.
 
-## 1. Architectural Ownership: Who Owns the Public URL?
+The sitemap format itself follows the [sitemaps.org protocol](https://www.sitemaps.org/protocol.html), and [Google's sitemap guidance](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap?hl=en) describes how search engines use such a file. Neither document says a generated sitemap forces indexation. The value of a single data layer is consistency: a newly published slug cannot appear in the sitemap while remaining absent from the index of articles, because both are projections of the same filtered set.
 
-In traditional monolithic CMS architectures (such as WordPress or Drupal), the CMS core handles permalink rewriting, redirects, XML sitemaps, and database query caching out of the box.
+## What does the build actually emit for a single article?
 
-In a headless stack, **the CMS is merely a database of content entities**. The Next.js application layer owns:
-1. **Public Routing:** Determining the directory hierarchy, URL slug formats, and query parameters.
-2. **HTTP Signaling:** Emitting correct `200 OK`, `301 Moved Permanently`, and `404 Not Found` response codes.
-3. **Document Assembly:** Merging CMS fields (title, body, tags, timestamps) into valid HTML `<head>` and `<body>` tags.
+The build emits a prerendered HTML document whose head is computed from frontmatter, not from client JavaScript. `generateStaticParams()` returns the allowlisted slugs, `generateMetadata()` copies title and description into standard and OpenGraph tags, and `metadataBase` in the root layout turns the relative canonical into an absolute URL. A request for a slug outside the set calls `notFound()`.
 
-If your Next.js application fails to map a CMS field to a canonical tag or forgets to catch deleted content with a true 404, the headless CMS cannot fix it. <Mark>Search engines never see the CMS; they only see the HTTP response delivered by Next.js.</Mark>
+Nothing in that path waits for a browser. The metadata object sets `alternates.canonical` to `/articles/<slug>` and repeats the same title and description under OpenGraph and Twitter, with `publishedTime` from `date` and `modifiedTime` from `updated ?? date`. Keeping those values identical avoids the conflicting signals that arise when an answer engine reads one title from the head and another from a social card. The `[slug]` route opts out of instant UI validation because the content is static.
 
----
+Rendering choice still matters, and the trade-offs between client and server rendering are set out in [JavaScript SEO: SSR, CSR, SSG, and ISR](/articles/javascript-seo-ssr-csr-ssg-isr). Google's own [JavaScript SEO guidance](https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics?hl=en) treats rendering as a stage that happens after a page is served. A smoke test can confirm the served bytes contain the real `<title>` and `<link rel="canonical">`; it cannot confirm what a crawler does with them later.
 
-## 2. Next.js App Router Metadata API: Deterministic Head Tags
+## How do question-form headings become structured data?
 
-In older React applications, developers relied on client-side libraries like `react-helmet` to inject `<title>` and `<meta>` tags. As explored in [JavaScript SEO: SSR, CSR, SSG, and ISR Explained](/articles/javascript-seo-ssr-csr-ssg-isr), injecting head tags via client-side JavaScript risks search engines evaluating an empty head during Wave 1 crawling.
+The heading-and-answer convention is a data pipeline, not a style preference. `getArticleFaq()` in `src/lib/articles.ts` splits the body on `## ` headings, keeps only those ending in a question mark, and takes the first paragraph that does not begin with `<` or a code fence. It strips markup, requires at least twenty characters, and caps the result at eight entries.
 
-The Next.js App Router introduces the native **Metadata API**, evaluating metadata on the server before streaming HTML to the client:
+The article page then emits a `FAQPage` JSON-LD block only when at least two entries survive. That makes the prose itself the input to structured data: a question heading plus a short plain-text answer becomes a `Question` with an `acceptedAnswer`, without a CMS field or a hand-written JSON file. It also explains why plain MDX matters mechanically. A deprecated wrapper component placed first in a section starts with `<`, so the parser skips it; an answer buried in a second paragraph is never seen; a heading without a question mark drops out silently.
 
-```typescript
-// src/app/articles/[slug]/page.tsx
-import type { Metadata } from "next";
-import { getArticle } from "@/lib/articles";
-import { site } from "@/lib/site";
+The general question of what markup can and cannot do in search is covered in [Structured Data and Schema.org](/articles/structured-data-and-schema-org-what-it-can-and-cannot-do); the mechanism here is narrower. The caveat is that the parser reads source text, not rendered output. It does not know whether an answer is accurate, whether the question is useful, or whether any engine displayed the result. It only knows that a plain paragraph followed a question heading. Treat a well-formed FAQ block as well-formed input, not as a ranking outcome.
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}): Promise<Metadata> {
-  const { slug } = await params;
-  const article = await getArticle(slug);
+## Why do the 308 redirects matter more than the sitemap?
 
-  if (!article) return {};
+Because a sitemap lists URLs you want crawled, while a redirect decides what happens to URLs you no longer want served. `next.config.ts` enumerates every MDX slug, filters out those on the allowlist, and sends de-listed `/articles/<slug>` paths to `/articles` with `permanent: true`, which Next.js realises as HTTP 308. `src/middleware.ts` sends `www.novandri.com` to the apex host with a 308.
 
-  return {
-    title: article.title,
-    description: article.description,
-    keywords: [...article.tags],
-    alternates: {
-      canonical: `/articles/${article.slug}`,
-    },
-    openGraph: {
-      type: "article",
-      url: `${site.url}/articles/${article.slug}`,
-      title: article.title,
-      description: article.description,
-      publishedTime: article.date,
-      modifiedTime: article.updated ?? article.date,
-      authors: [site.author.penName],
-      tags: article.tags,
-    },
-    twitter: {
-      card: "summary_large_image",
-      title: article.title,
-      description: article.description,
-    },
-  };
-}
-```
+The comments in both files state the intent: keep existing links useful instead of leaving de-listed URLs as soft 404s, and avoid serving identical pages on two hosts that would split signals. A 308 tells clients the move is permanent, which matters because cached redirect choices are harder to reverse than temporary ones. The mechanism is deliberate, and it is also invisible to the sitemap, which only contains the allowlisted set.
 
-### Critical SEO Rules for App Router Metadata:
-* **Canonical URL Consistency:** Always declare `alternates: { canonical: ... }`. Use absolute paths or define `metadataBase` in your root layout so Next.js constructs fully qualified URLs (`https://example.com/articles/slug`).
-* **OpenGraph Parity:** Synchronize `title` and `description` between standard HTML tags and OpenGraph tags to prevent conflicting signals across social crawlers and search answer engines.
-* **Date Integrity:** Pass ISO-formatted strings to `publishedTime` and `modifiedTime` derived directly from your CMS timestamps.
+A redirect is still a claim, not a result. [Google's guidance on consolidating duplicate URLs](https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls?hl=en) discusses redirects and canonicals as the methods available, and [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110) defines HTTP status semantics. Neither guarantees that a crawler reconciles two URLs the way the site owner intends. I have no log capture here showing a crawler following a 308, so the redirect rules are documented configuration, not observed recovery of link equity.
 
----
+## What does llms-full.txt add, and what does it prove?
 
-## 3. Dynamic Sitemap and Robots Synthesis
+It adds a machine-readable export of curated prose, generated from the same MDX sources as the pages. The `/llms-full.txt` route reads article and study bodies with gray-matter, strips frontmatter, prefixes each section with its canonical URL, and returns plain markdown. With Cache Components enabled, the route is prerendered at build time; `outputFileTracingIncludes` keeps the MDX files in the bundle.
 
-Instead of maintaining static XML and text files manually, Next.js allows you to synthesize `sitemap.xml` and `robots.txt` dynamically at build time using the CMS as the single source of truth.
+The allowlist applies here too. Articles that exist on disk but are not curated are excluded from the full-content export just as they are from the sitemap and from `getSortedArticles()`. That is the point of routing every surface through one filter: the machine-readable view of the site cannot contradict the human-readable one. The response carries a long-lived shared cache header.
 
-### Dynamic Sitemap (`src/app/sitemap.ts`)
-By defining a `sitemap.ts` file in the root `app/` directory, Next.js automatically creates a `/sitemap.xml` route compliant with the `sitemaps.org` protocol:
+What it proves is narrower. It proves the site publishes a complete, dated, canonical-tagged text view of its curated set. It does not prove any model fetched it, ingested it, or cited the site because of it. The evidence for AI text files is still being sorted out rather than settled; [llms.txt, robots.txt, and the IETF Drafts](/articles/llms-txt-robots-txt-and-ietf-drafts-sorting-ai-file-formats-by-evidence) examines that evidence. The robots policy that allows answer-surface crawlers while blocking training crawlers is a preference expressed in a file, and [RFC 9309](https://www.rfc-editor.org/rfc/rfc9309) defines that file's grammar — neither supplies a measurement of the effect.
 
-```typescript
-// src/app/sitemap.ts
-import type { MetadataRoute } from "next";
-import { getSortedArticles } from "@/lib/articles";
-import { site } from "@/lib/site";
+## What can this build-time evidence not tell you?
 
-export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const articles = await getSortedArticles();
+It cannot tell you whether a search engine revisited, rendered, honoured a canonical, or indexed anything. A passing build confirms routes compiled; a `curl` check confirms bytes at one moment. [Google's crawler overview](https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers?hl=en) describes discovery, crawling, rendering and indexing as separate stages. No traffic, ranking, or citation outcome was measured for this site.
 
-  const articleEntries: MetadataRoute.Sitemap = articles.map((article) => ({
-    url: `${site.url}/articles/${article.slug}`,
-    lastModified: new Date(article.updated ?? article.date),
-    changeFrequency: "weekly",
-    priority: 0.8,
-  }));
+A canonical declared in `generateMetadata` may be ignored while competing URLs exist. An article updated in the CMS between builds is served stale until the next build. A 308 may be cached by a client that never returns. A `FAQPage` block may be valid JSON-LD and never displayed. Each is a correctly emitted signal whose downstream result sits outside the repository.
 
-  const staticEntries: MetadataRoute.Sitemap = [
-    { url: site.url, lastModified: new Date(), changeFrequency: "daily", priority: 1.0 },
-    { url: `${site.url}/articles`, lastModified: new Date(), changeFrequency: "daily", priority: 0.9 },
-  ];
+There is a second boundary around CI. A required status check, as described in the [GitHub Actions documentation](https://docs.github.com/en/actions), establishes that a pipeline passed. It does not establish that a crawler came back. CI is useful for catching a broken build before deployment, which is a real and cheap win, but it is a quality gate on the emitting side only. The honest summary is that this architecture makes the site's own outputs consistent and inspectable; it does not make search outcomes predictable.
 
-  return [...staticEntries, ...articleEntries];
-}
-```
+## What should you verify before shipping?
 
-### Dynamic Robots (`src/app/robots.ts`)
-Similarly, create `src/app/robots.ts` to output a dynamic `robots.txt` that automatically advertises your sitemap URL:
+Verify the bytes you control, then treat everything downstream as a separate question. The checks below stay on the emitting side: route table, head tags, allowlist flow, redirect status, and the FAQ entries derived from prose. They are cheap to run and fail loudly when configuration drifts.
 
-```typescript
-// src/app/robots.ts
-import type { MetadataRoute } from "next";
-import { site } from "@/lib/site";
-
-export default function robots(): MetadataRoute.Robots {
-  return {
-    rules: [
-      {
-        userAgent: "*",
-        allow: "/",
-        disallow: ["/api/", "/keystatic/"], // Protect admin & API routes
-      },
-    ],
-    sitemap: `${site.url}/sitemap.xml`,
-    host: site.url,
-  };
-}
-```
-
-This ensures that whenever a new article is drafted or updated in the CMS, the sitemap and robots directives update automatically upon build without manual configuration.
-
----
-
-## 4. Rendering Strategy: SSG with Static Params vs ISR
-
-To guarantee that Googlebot receives complete HTML in Wave 1 without placing heavy runtime loads on your database, combine **Static Site Generation (SSG)** with **Incremental Static Regeneration (ISR)**.
-
-### Static Route Pre-Rendering (`generateStaticParams`)
-In your dynamic route handler (`app/articles/[slug]/page.tsx`), export `generateStaticParams`:
-
-```typescript
-// Instructs Next.js to compile all CMS articles to static HTML at build time
-export async function generateStaticParams() {
-  const articles = await getSortedArticles();
-  return articles.map((article) => ({
-    slug: article.slug,
-  }));
-}
-```
-
-When you run `next build`, Next.js queries your CMS, maps all existing slugs, and renders static `.html` files for every article. When a search crawler requests `/articles/my-slug`, the edge server delivers pre-rendered HTML in under 50ms.
-
-### Catching Missing Content with True 404s
-If an article is deleted in the CMS or an invalid slug is requested, trigger `notFound()`:
-
-```typescript
-export default async function ArticlePage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
-  const article = await getArticle(slug);
-
-  if (!article) {
-    notFound(); // Emits true HTTP 404 Not Found header
-  }
-
-  return <main><h1>{article.title}</h1>...</main>;
-}
-```
-
-As established in [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx), calling `notFound()` instructs Next.js to render your `not-found.tsx` component while emitting an exact HTTP `404` status code, avoiding Soft 404 penalties.
-
----
-
-## 5. Build Verification and Static HTML Smoke Testing
-
-<Trap>
-Never assume your Next.js build rendered crawlable HTML without verifying the output.
-</Trap>
-
-Before deploying to production, execute a terminal-based smoke test:
-
-### 1. Build Verification
-Run the build script to ensure static route compilation completes without errors:
+1. Run the production build and confirm article routes are prerendered rather than rendered on demand.
+2. Fetch one article and check the raw HTML for the title and the absolute canonical link.
+3. Publish a test slug behind the allowlist and confirm it appears in the sitemap and `llms-full.txt`.
+4. Request a de-listed slug and a `www` host, and confirm both return 308, not 200 or 404.
+5. Confirm the question headings produce at least two FAQ entries before relying on the JSON-LD block.
 
 ```bash
-npm run build
+curl -s https://example.com/articles/a-curated-slug | grep -iE '<title>|rel="canonical"'
 ```
 
-Examine the output log to ensure article routes are marked as Static (Prerendered):
-
-```text
-Route (app)                              Size     First Load JS
-┌ ○ /                                    5.2 kB         92 kB
-├ ○ /articles                            4.1 kB         91 kB
-├ ● /articles/[slug]                     6.8 kB         94 kB
-├   ├ /articles/what-happens-when-a-crawler-requests-a-url
-└   └ /articles/javascript-seo-ssr-csr-ssg-isr
-+ First Load JS shared by all            86.8 kB
-
-● (SSG) Prerendered as static HTML
-○ (Static) Prerendered as static content
-```
-
-### 2. Verify Initial Raw HTML with `curl`
-To ensure that search engine crawlers receive full text and metadata on the first byte stream without waiting for client-side JavaScript:
-
-```bash
-curl -s http://localhost:3000/articles/my-article-slug | grep -i "<title>"
-```
-
-* **Pass:** `<title>My Article Title</title>` is present in the byte stream.
-* **Pass:** `<link rel="canonical" href="https://example.com/articles/my-article-slug"/>` is present.
-* **Fail:** The output returns empty or shows an empty SPA wrapper.
-
----
-
-## Summary & Next Steps
-
-Next.js and headless CMS architectures offer the ultimate combination of developer velocity and search performance when built on static pre-rendering principles. By leveraging `generateStaticParams`, the native `generateMetadata` API, and dynamic `sitemap.ts`/`robots.ts` endpoints, engineering teams can deliver rock-solid, fully indexed web applications.
-
-Continue through the Technical SEO series to master rendering models and discovery mechanics:
-* **[JavaScript SEO: SSR, CSR, SSG, and ISR Explained](/articles/javascript-seo-ssr-csr-ssg-isr)** — In-depth architectural trade-offs between client and server rendering.
-* **[Robots.txt vs Noindex vs Sitemap: What Each One Does](/articles/robots-txt-vs-noindex-vs-sitemap)** — Syntax, precedence, and avoiding fatal directive conflicts.
-* **[Discovered, Crawled, Rendered, Indexed: Why Stages Differ](/articles/discovered-crawled-rendered-indexed-why-stages-differ)** — Troubleshooting Search Console indexation discrepancies.
-
-## A worked example
-
-The following is hypothetical and illustrative. A team moves a documentation site from a monolithic CMS to a headless setup with a Next.js App Router frontend and wants confidence that crawlers receive complete HTML. Check one runs a production build and inspects the route table, confirming that article paths are prerendered as static output, then pipes a curl request through a grep for the title and canonical link so <Mark>the first byte stream contains the real head tags</Mark>. Check two verifies that sitemap.ts and robots.ts are generated from the CMS data layer, so a newly published slug appears in the sitemap and the robots file advertises that sitemap without hand edits. Check three requests a deleted slug and confirms a true 404 from notFound rather than a soft 404, while noting that these build-time and byte-level checks cannot prove a search engine later rendered or indexed the page. The outcome is bounded: a passing smoke test licenses deployment, and the team treats indexation as a separate question to watch after release rather than a guaranteed Wave 1 result.
-
-## A counterargument
-
-A reasonable critic would argue that the article overstates what build-time checks prove. Its own sources describe a process the build cannot close: the Google JavaScript SEO guidance treats crawling and rendering as stages that happen after a page is served, and the GitHub Actions material only establishes that a pipeline passed, not that a search engine revisited, rendered, or indexed anything. A `curl` smoke test confirms the bytes emitted at one moment; it says nothing about whether the canonical is honoured once competing URLs exist or whether an article updated in the CMS between builds is served stale. The framing is strongest for stable, build-time content and weakest wherever freshness or duplicate-URL resolution is decided after deployment.
-
-<PullQuote>
-The claim of guaranteed Wave 1 indexability reads a deployment gate as an indexation outcome.
-</PullQuote>
+A passing list licenses a deployment, not an indexation claim. Watch crawl and rendering behaviour after release with your own logs, and keep the two kinds of evidence separate.
 
 ## References & Further Reading
 

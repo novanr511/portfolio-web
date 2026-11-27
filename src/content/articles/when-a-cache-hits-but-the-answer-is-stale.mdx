@@ -1,0 +1,88 @@
+---
+title: "When a Cache Hits but the Answer Is Stale"
+description: "A cache hit proves a copy was found, yet says nothing about whether the answer is current. TTL, invalidation and source changes decide when to recompute."
+date: 2026-12-08
+updated: 2026-12-08
+tags:
+  - Web Performance
+  - Crawlability
+  - Evaluation
+---
+
+A cache hit is a statement about a stored copy; it is not a statement about the world the copy describes. On 22 November 2026 this site's `llms-full.txt` response carried `cache-control: public, max-age=0, s-maxage=86400, stale-while-revalidate=604800` — a 24-hour shared lifetime plus a seven-day stale window, both conversions derived from the seconds — while `robots.txt` carried `public, max-age=0, must-revalidate` and an edge HIT with Age 1087. A hit with a non-zero Age is still a hit. The large file is generated at build time, so a source edit stays invisible until a rebuild or purge. That day's curation reduced 1,004 templated articles to a curated, restorable set behind an allowlist, which means any derived inventory must be regenerated to stay truthful. The www host had earlier failed TLS with curl (60) before a certificate reissue allowed a 308 to the apex — an observation cached before that fix records an absence that no longer exists. [RFC 9111](https://www.rfc-editor.org/rfc/rfc9111#section-4.2.4) and [RFC 5861](https://www.rfc-editor.org/rfc/rfc5861#section-3) define the reuse rules; the local artifacts below show why a consistent copy can still be wrong.
+
+## What does a cache hit actually establish?
+
+Only that a cache selected a stored response instead of asking the origin. It says nothing about whether the stored bytes still match the underlying fact. Freshness, Age and validators describe the copy's age; the source can change at any moment. Hit ratio is a transport metric, not an accuracy score.
+
+The `robots.txt` capture is the compact example: the edge reported HIT while Age was 1087 and the directive required revalidation. Those fields report different things — where a copy came from and how old it is estimated to be. A high hit ratio can therefore coincide with answers the origin would no longer give. The reverse also happens: a miss that fetches a stale artifact produces a fresh-looking response with an old fact. Neither case is visible from the hit counter alone.
+
+## How can a fresh response carry a stale answer?
+
+RFC 9111 defines freshness as an age below a lifetime, so a response can be fresh while the fact it reports has changed. The window is chosen by the origin, not by the world. For `llms-full.txt`, 86,400 seconds of shared freshness means a day in which a corrected source can still be answered from an older copy.
+
+The directive set makes that concrete. `max-age=0` gives browsers no private freshness lifetime; `s-maxage=86400` gives shared caches a day; `stale-while-revalidate=604800` is 604,800 seconds, or seven days DERIVED. All three values on one response are source-reported from the [route](https://novandri.com/llms-full.txt) read on 22 November 2026. They describe how long a copy may be reused, not whether its prose matches the current curated set. No hit ratio, client count or request volume was measured for that file. A response can satisfy every rule in the specification and still answer yesterday's question.
+
+## What did the two first-hand responses show on 22 November 2026?
+
+A HEAD request to `llms-full.txt` returned Age 0 with a 24-hour shared lifetime and a seven-day stale window; `robots.txt` returned Age 1087 with mandatory revalidation and an edge HIT. The contrast is the point: a cache-status label and a freshness directive answer different questions. Neither capture recorded how often either file was requested.
+
+```text
+$ curl -sSI https://novandri.com/llms-full.txt
+HTTP/2 200
+cache-control: public, max-age=0, s-maxage=86400, stale-while-revalidate=604800
+age: 0
+vary: rsc, next-router-state-tree, next-router-prefetch
+x-vercel-cache: PRERENDER
+
+$ curl -sSI https://novandri.com/robots.txt
+HTTP/2 200
+cache-control: public, max-age=0, must-revalidate
+age: 1087
+x-vercel-cache: HIT
+```
+
+Both lines are dated wire observations from this site, not a controlled experiment. The first response is a prerendered artifact with a long shared lifetime; the second is a small policy file whose origin stays authoritative on each reuse. What the captures cannot tell you is whether any consumer acted on a stale copy, or how many requests fell inside either window. Those quantities are not measured here, and a cache-status word is not a substitute for them. For the broader request path see [how crawlers actually fetch pages](/articles/how-crawlers-actually-fetch-pages-protocol-limits-and-caching).
+
+## When must the answer be recomputed rather than reused?
+
+Recompute when the fact behind the answer changes: a source edit, a data correction, a deploy that alters derived output, or a schema change. A TTL bounds how long a wrong copy can persist; it does not detect the change. Name the artifact in the invalidation event; versioned URLs keep a corrected answer distinct from the old one.
+
+The build-time `llms-full.txt` route is the local case: assembled from curated sources during a build, so an article edit does not change the served file until the next build or an explicit purge — a chosen tolerance. Next.js's [ISR guide](https://nextjs.org/docs/app/guides/incremental-static-regeneration), last updated 15 October 2026, says that after the revalidation interval the next request still receives the cached, now stale page while a fresh copy regenerates in the background; `x-nextjs-cache` reports HIT, STALE, MISS or REVALIDATED. It also says `revalidatePath` invalidates entries but regeneration happens on the next request, and that a failed regeneration leaves the last successful data in service. That last behavior is the sharpest reason to know what the cache holds. These are source-reported vendor docs, not a deployment measured here; [invalidation trade-offs](/articles/cache-invalidation-trade-offs) set out the choices.
+
+## How does stale-while-revalidate extend a wrong-answer window?
+
+RFC 5861, published May 2010 as an Informational document, lets a cache serve a stale copy for a stated number of seconds while it revalidates in the background. For `llms-full.txt` the stated window is 604,800 seconds, or seven days DERIVED. The extension only fires when a request arrives inside that window; sparse traffic can leave the copy stale longer.
+
+Section 3 of the RFC says a cache served stale under this extension should attempt revalidation without blocking, and should not keep serving stale content once the delta-seconds have passed. It also notes that asynchronous validation happens only if a request arrives between staleness and the end of the window. So the seven-day figure is a tolerance for old answers, not a refresh schedule. The RFC frames the extension as a latency optimisation; for a machine-readable answer file, the same mechanism is a decision about how long a corrected fact may stay invisible. Whether that window was ever exercised here is not measured — only the header that permits it was observed.
+
+## Why can revalidation preserve a wrong answer?
+
+A 304 means the validator still matches, not that the underlying claim is true. If the source artifact holds a wrong figure, revalidation keeps it faithfully. The RAG agent's `number_audit` ran 193 checks matching memo percentages to retrieved files on 18 November 2026; a wrong figure in the file would have passed just as cleanly. Consistency is not currency.
+
+The BTC study makes the gap concrete with a source-reported result read on 18 November 2026: at day 25 the walk-forward model reached 92.5% accuracy while a zero-parameter `sign(mtd_ret)` rule reached 94.0%, with Holm-adjusted p-values of 1.0 and no tradability claim. A memo that repeated those figures faithfully was consistent with its files. One that called the model the winner would contradict the study's own conclusion, yet a validator would not notice the difference. Revalidation compares a copy with its source; it never compares the source with the thing it claims to describe. [Why data quality matters more than model complexity](/articles/why-data-quality-matters-more-than-model-complexity) draws the same line between a green audit and a sound claim.
+
+## What did the www-to-apex 308 sequence change about stale observations?
+
+On 22 November 2026 a request to `www.novandri.com` failed with curl (60) before any status line existed, because the certificate named only the apex. A cached note that "www does not redirect" was true at that moment and false after the certificate reissue and 308. The observation needed a date and a layer, not just a URL.
+
+A redirect is an HTTP response, and HTTP begins only after the handshake succeeds. Registering the hostname produced a certificate covering `www`, a repeat request returned HTTP/2 200, and only afterwards did middleware send `www` to the apex with a 308. The full capture is in [HTTPS, TLS, and SEO](/articles/https-tls-and-seo-diagnose-certificates-and-redirects). A cache or a note that stored the pre-fix state would keep reporting an absence that had been repaired — a stale answer about routing rather than about prose. The lesson is not about redirect status codes. It is that a dated observation and the layer it was taken at determine whether a cached conclusion is still usable.
+
+## How do you choose a staleness tolerance for an answer?
+
+Classify answers by the cost of acting on an old one, then set lifetime and invalidation per class. A price list can tolerate a day; a permission cannot. Keep Age beside the answer in logs, record when the source changed, and purge on the change rather than waiting for a TTL. State the tolerance as a decision.
+
+For the two files above, the chosen policies are visibly different: one accepts a day of shared reuse plus a seven-day stale window, the other requires revalidation on every reuse. That difference is a decision about consequences, not a matter of taste. When the underlying source is edited, the right question is which derived copies depend on it and who owns purging each one. A versioned URL removes the ambiguity for facts that must never be served old; a short TTL only narrows the exposure. No figure here is a measured staleness rate, and no client behaviour was observed, so the table of tolerances stays a rule to be applied rather than a result to be quoted.
+
+## Where does this stop being a question about headers?
+
+Header semantics decide which bytes a cache may reuse; this question asks whether those bytes still describe the world. A perfectly interpreted directive can preserve a false claim for a day. The [header contract](/articles/cache-control-is-a-contract-not-a-suggestion) covers interpretation; here the unit is a correct answer at the moment it is used, and invalidation is the lever.
+
+RFC 9111 section 4.2.4 governs when stale responses may be served; RFC 5861 supplies two extensions that caches may ignore. Both concern permission to reuse a representation, not whether it is true. An answer can be fresh under the RFCs and wrong under the facts, which is why a hit counter cannot settle a correctness dispute. Name the fact, find the artifact that carries it, ask when that artifact last changed. If the change predates the cached copy, reuse is safe; otherwise no protocol compliance makes the answer current.
+
+## References & Further Reading
+
+- IETF, 2022. [RFC 9111: HTTP Caching, section 4.2.4](https://www.rfc-editor.org/rfc/rfc9111#section-4.2.4) — when a cache may serve a stale response, alongside the freshness calculation in section 4.2.1.
+- M. Nottingham, May 2010. [RFC 5861: HTTP Cache-Control Extensions for Stale Content, section 3](https://www.rfc-editor.org/rfc/rfc5861#section-3) — `stale-while-revalidate`, its Informational status, and the traffic condition for background revalidation.
+- Next.js documentation, last updated 15 October 2026. [Incremental Static Regeneration](https://nextjs.org/docs/app/guides/incremental-static-regeneration) — stale page served after the revalidate interval, background regeneration, `x-nextjs-cache` values, and continued service of the last successful data on a failed regeneration.
+- First-hand artifacts, 22 November 2026. [`llms-full.txt` response headers](https://novandri.com/llms-full.txt) and [`robots.txt` response headers](https://novandri.com/robots.txt) — `max-age=0`, `s-maxage=86400`, `stale-while-revalidate=604800`, Age 0, and `max-age=0, must-revalidate`, Age 1087 with an edge HIT.

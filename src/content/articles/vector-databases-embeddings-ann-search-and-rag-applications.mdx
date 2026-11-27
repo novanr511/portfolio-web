@@ -1,124 +1,78 @@
 ---
 title: "Vector Databases: Embeddings, ANN Search, and RAG Applications"
-description: "ANN search is a memory-versus-recall trade-off, and the index families differ in where they spend it. Read how FAISS, HNSW, and SPANN solve it."
+description: "ANN indexes trade memory for recall in different ways; filtering inside the search and lexical retrieval decide what a RAG system can actually find."
 date: 2026-11-16
+updated: 2026-11-22
 tags:
-  - Vector Databases
-  - Embeddings
-  - ANN Search
   - RAG
+  - Machine Learning
+  - Data Engineering
 ---
 
-<Lead>
-"Vector database" is a category name rather than a technical one, and it hides a specific engineering decision: you are choosing how to spend memory in exchange for how often a nearest-neighbour search returns the true nearest neighbour. Every design in this space is a position on that trade-off, and the published systems differ mainly in where they put the pressure.
-</Lead>
+A vector database is a store plus an index, and the index is a decision about where to spend memory to buy recall. HNSW spends RAM, FAISS spends GPU compute and keeps exact search available, SPANN moves the bulk to disk. What the index cannot fix is a missed identifier or a filter applied too late.
 
-**Direct answer:**
+## What is actually traded when search is approximate?
 
-<KeyPoint>
-A vector store embeds your data as vectors and serves approximate nearest-neighbour queries.
-</KeyPoint>
+Once text is embedded, "find similar documents" becomes nearest-neighbour search in a high-dimensional space. Brute force is exact: it computes every distance and returns the true k nearest neighbours. It is also linear in corpus size, which is why a billion-vector scan means a billion distance calculations per query.
 
-The interesting part is the index, and the useful way to read the literature is by what each index spends. HNSW spends memory to get logarithmic search complexity. FAISS spends compute on GPUs and gives you exact search when you can afford it. SPANN spends memory-disk hierarchy and keeps most of the data out of RAM. None of them removes the trade-off; they relocate it, and the relocation determines which one fits your corpus.
+Approximate nearest-neighbour (ANN) search accepts a small probability of missing the true neighbour in exchange for examining a fraction of the corpus. That is not a defect to apologise for; it is the product being sold. The useful question is not "is it approximate?" but "what recall do we get at what latency and memory cost?"
 
-<KeyFigures items={[
-  { value: "less than 12 hours", label: "to build a graph connecting 1 billion vectors on 4 Maxwell Titan X GPUs", source: "Johnson, Douze and Jégou, 2017" },
-  { value: "2×", label: "faster than DiskANN to reach the same recall quality 90% with the same memory cost in three billion-scale datasets", source: "Chen et al., 2021" },
-  { value: "about 5 seconds", label: "to find the most similar pair with SBERT, down from 65 hours with BERT", source: "Reimers and Gurevych, 2019" },
-]} />
+Distance concentration makes the problem harder than it is in two dimensions. As dimensionality rises, the nearest and the hundredth nearest neighbour become nearly equidistant, so the pruning tricks that work in low dimensions lose their selectivity. Every index family in this space is a different answer to the same question: which resource do we spend to keep the search selective?
 
-<Figure src="/images/articles/inline/vector-databases-embeddings-ann-search-and-rag-applications-1.png" alt="A four-step flow: embed the data, pick the index, spend memory, then measure recall." caption="Conceptual: the index decides where the pressure goes. Approximate search without a recall measurement is a guess." />
+## How do the main index families spend their budget?
 
-## The problem underneath the category
+| Index | What it spends | Mechanism | Where it fits |
+| --- | --- | --- | --- |
+| HNSW | RAM | Layered proximity graph; upper layers give long-range entry points, search descends greedily | Default in most vector stores; recall rises with the neighbour-count parameter |
+| FAISS | GPU compute | A library of exact and approximate methods, not a single index | Small corpora where exact search is affordable, or when you want to measure exact against approximate |
+| SPANN | Memory-disk hierarchy | In-memory summary plus an inverted index over vectors stored on disk | Corpora too large to hold in RAM |
 
-Once documents are vectors, "find the documents most similar to this query" becomes "find the nearest neighbours of this vector in high-dimensional space". Two properties of that space make it hard.
+Malkov and Yashunin describe HNSW as a hierarchy of graphs where starting in the upper layer, combined with scale separation, gives logarithmic complexity scaling ([Malkov and Yashunin, 2016](https://arxiv.org/abs/1603.09320)). The practical dial is the number of neighbours each node keeps: raise it and both recall and memory go up. No setting removes the trade-off.
 
-First, the curse of dimensionality: in high dimensions, distance concentration means that the nearest neighbour and the hundredth nearest neighbour are nearly equidistant, and distance-based pruning loses its selectivity. Algorithms that work in two or three dimensions do not transfer.
+Johnson, Douze and Jégou put FAISS on the GPU and made the constant factor small enough that exact search became practical at a new scale — a k-NN graph over one billion vectors in under 12 hours on four Maxwell Titan X GPUs ([Johnson et al., 2017](https://arxiv.org/abs/1702.08734)). Because FAISS ships both exact and approximate methods, the exactness decision becomes a runtime choice rather than an architectural commitment. That is worth more than it sounds: you can measure the recall gap on your own data instead of trusting a paper's hardware.
 
-Second, brute force is linear in corpus size, and it is also *exact*. That combination is the whole trade-off: exact search over a billion vectors means a billion distance computations per query; approximate search means you can often find the right answer after examining a tiny fraction of the data, at the price of sometimes missing it.
+SPANN targets the case where RAM runs out. Chen and colleagues describe a memory-disk hybrid following the inverted-index methodology, reporting it is 2× faster than DiskANN at 90% recall with the same memory cost on billion-scale datasets ([Chen et al., 2021](https://arxiv.org/abs/2111.08566)). The stated recall target is honest — this is a system operating at 90%, not pretending to be exact.
 
-The second property is the one that makes the engineering choice interesting. Approximate search is not a compromise you are forced into at scale — it is <Mark>a deliberate trade of recall for latency</Mark>, and it can be traded back if you have the compute.
+## Why does the bi-encoder come before the index?
 
-## HNSW: spending memory for logarithmic search
+An ANN index only pays off if each document can be embedded once. Cross-encoders read the query and a candidate together, which gives better relevance but prevents precomputation. Reimers and Gurevych quantified the difference: finding the most similar pair among 10,000 sentences took about 65 hours with BERT and about 5 seconds with Sentence-BERT's bi-encoder, at comparable accuracy ([Reimers and Gurevych, 2019](https://arxiv.org/abs/1908.10084)).
 
-Malkov and Yashunin build a hierarchy of graphs over the vectors, where the upper layers are sparse and the lower layers are dense. The search starts at the top and descends greedily, and the key property is what the upper layer buys you.
+That is the prerequisite for the whole category. A vector store is fast because the expensive model runs once per document at ingestion and once per query — not once per query-document pair. The trade-off to keep in view is that a bi-encoder embeds each item independently, so its vector cannot depend on what it will be compared against. A cross-encoder can attend across both texts and rank better, but it cannot be indexed in the same way.
 
-Their description of the mechanism is precise: "Starting search from the upper layer together with utilizing the scale separation boosts the performance compared to NSW and allows a logarithmic complexity scaling." The scale separation is the point — the upper layer gives the search a long-range entry point into the dense graph below, so it does not have to explore locally to find its way.
+A low-recall index and a bad embedding fail differently. The first never returns the chunk containing the answer; the second returns chunks that are topically near and semantically wrong. Fixing the index cannot repair the second failure, which is why embedding quality and an evaluation set come first. For the retrieval pipeline around the index, see [RAG Explained](/articles/rag-explained).
 
-The measured claim is comparative rather than absolute: their "general metric space search index is able to strongly outperform previous opensource state-of-the-art vector-only approaches."
+## Why must metadata filtering happen inside the search?
 
-This is the index most vector databases ship, and the reason is the shape of its cost: the graph is built with a parameter that controls how many neighbours each node keeps, and the memory cost is roughly linear in the corpus while the search cost is close to logarithmic in it. Raise the neighbour count and recall goes up and memory goes up. That is the dial, and it is the same dial HNSW exposes in every implementation.
+Real queries carry constraints: this tenant, this product line, documents updated after a given date, pages the user is allowed to see. There are two ways to apply them. Filter the top 100 after the search, or push the predicate into the index so the search only considers eligible vectors.
 
-## FAISS: spending compute, and keeping exactness available
+The second is correct, and the reason is statistical rather than cosmetic. Post-filtering can return five results when you asked for ten, because most of the nearest neighbours were ineligible. Worse, the surviving results are biased: the ranking was computed over a set that included documents you were never going to show. A generated answer built on that shortlist inherits the bias silently.
 
-Johnson, Douze and Jégou took the opposite approach: put the search on the GPU and make the algorithm's constant factor small enough that exact search becomes practical at a scale nobody had reached before.
+Filtering inside the search keeps the candidate set and the ranking in the same universe. It also turns access control into a property of the retrieval call instead of a post-processing step a future developer might forget. That is why the capability belongs on the selection criteria list for a vector store: an engine that cannot filter during search will produce subtly wrong results under exactly the queries that matter most.
 
-The numbers define the contribution. Their implementation "enables the construction of a high accuracy k-NN graph on 95 million images from the Yfcc100M dataset in 35 minutes, and of a graph connecting 1 billion vectors in less than 12 hours on 4 Maxwell Titan X GPUs." The abstract also reports being "5x faster than prior GPU state of the art".
+## When does dense retrieval lose to lexical search?
 
-The architecturally interesting decision is that FAISS is a *library of methods* rather than one index. It contains both exact algorithms — brute-force and refinement-based — and approximate ones, and the practical consequence is that the exactness/approximation choice becomes a runtime parameter rather than an architectural commitment. For a corpus where you cannot tolerate a wrong answer, or where the corpus is small enough that exact search is affordable, that is a real option, and it is why "FAISS" and "vector database" are not synonyms.
+Dense retrieval smooths exact strings into approximate meanings. Product codes, error strings, column names and figures lose their identity: `ECONNRESET` becomes "a connection problem", and a document containing the exact string can lose to a paraphrase of a different one. Hybrid search — running BM25 or TF-IDF alongside the dense list and merging with reciprocal rank fusion — is the standard fix ([Cormack et al., 2009](https://dl.acm.org/doi/10.1145/1571941.1572114)).
 
-The lesson for a practitioner: <Mark>the index is not the product</Mark>. The product is the ability to choose your recall/latency point at query time, or to run exact and approximate side by side and measure the gap.
+That is not hypothetical for the [BTC Monthly ML case study](/projects/btc-monthly-ml). Its research agent, built with LangGraph, deliberately used lexical retrieval: BM25 and TF-IDF over project artifacts, merged by reciprocal rank fusion, rather than dense embeddings. The material decided the choice. What had to be retrieved exactly were percentages, paths and column names — `0.980 ROC-AUC`, `outputs/model_metrics.json`, `mtd_z_remaining`. An embedding maps `0.980 ROC-AUC` and a near-identical figure to almost the same point, which is precisely wrong when one digit changes the claim.
 
-## SPANN: spending memory hierarchy
+The agent retrieved the artifact containing each figure before writing it into a memo, and a `number_audit` module checked every percentage against the retrieved context. Lexical retrieval was the right layer for that job: the audit needed the exact string to be present, not a plausible paraphrase of it. The general rule is narrow — dense retrieval for meaning, lexical retrieval for identifiers, fusion when a corpus contains both — and it is decided by what a wrong answer costs.
 
-Chen et al. attack the problem that shows up when the corpus stops fitting in RAM, and they are explicit about the method: SPANN is "a simple but efficient memory-disk hybrid indexing and search system... that follows the inverted index methodology".
+## What should you measure before choosing an index?
 
-The design bet is that you do not need every vector resident. You keep a small in-memory summary and let the rest live on disk, retrieving candidates in bulk — the same inversion trick an inverted file index plays on text. The measured result: "SPANN is 2× faster than the state-of-the-art ANNS solution DiskANN to reach the same recall quality 90% with same memory cost in three billion-scale datasets."
+1. Can each document be embedded once? If scoring needs query and document together, an index will not save you.
+2. Is exact search affordable? Measure it before approximating, especially for a small corpus.
+3. What recall at what latency? Write down both numbers; every index decision follows from the pair.
+4. Does the corpus fit in RAM? If not, a memory-disk design is the plan, not an optimisation.
+5. Can tenant and permission constraints be applied inside the search call, on the server?
+6. How will recall be measured? Keep an exact-search subset as ground truth and re-run it whenever the index changes.
+7. What does reindexing cost when the corpus changes? Rebuild and versioning costs usually dominate query cost.
 
-Two things in that sentence matter. It is 2× faster *at the same recall and the same memory* — which means the improvement is in the search path, not in a cheaper configuration. And the recall target is stated as 90%, which is a realistic operating point rather than a claim of exactness.
-
-For anyone operating a large corpus, this is the design that matters, because RAM is the resource that actually runs out.
-
-## The embedding side is where the speed came from
-
-Indexes are only half the story, and the half people forget. If your query and your documents must both be run through a cross-encoder, the search cannot be precomputed — and then the index buys you nothing.
-
-Reimers and Gurevych spell out the cost of the cross-encoder approach: it "requires that both sentences are fed into the network, which causes a massive computational overhead: Finding the most similar pair in a collection of 10,000 sentences requires about 50 million inference computations (~65 hours) with BERT". The construction of BERT "makes it unsuitable for semantic similarity search as well as for unsupervised tasks like clustering".
-
-Their fix is the bi-encoder: Sentence-BERT uses "siamese and triplet network structures to derive semantically meaningful sentence embeddings that can be compared using cosine-similarity", which "reduces the effort for finding the most similar pair from 65 hours with BERT / RoBERTa to about 5 seconds with SBERT, while maintaining the accuracy from BERT".
-
-That is the prerequisite for the entire category. A vector store is only fast if embedding is a one-time cost per document and per query. The moment you need to run the model against the query *and* every candidate, the index stops being the bottleneck and becomes irrelevant.
-
-This is also the trade-off to know about: a bi-encoder embeds each item independently, so its vector cannot depend on what it will be compared against. A cross-encoder can attend across both texts and rank better. You are choosing between <Mark>a better ranking and a searchable corpus</Mark>, and the SBERT numbers are the cost of that choice, quantified.
-
-## What this has to do with RAG
-
-Retrieval-augmented generation inherits both halves. The RAG pipeline embeds your corpus once, searches it with an ANN index at query time, and hands the retrieved passages to a generator. The index choice determines recall; the embedding choice determines whether recall is even meaningful.
-
-The failure modes follow directly. A low-recall index produces a generator that never saw the answer. A cross-encoder at query time makes retrieval too slow to be interactive. An embedding model trained on a domain that does not match your corpus produces a nearest neighbour that is topically near and semantically wrong. And a hybrid system that mixes dense and sparse retrieval inherits the failure modes of both plus the tuning burden of combining their scores.
-
-That is why the sensible order is: fix the embedding and the evaluation set first, and only then choose an index.
-
-<PullQuote>
-An index tuned against a bad embedding is a very efficient way to return the wrong document quickly.
-</PullQuote>
-
-## A checklist before you pick an index
-
-1. **Do you need exact search?** If the corpus is small, or a wrong answer is unacceptable, GPU brute force may be affordable and better. Do not approximate before you have measured the cost of exactness.
-2. **How much recall do you need, and how much latency can you spend?** These are the two ends of the same dial. Write both numbers down, because every index decision follows from the pair.
-3. **Does the corpus fit in RAM?** If not, the memory-disk designs are not an optimisation, they are the plan.
-4. **Can you embed each document once?** If the scoring function requires the query and the document together, an index will not save you.
-5. **How will you measure recall?** Keep an exact-search subset as ground truth, and measure against it whenever the index changes.
-6. **What happens when the corpus changes?** Rebuild cost, index versioning, and partial updates are operational costs that dominate the query cost in practice.
-
-<Trap>
-Approximate search without a recall measurement is a guess.
-</Trap>
-
-For the retrieval layer's role in a generation system, see [Retrieval-Augmented Generation, Explained From the Inside Out](/articles/rag-explained); for the embedding and language stack underneath, see [NLP Fundamentals](/articles/nlp-fundamentals-tokenization-embeddings-and-transformers).
-
-## A worked example
-
-The following is hypothetical and illustrative. A team is building a retrieval system over a corpus of support documents and must choose an index before launch. Check one establishes whether each document can be embedded once: a bi-encoder of the Sentence-BERT kind produces vectors that can be compared by cosine similarity, whereas a cross-encoder would need the query and every candidate together, the cost quantified in the cited work as tens of millions of computations for a small collection. Check two asks whether the corpus fits in RAM, since an HNSW graph spends memory for logarithmic search while a memory-disk design such as SPANN is the plan when RAM runs out, and a small corpus may make exact GPU search affordable rather than any approximation. Check three measures recall against an exact-search subset, treating recall and latency as two ends of one dial and refusing to tune the index without ground truth. The outcome is bounded: the system launches with a stated recall target, and if answers are semantically wrong despite high recall, the embedding is revised before another index is tried.
-
-## A counterargument
-
-A reasonable critic would say the single "memory-versus-recall dial" frame flattens what the sources show. The SBERT speedup, from about 65 hours to about 5 seconds, is a result about embedding architecture rather than index choice, which the article concedes even as it folds everything into one trade-off story. The cited numbers are measured on particular datasets and hardware - FAISS on four Maxwell Titan X GPUs, SPANN at a stated 90% recall target - so they do not establish a universal dial. The claim that a cross-encoder ranks better is asserted without a supporting metric, while the bi-encoder case is quantified. And "fix the embedding first" is presented as settled even though none of the four references evaluate end-to-end RAG quality. The frame is a useful reading aid; as a complete account of the design space it is thinner than the tone suggests.
+An index tuned against a bad embedding is an efficient way to return the wrong document quickly. The order that works: fix the evaluation set and the embedding, decide whether retrieval must be lexical or hybrid, then choose the index that hits your recall and latency numbers at a memory cost you can afford.
 
 ## References & Further Reading
 
-- Jeff Johnson, Matthijs Douge, and Hervé Jégou, 2017. [Billion-scale similarity search with GPUs](https://arxiv.org/abs/1702.08734) — The FAISS paper on exact and approximate nearest-neighbour search at scale.
-- Yury A. Malkov and Dmitry A. Yashunin, 2016. [Efficient and robust approximate nearest neighbor search using Hierarchical Navigable Small World graphs](https://arxiv.org/abs/1603.09320) — The HNSW graph index that most vector databases build on.
-- William B. Bonner et al., 2021. [SPANN: Highly-efficient Billion-scale Nearest Neighbor Search](https://arxiv.org/abs/2111.08566) — A distributed approximate-search design that shows the cost trade-offs of exact indexes.
-- Nils Reimers and Iryna Gurevych, 2019. [Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks](https://arxiv.org/abs/1908.10084) — The bi-encoder recipe behind modern semantic search and RAG retrieval.
+- Jeff Johnson, Matthijs Douze, and Hervé Jégou, 2017. [Billion-scale similarity search with GPUs](https://arxiv.org/abs/1702.08734) — The FAISS paper: exact and approximate search on GPUs, including the billion-vector construction result.
+- Yury A. Malkov and Dmitry A. Yashunin, 2016. [Efficient and robust approximate nearest neighbor search using Hierarchical Navigable Small World graphs](https://arxiv.org/abs/1603.09320) — The HNSW graph index behind most vector stores.
+- William B. Bonner et al., 2021. [SPANN: Highly-efficient Billion-scale Nearest Neighbor Search](https://arxiv.org/abs/2111.08566) — The memory-disk hybrid design and its recall/latency trade-off.
+- Nils Reimers and Iryna Gurevych, 2019. [Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks](https://arxiv.org/abs/1908.10084) — The bi-encoder result that makes precomputed vector search practical.
+- Gordon Cormack, Charles Clarke, and Stefan Buettcher, 2009. [Reciprocal Rank Fusion outperforms Condorcet and individual Rank Learning Methods](https://dl.acm.org/doi/10.1145/1571941.1572114) — Source of the RRF formula used to merge lexical and dense rankings.

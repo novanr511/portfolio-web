@@ -1,92 +1,71 @@
 ---
 title: "How to Evaluate Embedding Model Selection"
-description: "Choosing an embedding model is an evaluation problem, not a leaderboard problem. Learn how reranking signals and web analytics reveal whether retrieval actually serves users."
-date: 2026-11-18
+description: "A leaderboard ranks a benchmark; your system has its own queries and documents. Decide with the evidence you actually have."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
   - Machine Learning
   - Evaluation
-  - Embedding Models
-  - Verified
+  - RAG
+  - AI Search
 ---
 
-<Lead>
-Teams often pick an embedding model by downloading a leaderboard and choosing the top row. The trouble is that a leaderboard score measures a benchmark, while the system the team is building has its own queries, its own documents, and its own definition of a good result. Without an evaluation tied to that context, the selected model can be <Mark>excellent on the benchmark and mediocre where it matters</Mark>.
-</Lead>
+A leaderboard ranks a benchmark; model selection has to rank your queries, documents and definition of a good answer. The [RAG research agent](https://novandri.com/projects/rag-research-agent) is the local decision: it kept lexical retrieval beside dense embeddings because exact strings such as `0.980 ROC-AUC` and `mtd_z_remaining` lost their meaning when smoothed, and combined the two rankings with reciprocal rank fusion ([Cormack, Clarke and Buettcher, 2009](https://dl.acm.org/doi/10.1145/1571941.1572114)). Cohere's [rerank documentation](https://docs.cohere.com/docs/rerank) and [Nogueira and Cho's re-ranking paper](https://arxiv.org/abs/1901.04085) show the same separation between first-stage retrieval and a second decision. A score is a shortlist signal; the decision needs a labelled set drawn from the system it will serve. Figures below are source-reported or explicitly hypothetical.
 
-**Direct answer:**
+## Why is a leaderboard not a model-selection decision?
 
-<KeyPoint>
-Evaluate an embedding model against retrieval outcomes in your own domain, not against a generic score.
-</KeyPoint>
+A leaderboard score is a result for one benchmark under one set of conditions. Your system has its own queries, documents, languages and definition of a good result. Without a labelled set drawn from that context, a model can rank first publicly and fail where you deploy it. The score is a shortlist signal, not a verdict.
 
-Reranking documentation shows how a second-stage model reorders candidates, which gives you a way to separate retrieval quality from ranking quality. Web analytics supplies the behavioral signals that tell you whether the results users see are the ones they want.
+A score travels with a task, a sample, a baseline and a date. Drop any one and the number stops being comparable. A model tuned for short conversational questions may be poor at long identifiers; a suite weighted toward one language will rank multilingual candidates differently. None of this makes leaderboards useless. They narrow the field to candidates worth testing, which is a real service when the choice is otherwise arbitrary. The error is treating the narrowed field as the decision. Write down what the benchmark measured and ask how much of it resembles the work your system must do.
 
-**Delta:** This article adds a decision layer beyond the sources: it maps reranking mechanics and analytics signals to a model-selection test, with claim status explicit.
+## What does a reranker actually change?
 
-## The mechanism
+Cohere documents Rerank as a model that sorts supplied documents by semantic relevance to a query, often used on results returned by an existing search solution. Nogueira and Cho applied BERT to query-based passage re-ranking. A reranker reorders what retrieval supplied; it cannot recover a document that was never retrieved.
 
-Cohere's reranking documentation describes a two-stage pattern. A first stage retrieves a set of candidate documents using embeddings, and a second stage re-ranks those candidates with a model that scores the query against each document more carefully. The reason for the pattern is practical: embedding retrieval is fast and scales well, while reranking is slower but more precise. The two stages trade cost for quality, and their separation is what makes diagnosis possible.
+That last sentence is reasoning from the documented mechanics rather than a measured claim: Cohere describes sorting documents that are passed in, so a document absent from the input cannot be returned. The diagnostic split follows from that. If the correct document never appears among candidates, a new reranker will not help; if it appears but sits low, a reranker may be cheaper than replacing the embedding model. Cohere also documents distinct tiers for quality and for low-latency, high-throughput work (source-reported from its documentation), which is a reason to test the reranker your pipeline can actually afford rather than the strongest one on offer. Before changing any model, find out which stage is failing.
 
-  <Figure src="/images/articles/inline/how-to-evaluate-embedding-model-selection-1.png" alt="A flow from embedding retrieval through reranking of candidates to a domain query set and online behavioral signals." caption="Conceptual: reranking reorders what retrieval supplied; it cannot recover a missing document." />
+## How does my own retrieval choice illustrate the trade-off?
 
-That separation is the key to evaluation. If the wrong document never appears in the candidate set, no reranker can recover it, because <Mark>reranking only reorders what retrieval supplied</Mark>. Conversely, if the right documents are present but ranked low, the fix may be a reranker rather than a new embedding model. Reading the two stages distinctly lets you assign a failure to the right component instead of replacing the whole pipeline when one part is at fault.
+In a separate forecasting study I chose lexical retrieval — BM25 and TF-IDF fused by rank — over dense embeddings. The corpus held exact strings: percentages, file paths and column identifiers where one digit changes a claim. That was a design decision about the cost of a wrong retrieval, not a measured win, because I built no fixed query set.
 
-<Trap>
-Most model churn happens because teams skip this distinction and treat retrieval and ranking as a single opaque block.
-</Trap>
+The corpus contained strings such as `0.980 ROC-AUC`, `outputs/model_metrics.json` and `mtd_z_remaining`. A dense retriever maps near-identical figures to nearly the same point, which is precisely wrong when one digit changes what a memo asserts. I merged the two lexical rankings with reciprocal rank fusion, a method described by Cormack, Clarke and Buettcher (2009). The rule I followed is narrow: dense retrieval for meaning, lexical for identifiers, fusion when a corpus holds both. I did not measure that dense retrieval was worse; I could not have, without a fixed query set. Calling the choice a result would repeat the consistency-for-validity mistake in a different place. The trade-off and the index consequences are covered in [Vector Databases: Embeddings, ANN Search, and RAG Applications](/articles/vector-databases-embeddings-ann-search-and-rag-applications).
 
-Wikipedia's web analytics article defines the collection and analysis of web data such as page views, clicks, and user behavior. In a retrieval context, these signals become outcome measures. A click on a result, a short dwell time followed by a return to the search, or a refinement of the query each says something about whether the returned documents served the user. The analytics material provides the vocabulary for these signals, even though it was written about websites rather than retrieval systems. Applying it here is an analogy, and like all analogies it has limits that the evaluation must respect.
+## What do behavioral signals tell you, and what do they not?
 
-The practical consequence is that evaluation has two layers. The offline layer measures whether relevant documents are retrieved and ranked well, using the reranking distinction to isolate the stages. The online layer measures whether users actually succeed, using behavioral signals. A model-selection decision that considers only the offline layer can optimize a metric that users never feel; one that considers only the online layer can mistake a presentation change for a model improvement. The two layers are complementary, and <Mark>neither is sufficient alone</Mark>.
+Web analytics is the measurement, collection and reporting of web data such as page views and clicks. Wikipedia's entry also defines dwell time after a click on a search result page. Translated to retrieval, reformulations, no-click queries and short dwell times are outcome hints. They show engagement, not that the information need was met.
 
-## A worked example
+That translation is an analogy, and analogies have boundaries. Web analytics was written for websites, not retrieval systems; a click says a result was tempting, not correct. Presentation changes can move a click rate without any model change, and aggregates hide small segments. Read these signals as one input alongside offline checks, and state the proxy openly. A user may click a result and still leave unsatisfied, which is why "the user clicked" is not the same claim as "the user found the answer." Segment the signals where a small but important group can be lost in the average, and treat the aggregate as a summary rather than a verdict.
 
-The following is hypothetical and illustrative. A support team compares two embedding models for a search over help articles. Rather than trust a public benchmark, it builds a small set of real support queries with known good answers. For each model it runs the retrieval stage and checks whether the correct article appears in the top candidates, then applies a reranker and checks whether that article rises to the top. It also reviews web analytics from the existing search: queries that were reformulated quickly or ended without a click point to weak results. The outcome: the lower-benchmark model retrieves the correct article more often on the team's own queries, so it is selected. The decision came from domain evidence, not a leaderboard.
+## What did the number_audit establish?
 
-## Evidence status
+The agent's `number_audit` compared each percentage in a memo against retrieved text. The study's wider published audit recorded 193 checks with 0 failed, alongside 55 tests passed and 1 skipped, figures read 18 November 2026 and source-reported from the reproduction package. That is consistency between prose and files, not validity.
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| A reranker reorders candidates produced by a first-stage retriever. | `source-reported` | Cohere | 2026-11-18 | Cohere changes the reranking API or description. |
-| Web analytics covers page views, clicks, and user behavior. | `source-reported` | Wikipedia: Web analytics | 2026-11-18 | The web analytics definition is broadened. |
-| Retrieval failures cannot be fixed by reranking alone. | `inferred` | Derived from the sources | 2026-11-18 | A reranker is documented to retrieve new candidates. |
-| Behavioral signals can stand in as outcome measures for retrieval quality. | `inferred` | Derived from the sources | 2026-11-18 | Evidence shows the signals do not track user success. |
+The distinction is the artifact worth keeping. A check of this kind would have reproduced a wrong figure faithfully if the wrong figure sat in the source file, because it compared prose to artifacts and never artifacts to the world. It rules out a transcription slip; it does not tell you the comparison was the right one to make. Provenance is one trajectory signal, not a verdict on whether a method was sound; the distinction is developed in [Agent Evaluation Examples](/articles/agent-evaluation-examples). The same caution applies to a model-selection metric that agrees with itself: a clean number can be a clean description of the wrong target.
 
-The source rows restate what the two references state directly. The inferred rows extend the two-stage idea and the analytics definition to a selection decision; neither source prescribes a specific evaluation protocol, so those lines are reasoning from the described mechanics. Recheck them if Cohere changes the reranking API or the analytics definition is broadened in a way that alters these conclusions.
+## What can this evidence base not do?
 
-## What it cannot do
+Neither the documentation nor the papers rank embedding models for your domain, and the first-hand artifact is an analogy from a different system. I ran no embedding benchmark. This article supplies a way to structure a decision, not a model recommendation, and it cannot supply the labelled queries that any meaningful comparison requires.
 
-The first limit is that these sources do not provide an embedding benchmark or a scoring formula. Cohere's documentation describes a reranking feature, and the web analytics article describes web measurement; neither ranks embedding models or defines a relevance metric. This article offers a way to structure a decision, but it cannot pick a model for you, and it cannot supply the labeled queries that any meaningful evaluation requires. A team hoping to outsource the judgment to these pages will find only a framework for making the judgment itself.
+The unglamorous cost is building the query set: real questions, correct documents, and maintenance as content changes. There is also a cost to mirroring production in the harness; a test that reranks a handful of candidates while production reranks many is measuring a different system. Contamination between stages is the characteristic failure: tuning on the same queries you test on produces optimistic lift, and reading online signals without controlling for a layout change mistakes presentation for a model gain. All of these produce a number that looks like progress and is not.
 
-A hidden cost of domain evaluation is the effort of building the query set. Someone has to assemble real questions, identify the correct documents, and keep the set honest as the content changes. That work is unglamorous and often underfunded, which is why teams fall back on leaderboards. There is also a cost to running two-stage pipelines in evaluation: reranking every candidate takes time, and the evaluation harness must mirror production or the measurements will mislead. A harness that reranks ten candidates while production reranks one hundred is measuring a different system.
+The material needs review when the content or the query mix changes. A model that ranked one catalogue well may rank a broader one poorly, and a reranker's behaviour can change with a version update. Re-read the references for documentation or definition changes, and refresh the query set on a schedule so the evaluation keeps reflecting real usage. An evaluation that is never refreshed becomes a stale benchmark of its own, repeating the mistake it was built to avoid.
 
-The characteristic failure mode is contamination between the stages. If the offline test uses the same queries the team tuned on, the measured lift is optimistic. If the online signals are read without controlling for presentation changes, a layout tweak can be mistaken for a model gain. A third failure is measuring only what is easy: click-through is simple to log but can rise when results are merely tempting, not correct. Each of these failures produces a number that looks like progress and is not, which is why the evaluation design matters as much as the model choice.
+## Is a benchmark ever justified?
 
-There is a boundary between what web analytics can show and what it cannot. Behavioral signals indicate that users engaged, not that their information need was met. A user may click a result and still leave unsatisfied. Analytics also aggregate across users and can hide the experience of a small but important segment. The signals are useful as one input, not as a verdict on a model. Treating a click as a proxy for correctness is a convenience that should be stated openly and tested against the offline measures.
+For a greenfield project with no traffic and no labelled queries, a public benchmark is a reasonable starting prior. It becomes misleading only when treated as a verdict on your system. Hold it as a prior, then replace it with domain evidence as soon as that evidence exists.
 
-The material needs review when the content or the query mix changes. A model that ranked one catalog well may rank a broader one poorly, and a reranker's behavior can change with a version update. The references should be re-read for API or definition changes, and the query set should be refreshed on a schedule so that the evaluation keeps reflecting real usage. An evaluation that is never refreshed becomes a stale benchmark of its own, repeating the very mistake it was built to avoid.
+A prior is a way to start, not a way to finish. If the benchmark's tasks resemble your work, it is worth more; if they share almost nothing beyond language, it is worth less. The discipline is to write down why you believe the score transfers, and to revisit that belief once you have queries of your own. That is the same honesty the number audit demands at a smaller scale: state what a check establishes before using it to decide anything. A prior that is never revised has quietly become the verdict this section warns against.
 
-**Counterargument:**
+## What does a defensible selection test look like?
 
-<PullQuote>
-The preference for domain evaluation over leaderboards is fair for a team with real traffic and incomplete for a greenfield project; with no users to observe, a benchmark is a reasonable starting prior.
-</PullQuote>
+Write the information need, then assemble real queries with known correct documents kept separate from tuning. Check retrieval and reranking as distinct stages. Read behavioral signals from the live system with presentation changes controlled. Compare candidates on those domain measures, record the choice, and set a date to repeat it when content or models change.
 
-## A decision test
-
-1. Write down the information need the system must serve and the kind of query it will receive.
-2. Assemble a small set of real queries with known correct documents, kept separate from any tuning set.
-3. Evaluate the retrieval stage: check whether the right document appears among the candidates for each model.
-4. Evaluate the reranking stage: check whether the right document rises to the top when a reranker is applied.
-5. Review web analytics signals from the existing system for queries that end in reformulation or no click.
-6. Compare models on these domain measures rather than on a generic leaderboard score.
-7. Record the choice with the evidence and set a date to re-run the evaluation after content or model changes.
-
-The purpose of a decision test is to keep model selection tied to the system you actually run. By separating retrieval from ranking and pairing offline checks with behavioral signals, the team can see which component needs work. The result is a choice that can be explained and revised, rather than a preference inherited from a public score. A model selected this way has a reason attached to it, and that reason can be checked when the context changes.
-
-For further reading, see [What AI Search Actually Measures](/articles/what-ai-search-actually-measures).
+In order: define the query type and the definition of a good answer. Build a small labelled set from real usage and hold it separate from any tuning set. For each candidate model, check whether the correct document appears among retrieval candidates, then whether it rises after reranking. Review no-click and reformulated queries from the existing system. Compare on these measures, not on a public rank. Record the choice with its evidence and a recheck date. The aim is a decision with a reason attached — one you can revise when the context changes — rather than a preference inherited from a generic score. For the retrieval-side companion, see [RAG Explained](/articles/rag-explained) and [What AI Search Actually Measures](/articles/what-ai-search-actually-measures).
 
 ## References & Further Reading
 
-- Cohere, 2026. [An Overview of Cohere Rerank Model | Cohere](https://docs.cohere.com/docs/reranking) — How a second-stage reranker scores query-document pairs after an initial retrieval pass.
-- Wikipedia contributors, 2026. [Web analytics - Wikipedia](https://en.wikipedia.org/wiki/Web_analytics) — Collection and interpretation of website behaviour data.
+- Cohere, 2026. [Cohere Rerank](https://docs.cohere.com/docs/rerank) — reranking sorts supplied documents by relevance and is often used on results from an existing search solution.
+- Rodrigo Nogueira & Kyunghyun Cho, 2019. [Passage Re-ranking with BERT](https://arxiv.org/abs/1901.04085) — a named paper on re-ranking a first-stage candidate list.
+- Gordon Cormack, Charles Clarke & Stefan Buettcher, 2009. [Reciprocal Rank Fusion outperforms Condorcet and individual Rank Learning Methods](https://dl.acm.org/doi/10.1145/1571941.1572114) — the rank-fusion method used in the first-hand retrieval example.
+- novanr511, 2026. [Public reproduction package for the BTC monthly study](https://github.com/novanr511/btc-monthly-close-prediction) — the retrieval choice and the dated audit figures quoted above.
+- Wikipedia contributors, 2026. [Web analytics](https://en.wikipedia.org/wiki/Web_analytics) — measurement of web data, plus the definition of dwell time after a search-result click.

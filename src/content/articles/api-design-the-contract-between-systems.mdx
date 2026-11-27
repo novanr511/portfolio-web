@@ -1,88 +1,79 @@
 ---
 title: "API Design: The Contract Between Systems"
-description: "An API is a long-lived promise. Read what resource-oriented design decides for you and where the contract becomes expensive."
-date: 2026-11-16
+description: "A decision method for API contracts — what to verify, what to document, and what this site's content endpoints do and do not promise."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - API Design
-  - Software Architecture
-  - Web Development
-  - Engineering
+  - Evaluation
+  - Technical SEO
+  - Crawlability
+  - AI Search
 ---
 
-<Lead>
-An API is a contract with a long lifetime and an unusual property: the other party does not have to read your code to use it, and cannot be relied on to adapt when you change it. That makes design decisions about naming, versioning, and error behaviour more consequential than similar decisions inside a single program.
-</Lead>
+An API is a promise that outlives the code implementing it. The useful design question is not whether a surface is "RESTful" but what a client can safely assume, and which of those assumptions the available evidence supports. That turns API design into an audit: state the promise, mark where each part comes from, and leave the rest unclaimed. This article applies that method to published specifications and to this site's own content endpoints.
 
-**Direct answer:** Good API design makes the contract legible and boring: resources with consistent names, a small set of standard methods, predictable errors, and a versioning policy that says what may change. Google's published design guidance is resource-oriented, with dedicated rules for resource names, standard methods (Get, List, Create, Update, Delete), custom methods, and versioning. The point of the convention is not aesthetics — it is that a client can predict the shape of an endpoint it has never seen, which is what makes an API cheap to use and safe to evolve.
+## What does it mean to treat an API as a contract?
 
-<Figure src="/images/articles/inline/api-design-the-contract-between-systems-1.png" alt="A three-layer stack: consistent resource names, standard methods and predictable errors, and an explicit versioning policy." caption="Conceptual: legibility and boring consistency make a contract cheap. Clients keep using old versions after you would like them to stop." />
+A contract is the set of assumptions a client may make without reading your code: resource names, methods, status codes, error bodies, and how long a promise survives a change. Each is a decision made once and relied on by strangers. Designing the contract means making those decisions explicit, consistent, and testable, not waiting for clients to discover them.
 
-## Why resource-oriented design won
+Google's [API Design Guide](https://cloud.google.com/apis/design/design_patterns) treats an API as a collection of resources with standard methods — Get, List, Create, Update, Delete — and publishes separate rules for resource names, custom methods, versioning, and backward compatibility. The number of separate rules is the lesson: an API surface contains many independent decisions, and a convention makes them consistently instead of freshly each time.
 
-The dominant convention treats an API as a collection of **resources** — named things with state — manipulated by a small set of **methods**.
+The client-side benefit is predictability. If `GET /projects/123` returns a project, a client may reasonably expect `GET /projects/123/tasks` to return its tasks and `DELETE /projects/123` to remove it. That expectation reduces documentation and the chance of mistakes. Custom methods are the escape hatch and the warning: when an operation cannot be expressed as state on a resource, each custom method is one more exception a client must learn. A proliferation of them usually means the resource model is wrong.
 
-Google's guidance points to specific AIPs for each part: resource-oriented design, resource names, standard methods, custom methods, versioning, and backward compatibility. The existence of separate, numbered rules for each of these is itself the lesson: the surface of an API has many independent decisions, and a convention is a way of making them consistently rather than freshly each time.
+For the HTTP semantics behind retries and status codes, see [HTTP 429 Too Many Requests: how to debug and retry](/articles/http-429-too-many-requests-how-to-debug-and-retry).
 
-The benefit to a client is predictability. If `GET /projects/123` returns a project, a client can reasonably expect `GET /projects/123/tasks` to return its tasks, and `DELETE /projects/123` to remove it. That expectation reduces the documentation burden and the chance of a subtle mistake — which is why <Mark>consistency is worth more in an API than novelty</Mark>.
+## Which parts of the contract can I actually verify?
 
-Custom methods are the escape hatch, and their existence is a warning. When an operation does not fit Create, Read, Update, or Delete, it may need a custom method, and each one is an exception a client must learn. A proliferation of custom methods usually means the resource model is wrong.
+Different claims carry different evidence. HTTP specifications define what a status code means; vendor guides record a preference; security catalogues list recurring failures. An honest contract labels each claim by source, states which behaviours are implementation choices, and refuses to present a convention as a measured fact or a guarantee.
 
-## The contract includes failure
+Start with `429 Too Many Requests`. [RFC 6585](https://www.rfc-editor.org/rfc/rfc6585) defines it for a client that has sent too many requests in a given time; [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110) defines `Retry-After` as either an HTTP date or a non-negative number of seconds. Those are facts about the wire. The status code says nothing about whether the limit is per account, per IP, or across a service — that scope is an implementation choice the contract must state, or a client cannot build a sensible backoff.
 
-A large share of API design is deciding what happens when things go wrong, and `429 Too Many Requests` is a good example. RFC 6585 defines it for a client that has sent too many requests in a given time. A response may include `Retry-After` to indicate how long to wait — RFC 9110 defines its value as an HTTP date or a non-negative delay in seconds — and the status code itself does not disclose whether the limit applies per account, per IP, or across a service.
+Error bodies, pagination, and partially successful responses belong in the same category. None is interesting while everything works, and all of them are what an integrator codes against. The evidence for each claim differs: a specification defines the header, a vendor guide records a preference, a security catalogue lists observed failures. Keeping those labels visible is the whole decision method — it stops a preference from being quoted as a fact.
 
-<Trap>
-That ambiguity is a design decision left to the implementer, and leaving it undocumented is a common failure.
-</Trap>
+## What does this site actually expose as an API-shaped surface?
 
-A client that receives 429 and does not know the scope of the limit cannot implement a sensible backoff, and a team that changes the limit silently can break clients that were relying on it. The contract has to say which dimension is limited and what the recommended behaviour is, or <Mark>the status code is only half a signal</Mark>.
+This site exposes content endpoints, not a product API: `llms.txt` is a short Markdown index, `llms-full.txt` is the published content as plain Markdown, and `feed.xml` is an RSS feed. Each is a stable URL returning a defined representation. None implies a versioned schema, authentication, or service-level promise.
 
-The same applies to error bodies, pagination, and the meaning of a partially successful response. None of these is interesting when everything works, and all of them are what a client integrator actually has to code against.
+`llms.txt` is a voluntary convention proposed for a short Markdown index at a site path; `llms-full.txt` assembles the published content as plain Markdown at one URL; `feed.xml` is an RSS feed advertising new articles. All three are HTTP URLs returning defined representations. Calling them content endpoints is accurate; calling them an API product would invent a versioning promise, an authentication model, and a support contract that do not exist.
 
-## Security is part of the surface
+The honest boundary is about evidence. The files are generated from the curated published set, and their value is as machine-readable content for a consumer that chooses to read them. I have not measured request latency, bytes transferred, or Core Web Vitals for these endpoints, so no speed, bandwidth, or ranking claim follows from their format. The formats themselves are conventions with limited adoption, not ranking factors; [the evidence behind those files](/articles/llms-txt-robots-txt-and-ietf-drafts-sorting-ai-file-formats-by-evidence) is thinner than most of the advice around them.
 
-OWASP's API Security Top 10 catalogues the failures that recur in practice, and several are design failures rather than implementation bugs. API1:2023 is broken object-level authorization — the system lets a user access an object they should not, because the API never checked. API3:2023 combines excessive data exposure and mass assignment, and OWASP describes the root cause as "the lack of or improper authorization validation at the object property level". API4:2023 is unrestricted resource consumption, with the note that satisfying API calls requires "network bandwidth, CPU, memory, and storage".
+## Where does security belong in the contract?
 
-Each of these is a decision about what the API exposes, and each has to be made at design time. Adding authorization after endpoints exist is possible, but it tends to produce inconsistent checks and gaps, because the surface was not designed around a single model of who may see what.
+Security is a design decision about what the surface exposes, not a patch applied after endpoints exist. OWASP's API Security Top 10 catalogues failures such as broken object-level authorisation and excessive data exposure that recur when exposure is decided late. Decide who may see each object and field before shipping the paths that reach them.
 
-## Versioning and the cost of change
+OWASP's [API Security Top 10](https://owasp.org/API-Security/editions/2023/en/0x11-t10/) lists API1:2023 broken object-level authorisation, where a system exposes an object the caller should not see because the API never checked. API3:2023 covers excessive data exposure and mass assignment; OWASP describes the root cause as the lack of or improper authorisation validation at the object property level. API4:2023 is unrestricted resource consumption, with the note that satisfying API calls requires network bandwidth, CPU, memory, and storage.
 
-<KeyPoint>
-The hardest property of an API contract is that clients keep using old versions after you would like them to stop.
-</KeyPoint>
+Each is a decision about exposure that belongs at design time. Adding authorisation after endpoints exist tends to produce inconsistent checks and gaps, because the surface was not built around one model of who may see what. Scoping matters: the site's content endpoints above are public, read-only content, so the object-level categories apply differently than they would to a user-data API. Saying that explicitly is part of the honest decision.
 
-A versioning policy is therefore not a formality; it is the statement of how long you will support a promise and what counts as breaking it.
+## How do I decide what counts as a breaking change?
 
-Google's guidance has separate rules for versioning and backward compatibility, which is the right distinction: adding a field may be compatible for most clients and breaking for one that rejects unknown fields; renaming a field is breaking for everyone. A policy that says "we avoid breaking changes" is not a policy until it says <Mark>which changes count</Mark>.
+A versioning policy is only a policy once it names which edits break clients. Adding an optional field may be safe for most consumers and fatal for one that rejects unknown fields; renaming a field breaks everyone. State what counts as breaking, how long support lasts, and how deprecation and removal are announced.
 
-Prices, URLs, and schemas all age. The way you retire a version — deprecation notices, overlapping support, a documented removal date — is part of the contract, and clients will judge the API by it.
+Google's guide separates versioning from backward compatibility, and the distinction is the useful one. An addition may be compatible for most clients and breaking for one that rejects unknown fields; a rename is breaking for everyone. A policy that says "we avoid breaking changes" is not yet a policy, because it does not say which changes count.
 
-## A design checklist
+Retirement is part of the same promise: deprecation notices, an overlap period where old and new forms both work, and a documented removal date. For this site's content endpoints, there is no numbered API version to retire — the stable thing is the URL and the representation it returns. That difference is worth stating rather than glossing over, because a reader expecting a versioned product API would otherwise assume guarantees that are absent.
 
-1. **Model the resources** before defining endpoints, and keep custom methods rare.
-2. **Use consistent names and standard methods** so a client can predict an unseen endpoint.
-3. **Specify the failure contract** — status codes, error bodies, and rate-limit scope with recommended backoff.
-4. **Decide authorisation at the object and property level**, guided by the OWASP categories.
-5. **Write the versioning and backward-compatibility policy**, including what counts as breaking and how long support lasts.
-6. **Make the contract testable** with a small set of example requests and responses, including failures.
-7. **Change it deliberately.** A new field, a new limit, or a new error shape is a contract change even if the code change is small.
+## How do I write the contract down so someone can check it?
 
-For theHTTP semantics behind status codes, see [HTTP 429 Too Many Requests](/articles/http-429-too-many-requests-how-to-debug-and-retry); for the low-level protocol, see [Safe and Idempotent HTTP Methods](/articles/http-safe-and-idempotent-methods-what-retries-mean).
+Write the contract as a short set of checkable statements: modelled resources, consistent names and methods, a specified failure contract, object-level authorisation, a versioning rule, and example requests and responses including failures. Treat every new field, limit, or error shape as a contract change and record the reason.
 
-## A worked example
+Consider a hypothetical scheduling service preparing a new partner API. Three checks decide the review. First, is the resource model right? Names and standard methods let a partner predict an unseen path, and custom methods stay rare. Second, is the failure contract specified? For `429`, the team states whether the limit is per account or per service and gives `Retry-After` as an HTTP date or a delay in seconds, as RFC 9110 defines; without that scope a client cannot back off sensibly. Third, is authorisation decided at the object and property level before any endpoint ships?
 
-The following is hypothetical and illustrative. A hypothetical scheduling service is exposing a new API to external partners, and the team is reviewing the contract before launch. Three checks decide. First, is the resource model right? Endpoints are named as resources with standard Get, List, Create, Update, and Delete methods, following the Google API Design Guide, so a partner can predict an unseen path and custom methods stay rare. Second, is the failure contract specified? For `429 Too Many Requests` the team states whether the limit is per account or per service and gives a `Retry-After` value in seconds or an HTTP date as RFC 9110 defines; without that scope, a client cannot implement sensible backoff. Third, is authorisation decided at the object and property level? Guided by the OWASP API Security categories, the design checks each object and field before any endpoint ships. The outcome is bounded: a written versioning policy defines what counts as breaking, and a small set of example requests and responses, including failures, becomes the test the contract is held to.
+The outcome is bounded on purpose: a written versioning policy defines breaking changes, and a small set of example requests and responses, including failures, becomes the test the contract is held to. Nothing in that example is a measured result. It is a checklist made explicit, which is the most an illustrative case can honestly claim.
 
-## A counterargument
+## What does this decision framework not establish?
 
-A critic could push back that the article treats Google's resource-oriented convention as settled - "why resource-oriented design won" - when the Google API Design Guide is one company's published preference, not neutral evidence that the abstraction is universally superior. The cited authorities answer different questions: RFC 9110 defines what a 429 means, OWASP catalogues recurring failures, and neither establishes that a resource model fits every domain. The article itself concedes that custom methods proliferate when the resource model is wrong, a significant admission that the convention has a boundary. For APIs whose operations are actions rather than stateful things, predictability may be a weaker benefit than the framing suggests.
+The framework cannot prove a design fits every domain, and it is not evidence of performance. Google's guide is one publisher's preference; RFCs define HTTP and OWASP catalogues failures, none of which establishes that a resource model is universally superior. The site's content endpoints are small public files, not a benchmark.
 
-<PullQuote>
-Saying consistency is worth more than novelty begs the question of which consistency, and who decides it.
-</PullQuote>
+A fair objection is that resource-oriented design is being treated as settled when it is one company's published preference. The cited authorities answer different questions: RFC 9110 defines HTTP semantics, RFC 6585 defines one status code, and OWASP catalogues recurring failures. None establishes that a resource model fits every domain. The guide itself concedes the boundary by providing custom methods for operations that do not fit Create, Read, Update, Delete.
+
+For APIs whose operations are actions rather than stateful things, predictability may be a weaker benefit than the framing implies. The decision method survives that objection: name the promise, cite the evidence for each part, state the scope, and leave unmeasured outcomes unclaimed. That is a more defensible position than asserting a convention is universally right.
 
 ## References & Further Reading
 
-- Google, 2026. [Google API Design Guide](https://cloud.google.com/apis/design) — Practical resource naming, pagination, and error-model conventions.
-- R. Fielding, M. Nottingham, and J. Reschke, 2022. [HTTP Semantics (RFC 9110)](https://www.rfc-editor.org/rfc/rfc9110) — The normative definition of HTTP methods, status codes, and headers.
-- OWASP Foundation, 2023. [OWASP API Security Top 10 (2023)](https://owasp.org/API-Security/editions/2023/en/0x11-t10/) — Object-level authorisation and excessive data exposure are the two most common API findings.
+- Google, [API Design Guide: Design Patterns](https://cloud.google.com/apis/design/design_patterns) — resource-oriented design and standard methods.
+- R. Fielding, M. Nottingham, and J. Reschke, 2022. [HTTP Semantics (RFC 9110)](https://www.rfc-editor.org/rfc/rfc9110) — status codes and the `Retry-After` header.
+- [RFC 6585: Additional HTTP Status Codes](https://www.rfc-editor.org/rfc/rfc6585) — the definition of 429 Too Many Requests.
+- OWASP Foundation, 2023. [OWASP API Security Top 10](https://owasp.org/API-Security/editions/2023/en/0x11-t10/) — object-level authorisation and excessive data exposure.
+- Jeremy Howard, [The /llms.txt file, v2](https://llmstxt.org/) — the convention behind the site's Markdown index.

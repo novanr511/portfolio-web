@@ -1,201 +1,86 @@
 ---
-title: "DNS for SEO: How Domain Resolution Works and How to Debug It"
-description: "A guide to DNS for technical SEO: how recursive resolution works, managing TTLs for zero-downtime cutovers, and debugging crawler DNS failures with dig."
-date: 2026-11-13
+title: "DNS for SEO: How Domain Resolution Works and What It Cannot Tell You"
+description: "DNS is a resolution chain, not a ranking lever. Trace real dig output from novandri.com, separate TTL from record-type failures, and see where DNS diagnosis stops."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
   - Technical SEO
-  - DNS
-  - Web Infrastructure
-  - Crawling
+  - Crawlability
+  - Web Performance
 ---
 
-<Lead>
-Before a search engine crawler can negotiate a TCP connection, execute a TLS handshake, or request an HTML document, it must resolve your human-readable hostname (e.g., `example.com`) into an IP address. If this fundamental translation fails or times out, the crawl terminates before it ever begins.
-</Lead>
+A crawler fetch begins with a name, not a URL. Before any status code exists, a resolver has to turn `novandri.com` into IP addresses. DNS is a resolution chain with caches at several layers, and it answers one narrow question: which addresses serve this name? It says nothing about indexing, ranking, or content quality.
 
-**Direct Answer:** Domain Name System (DNS) resolution is the foundation of web accessibility. Search engine crawlers query recursive and authoritative resolvers to map hostnames to `A` (IPv4) or `AAAA` (IPv6) records. DNS failures—such as `SERVFAIL`, nameserver timeouts, or misconfigured cutovers—immediately abort crawling. Because search engines prioritize user experience, sustained DNS outages trigger exponential crawler back-off, followed by de-indexing if unresolvable states persist.
+## What does DNS resolve before a crawler sends a request?
 
-Understanding the mechanics of DNS hierarchy and caching allows engineers to execute zero-downtime migrations and diagnose resolution bottlenecks using terminal tools.
+DNS maps a hostname to the addresses a client connects to. A crawler asks a resolver for `A` records (IPv4) or `AAAA` records (IPv6), then opens a socket to one of the returned addresses. TLS, redirects, and HTML all come later. A failure at this stage produces no HTTP response to diagnose at all.
+
+RFC 1034 describes the domain name database and RFC 1035 its message formats. Neither says anything about search engines. What they give you is a predictable shape: the answer arrives as resource records with a type, a value, and a lifetime. Reading those three fields separately is what keeps a DNS diagnosis from collapsing into guesswork about "the site being down." The failure modes are correspondingly narrow: a name that does not resolve, a nameserver that does not answer, or a record of the wrong type. All of them stop the handshake before it starts, and none of them looks like a 404 in a log.
+
+## What is the resolution chain from root to authoritative server?
+
+Resolution walks down a hierarchy. A recursive resolver checks its cache, then asks a root server, which points to the `.com` servers, which point to the authoritative nameserver for the zone. That last server returns the record and its TTL. Each hop can fail independently.
+
+The command to reproduce the walk is `dig +trace +nodnssec novandri.com`; I am not quoting trace output I did not capture, so treat that as a recipe rather than evidence. Operationally, a cached answer short-circuits the walk entirely. Two resolvers can therefore hold different answers at the same instant without either being wrong, which is why a single `dig` result is a local observation, not a global fact. The `NS` records at the delegation point are the handoff between those tiers. For this domain they name `ns1.vercel-dns.com` and `ns2.vercel-dns.com`, which is what `vercel domains inspect novandri.com` reported. If those two servers disagree, the problem is inside the zone rather than anywhere upstream.
+
+## How do A, CNAME, and NS records differ?
+
+An `A` record maps a name to an IPv4 address. A `CNAME` maps a name to another name, and an `NS` record delegates a zone to a set of nameservers. These are different operations, not synonyms. An empty CNAME answer is a result, not a missing lookup.
+
+RFC 1034 forbids a CNAME from coexisting with other record types at the same name, which is why the zone apex cannot be a plain CNAME: it already carries `NS` and `SOA` records. Providers work around that by flattening the target into `A` records at the edge. Vercel documents this behaviour for apex domains, which is why a `dig +short` answer can look like plain addresses even when a hostname is configured as an alias inside the platform. The record type you see on the wire is not always the record type stored in the dashboard.
+
+## What did the real dig output for novandri.com show?
+
+On 22 November 2026 I queried both hostnames directly. The apex returned two IPv4 addresses, and `www` returned two as well — a different pair with one address in common. The `www` CNAME lookup came back empty. `vercel domains inspect novandri.com` named `ns1.vercel-dns.com` and `ns2.vercel-dns.com` as the authoritative servers.
 
 ```text
-[Googlebot Fetch Scheduler]
-           │
-           ▼ (1. Query Hostname: example.com)
-[Recursive Resolver / DNS Cache] ──(Cache Hit)──► Returns IP Address
-           │ (Cache Miss)
-           ▼
-[Root Nameservers (.)] ──► Directs to TLD Nameserver
-           │
-           ▼
-[TLD Nameservers (.com)] ──► Directs to Authoritative Nameserver
-           │
-           ▼
-[Authoritative Nameservers (ns1.example.com)] ──► Emits A/AAAA Record + TTL
+$ dig +short novandri.com A
+216.198.79.65
+64.29.17.1
+
+$ dig +short www.novandri.com A
+64.29.17.1
+216.198.79.1
+
+$ dig +short www.novandri.com CNAME
 ```
 
----
+The third command printed no lines. The two `A` sets overlap on `64.29.17.1` but are not identical: the apex also lists `216.198.79.65`, while `www` lists `216.198.79.1`. The order differs too. Neither detail is an error. Multiple addresses are normal for an anycasted edge, and `dig +short` prints what the authoritative server returned without sorting it for you. The empty CNAME answer says `www` is served from its own `A` records rather than an alias record. None of this tells you which hostname a search engine treats as canonical.
 
-<Figure src="/images/articles/inline/dns-for-seo-how-domain-resolution-works-1.png" alt="A four-step flow: a hostname query, resolution to an IP, respecting TTL, then verification with dig." caption="Conceptual: a crawl ends before it begins if resolution fails. DNS is the unheralded gatekeeper of search engine crawling." />
+## What is the difference between an empty answer and a failed lookup?
 
-## 1. The Resolution Hierarchy: How Hostnames Become IPs
+An empty answer to a query for one record type can be a valid response meaning "this name exists but has no record of that type." It is not the same as the name being absent from the zone. Confusing the two sends you looking for a missing hostname when the actual question is which record type you asked for.
 
-DNS is a globally distributed, hierarchical database. When a crawler attempts to fetch a URL, the resolution request travels through <Mark>four discrete stages</Mark>:
+I used `dig +short` here, which suppresses the status line, so I am not reporting a status code I did not record. To see it, run `dig www.novandri.com CNAME` without the short flag and read the flags in the header section. That distinction matters during migrations: a hostname can resolve perfectly through `A` records while a CNAME query returns nothing, which is a configuration choice rather than an outage.
 
-1. **Local Resolver Cache:** The crawler's internal networking layer checks its local DNS cache. If the record exists and its Time-to-Live (TTL) has not expired, resolution takes less than 1 millisecond.
-2. **Recursive Resolvers:** If uncached, the query is sent to a recursive resolver (operated by the ISP, cloud provider, or search engine datacenter).
-3. **Root and TLD Nameservers:** The recursive resolver queries the Root zone (`.`), which directs the query to the Top-Level Domain (TLD) nameservers managing `.com`, `.org`, or country-code TLDs.
-4. **Authoritative Nameservers:** The TLD server provides the `NS` (Name Server) records for your specific domain. The resolver finally queries your authoritative nameserver (e.g., Cloudflare, Route 53, or NS1) to retrieve the authoritative `A` or `AAAA` record containing your server's IP address.
+## What does a TTL actually promise during a change?
 
----
+A TTL is the number of seconds an authoritative server asks resolvers to keep a record. It is a lifetime, not a publication schedule. RFC 1035 defines the field but leaves caching policy to each resolver. When a record changes, caches expire on their own timelines; calling that "global propagation" hides the mechanism.
 
-## 2. DNS Record Types Relevant to Technical SEO
+The practical consequence is modest. Lower a TTL before a planned cutover, then verify both the authoritative answer and the answers you get through a recursive resolver. Do not promise that every crawler will see the new address within the old TTL's window. Measure the convergence you actually observe and record the timestamps, because the promise and the observation are different artifacts. To separate them, query the authoritative server directly with `dig @ns1.vercel-dns.com novandri.com A`, then repeat through your usual resolver. A difference between the two is caching; agreement means the change has reached the source. That comparison is cheap and worth recording before the next edit.
 
-Every DNS record serves a precise operational purpose. Misconfiguring these records creates subtle routing and accessibility defects:
+## Why was the www failure not a DNS or redirect problem?
 
-### `A` and `AAAA` Records
-* **`A` Record:** Maps a hostname to an IPv4 address (e.g., `192.0.2.1`).
-* **`AAAA` Record:** Maps a hostname to an IPv6 address (e.g., `2001:db8::1`).
-* **The Dual-Stack Risk:** If you publish both `A` and `AAAA` records, crawlers and modern browsers will attempt connections via IPv6. If your IPv6 endpoint is misconfigured, drops traffic, or points to an outdated staging server, search crawlers supporting IPv6 (including Googlebot) will experience connection timeouts even if your IPv4 endpoint is healthy.
+The `www` hostname resolved correctly. Its `A` records were present, so DNS was healthy. The failure appeared later, when the TLS client checked the certificate name and rejected it. A redirect lives above that handshake, so no status code existed to inspect. Layer order decides which tool tells you anything.
 
-### `CNAME` vs Apex `ALIAS` / `ANAME`
-* **`CNAME` (Canonical Name):** Maps an alias hostname to another hostname (e.g., `www.example.com` $\rightarrow$ `example.com`).
-* **The Apex Limitation (RFC 1034):** A `CNAME` record cannot coexist with other record types for the same name. Because the root domain (`example.com`) must possess `NS` and `SOA` records, you **cannot** place a standard `CNAME` on the zone apex.
-* **`ALIAS` / `ANAME` / CNAME Flattening:** Modern DNS providers synthesize an apex alias by dynamically resolving the target hostname and serving synthetic `A`/`AAAA` records at the edge, allowing apex domains to route cleanly to CDNs and load balancers.
+That distinction is easy to lose in a ticket titled "www is broken." Running `dig` first rules resolution in or out in seconds, and running it again after a certificate fix adds nothing. The certificate details are in [HTTPS, TLS, and SEO](/articles/https-tls-and-seo-diagnose-certificates-and-redirects), and the ordered stages from lookup to render are set out in [How Crawlers Actually Fetch Pages](/articles/how-crawlers-actually-fetch-pages-protocol-limits-and-caching). Once a socket opens, a 308 can finally be observed: the apex upgrades HTTP to HTTPS in one hop, with no `www` step in between.
 
-### `NS` (Name Server) Records
-Identifies the authoritative nameservers responsible for your domain. Having at least two geographically separated, redundant nameservers is mandatory. If one nameserver goes offline, crawlers must automatically failover to the secondary nameserver.
+## What can DNS not tell you about SEO?
 
-### `TXT` Records
-Used to verify domain ownership (e.g., Google Search Console verification strings) and declare email authentication policies (`SPF`, `DKIM`, `DMARC`). While `TXT` records do not affect website routing, an unformatted or broken `TXT` record that corrupts the zone file can prevent the entire zone from loading.
+DNS answers where to connect. It cannot tell you whether a URL is indexed, which page is canonical, whether content was rendered, or where a site ranks. A clean `A` record and a healthy nameserver pair say nothing about crawl demand or traffic. Those questions belong to other layers and other evidence.
 
----
+I have not measured a traffic or ranking outcome for the `www` fix, so I am not attaching numbers to it. The verifiable artifact is the record output and the command that produced it. If you want a search claim, pair the DNS evidence with Search Console data collected before and after the change, with the dates written down. Without that, "DNS is fixed" describes an action, not an effect.
 
-## 3. TTL and the Myth of "Worldwide DNS Propagation"
+## How do you check DNS during a migration without guessing?
 
-Developers frequently explain DNS delays by saying: *"We are waiting for DNS to propagate across the globe."*
+Check the authoritative answer and the resolver answer separately, and check each hostname you actually serve. Compare `www` with the apex rather than assuming they share records. Keep the TTL modest before a cutover, then verify what you observe. A clean zone is a precondition, not a guarantee.
 
-In reality, **DNS does not propagate; it expires**.
-
-```text
-[Authoritative Nameserver] Updates IP from 1.1.1.1 to 2.2.2.2
-              │
-              ├── Resolver A: Cached with 300s TTL remaining ──► Still routes to 1.1.1.1
-              ├── Resolver B: Cache expired (TTL = 0)         ──► Fetches new IP 2.2.2.2
-              └── Resolver C: First time querying             ──► Fetches new IP 2.2.2.2
-```
-
-### Time-to-Live (TTL) Explained
-When an authoritative nameserver responds to a query, it attaches a **TTL value** (measured in seconds). <Mark>The TTL instructs recursive resolvers</Mark> exactly how long they may cache and serve that response without querying the authoritative server again.
-
-* **Long TTL (e.g., 86400 seconds / 24 hours):** Maximizes caching efficiency, minimizes DNS lookup latency, and reduces query traffic to nameservers.
-* **Short TTL (e.g., 300 seconds / 5 minutes):** Enables rapid cutovers during migrations or failovers, but increases overall DNS query overhead.
-
-### The Zero-Downtime Migration Playbook
-When migrating a site to a new hosting provider or CDN, planning TTL changes prevents search engine crawlers from encountering stale or broken endpoints:
-
-1. **T minus 7 days:** Lower the TTL of your `A`/`AAAA`/`CNAME` records from 86400 (24h) to 300 (5 minutes).
-2. **Migration Day:** Caches worldwide now expire within 5 minutes. Update the IP addresses on your authoritative nameserver.
-3. **Verify:** Within 5 minutes, search engine resolvers will query the authoritative server and receive the new IP.
-4. **T plus 2 days:** Once traffic has completely shifted and stabilized, restore the TTL to 86400 to maximize caching performance.
-
----
-
-## 4. How DNS Failures Impact Search Engine Crawling
-
-Search engine crawlers treat DNS failures as critical infrastructure outages. In Google Search Console’s **Crawl Stats** report, DNS errors are categorized as host availability failures:
-
-* **Transient Failures (Lookup Timeouts):** If a nameserver fails to respond within 2 to 3 seconds, Googlebot aborts that specific fetch attempt and retries later.
-* **Sustained DNS Failures (`SERVFAIL` / `NXDOMAIN`):** If nameservers remain unreachable for several hours, Googlebot enters an **exponential back-off state**. Crawl frequency drops drastically to avoid wasting crawl budget on a broken host.
-* **Extended Outages (> 48–72 Hours):** If DNS cannot be resolved across multiple consecutive days, Googlebot begins removing unresolvable URLs from the active search index to protect search users from dead-end clicks.
-
----
-
-## 5. Terminal Diagnostics: Troubleshooting Resolution with `dig`
-
-The `dig` (Domain Information Groper) command-line utility is the standard tool for diagnosing DNS resolution mechanics.
-
-### Recipe 1: Complete Trace from Root to Authoritative
-To inspect the complete resolution path and identify exactly which nameserver tier fails:
-
-```bash
-dig +trace +nodnssec example.com
-```
-
-#### Interpreting the Trace:
-1. First block queries the root servers (`a.root-servers.net`).
-2. Second block queries the TLD servers (`a.gtld-servers.net`).
-3. Final block queries your authoritative nameserver, returning the final `A` record and its live TTL.
-
-### Recipe 2: Querying Specific Nameservers Directly
-To test whether one specific nameserver in your cluster is returning stale or erroneous records:
-
-```bash
-dig @ns1.exampledns.com example.com A
-```
-
-```text
-;; ANSWER SECTION:
-example.com.        300 IN  A   192.0.2.1
-```
-
-If `ns1` returns the new IP but `ns2` returns an old IP or times out, you have an <Mark>out-of-sync zone replication error</Mark> between primary and secondary nameservers.
-
-### Recipe 3: Checking IPv6 `AAAA` Resolution
-Always test both IP stacks:
-
-```bash
-dig example.com AAAA +short
-```
-
-If this returns an IPv6 address, verify that your server listens on that address:
-
-```bash
-curl -6 -Iv https://example.com
-```
-
----
-
-## 6. DNS Best Practices for Resilient Crawling
-
-1. **Deploy Anycast DNS:** Utilize authoritative DNS providers that operate Anycast routing networks (e.g., Cloudflare, AWS Route 53). Anycast routes crawler DNS queries to the geographically closest nameserver node, reducing lookup latency to sub-20ms worldwide.
-2. **Ensure Dual-Stack Parity:** If you publish `AAAA` records, ensure the IPv6 web server serves identical content, headers, and certificates as the IPv4 server.
-3. **Monitor Crawl Stats DNS Metrics:** Regularly inspect the **Host Status** section in Search Console. A DNS failure rate above 0% warrants immediate inspection of nameserver response logs.
-
----
-
-## Summary & Next Steps
-
-<KeyPoint>
-DNS is the unheralded gatekeeper of search engine crawling.
-</KeyPoint>
-
-<PullQuote>
-If resolution fails, no amount of content optimization or schema markup will preserve your search visibility.
-</PullQuote>
-
-By deploying Anycast DNS, monitoring dual-stack health, and actively managing TTLs during migrations, engineers can guarantee seamless crawl availability.
-
-Continue exploring the infrastructure stack:
-* **[HTTPS, TLS, and SEO: Diagnose Certificates and Redirects](/articles/https-tls-and-seo-diagnose-certificates-and-redirects)** — Securing the socket connection once DNS resolves.
-* **[What Happens When a Crawler Requests a URL?](/articles/what-happens-when-a-crawler-requests-a-url)** — The complete request timeline from socket creation to rendering.
-* **[HTTP Status Codes for SEO: Diagnose 200, Redirects, 404, and 5xx](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx)** — How server errors and rate limits affect crawler requests.
-
-## A worked example
-
-The following is hypothetical and illustrative. A team moves a site to a new host and follows the TTL playbook: seven days before cutover it lowers the A record TTL from 86400 to 300, then swaps the address on its authoritative server. Check one, mechanism: a `dig +trace` run follows root, TLD, and authoritative tiers as RFC 1035 describes, confirming the new address at the source. Check two, resolver behaviour: queries through a recursive resolver still return the old address for a while, because RFC 1035 leaves caching and TTL honouring to each implementation rather than guaranteeing a five-minute expiry. Check three, dual-stack parity: a `dig AAAA` query returns an address, and a `curl` probe over IPv6 confirms the endpoint serves the same content as IPv4. The bounded outcome is that authoritative records are correct and resolvers converge on their own schedules; the team reads Crawl Stats for host availability rather than treating propagation timing as a protocol promise.
-
-## A counterargument
-
-A reasonable critic can argue that the operational certainty exceeds the sources. RFC 1035 defines the protocol's messages and record formats but leaves resolver caching policy - how long a response is held, whether a TTL is honoured, how negative answers are cached - to each implementation. Google's crawler overview explains crawling in general terms, and the Chrome DevTools reference covers network inspection, neither of which supports the article's specific promise that resolvers receive a new address within five minutes of a TTL change.
-
-<Trap>
-The 'DNS does not propagate; it expires' simplification is useful teaching, but it understates resolver behaviour the specification deliberately leaves open.
-</Trap>
-
-The objection is not that TTL management matters; it is that a prescriptive migration timetable is presented as a protocol guarantee, when the cited sources only define the mechanism and its supporting tools.
+Useful commands are `dig +trace +nodnssec novandri.com` for the delegation path, `dig @ns1.vercel-dns.com novandri.com A` to query one authoritative server directly, and `vercel domains verify novandri.com --json` to compare current records with what the platform expects. If two nameservers disagree, you have a zone replication problem; if they agree but resolvers do not, you have caching. Those are different fixes, and the first step in either is knowing which layer you are looking at.
 
 ## References & Further Reading
 
-- M. Mockapetris, 1987. [Domain Names: Implementation and Specification (RFC 1035)](https://www.rfc-editor.org/rfc/rfc1035) — The DNS protocol specification.
-- Google, 2026. [Google Crawler (User Agent) Overview](https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers?hl=en) — How Google discovers, crawls, renders, and indexes pages.
-- Chrome DevTools, 2026. [Inspect network activity | Chrome DevTools](https://developer.chrome.com/docs/devtools/network?hl=en) — The reference for the panel most of the diagnostic recipes use.
+- P. Mockapetris, 1987. [RFC 1034: Domain Names — Concepts and Facilities](https://www.rfc-editor.org/rfc/rfc1034). The hierarchical database model, CNAME restrictions, and zone delegation.
+- P. Mockapetris, 1987. [RFC 1035: Domain Names — Implementation and Specification](https://www.rfc-editor.org/rfc/rfc1035). Resource record formats, the TTL field, and query semantics.
+- Google Search Central. [Overview of Google crawlers and fetchers](https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers). How a crawler fetches and where host availability is reported.
+- Vercel. [Working with DNS](https://vercel.com/docs/domains/working-with-dns). How records and nameservers are managed on the platform used in the worked case.
+- Vercel. [The `vercel domains` CLI command](https://vercel.com/docs/cli/domains). Reference for `domains inspect`, `domains add`, and `domains verify`.

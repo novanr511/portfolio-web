@@ -1,73 +1,88 @@
 ---
-title: "Structured Logging: a Decision Framework"
-description: "Structured logs are queryable records, not prettier text. Read the framework, a worked example, and why a field is not a fact."
-date: 2026-11-18
+title: "Structured Logging: A Decision Framework"
+description: "Decide which fields to emit before you log, using this site's curl captures, read-only check scripts and a dated baseline — with OpenTelemetry guidance and no invented metrics."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Engineering
-  - Observability
-  - Data
-  - Decision Making
+  - Data Engineering
+  - Evaluation
 ---
 
-<Lead>
-Structured logging is often treated as a formatting choice, which misses the decision: <Mark>what will be queried later</Mark>. The logging entry describes what logs record, as [Server Log Analysis Metrics that Matter](/articles/server-log-analysis-metrics-that-matter) covers what is captured in requests, as [Observability: Logging, Metrics, Tracing, Alerting](/articles/observability-logging-metrics-tracing-alerting) treats logs as one signal, as the data-governance article requires provenance, as the decision-memo article requires for a recorded judgement, as the publication standard forbids guaranteed outcomes.
-</Lead>
+Structured logging is usually presented as a formatting upgrade: replace prose with JSON and the problem is solved. The decision it actually changes is narrower and harder — which questions will be answerable after an event has passed. This site has no application log stream for this article. Its first-hand artifacts are wire-level curl captures (status codes, cache headers and `x-matched-path`), two read-only check scripts that compile and gate the article corpus, and a recorded legacy baseline covering 191 files as of 22 November 2026. Each is a structured record of a decision boundary, not a logging pipeline. The framework below comes from OpenTelemetry's published model, and every figure is labelled with its provenance: first-hand capture or dated snapshot.
 
-**Direct answer:** Decide which fields you will query, then emit them consistently with a defined meaning. Wikipedia's logging entry provides the context, and the server-log article covers captured requests. The boundary: <Mark>a field is not a fact</Mark> if its meaning is undefined, which the data-governance article warns, as the risk article requires residual risk.
+## What decision does structured logging change?
 
-<Figure src="/images/articles/inline/structured-logging-a-decision-framework-1.png" alt="A four-step flow: name the queries, define each field, emit consistently, then check meaning." caption="Conceptual: decide what you will query later. Meaning matters more than format, as the data-governance article advises." />
+Structured logging changes one decision: which questions will be answerable after the event has passed. Emitting a field is a promise that a future query can rely on its name and meaning, so the choice is a schema commitment, not a formatting preference. A field is not a fact until its meaning is defined and stable.
 
-## The framework
+Plain text and structured records can carry identical information, but only one makes the information cheap to select. A line that reads "request failed for customer 42" is legible to a person and opaque to a query; a record with a `customer.id` attribute and an `event` value is the opposite. The trade is not readability but retrievability at a scale where nobody reads lines by hand. That trade is only worth making if someone can name the query in advance.
 
-**Name the queries.** What questions will be asked of the logs, which the observability article advises, as the dashboard article argues for metrics tied to decisions, as the rubric article requires concrete criteria, as the decision-memo article requires a question, as the data-governance article requires a dated definition, as the risk article requires residual risk, as the decision-memo article requires for a record.
+A field acquires meaning from a definition, not from its presence. A `status` key that holds an HTTP code in one service and a job outcome in another is worse than no field, because a query will return a merged set that means neither. Naming the queries first, then defining only the fields those queries need, keeps the schema small and the meaning intact.
 
-**Define the fields.** What each field means and how it is produced, which the data-modeling entry advises, as the data-governance article requires provenance, as the comparables article requires consistent definitions, as the rubric article requires criteria, as the data-quality article warns about bad inputs, as the monitoring article advises for review, as the risk article requires residual risk.
+## What does OpenTelemetry say a log record contains?
 
-**Keep types stable.** A field that changes meaning breaks queries, which the data-governance article warns, as the comparables article requires consistent definitions, as the migration article treats change as infrastructure, as the monitoring article advises for review, as the decision-memo article requires a reversal condition, as the risk article requires residual risk, as [Observability: Logging, Metrics, Tracing, Alerting](/articles/observability-logging-metrics-tracing-alerting) treats signals as evidence.
+OpenTelemetry models a log as a `LogRecord` with a timestamp, a severity, a body, attributes, a resource, and trace and span identifiers. The guidance treats attributes as typed key-value data attached to the record, so emitted fields can be queried rather than parsed from a message string. That is the published model, not a measurement of this site.
 
-**Control volume and access.** Logs have storage and privacy costs, which the cost estimator requires, as the logging entry describes volume, as the privacy article makes obligations jurisdiction-specific, as the data-governance article requires provenance, as the governance checklist requires an owner, as the monitoring article advises for review, as the risk article requires residual risk.
+The separation between body and attributes is the practical point. The body is a human-readable message; attributes are the machine-readable facts a backend indexes. Putting a customer identifier in the message text makes it unavailable to a structured query, while emitting it as `customer.id` makes it filterable. OpenTelemetry's semantic conventions exist to keep common attribute names consistent across services, so a field keeps its meaning when it crosses a boundary.
 
-Three consequences follow. The query comes before the field, as the observability and dashboard articles advise, as the rubric article requires, as the decision-memo article requires a question, as the data-governance article requires dated definitions, as the data-modeling entry advises, as the comparables article requires consistent definitions, as the data-quality article warns, as the migration and monitoring articles advise, as the cost estimator requires, as the logging entry describes volume, as the privacy and governance articles require, as the risk article requires residual risk, as the decision-memo article requires for a record.
+The resource describes what emitted the record — for example the service and the environment — and the trace and span identifiers let a log line join the trace that produced it. Those identifiers are the correlation mechanism; without them a log record stands alone, and the relational question about which call failed has to be answered elsewhere. None of this is generated here, so it is guidance for a reader whose systems do emit logs.
 
-## A worked example
+## What do this site's curl captures record?
 
-The following is hypothetical and illustrative. A team emits JSON logs but cannot answer <Mark>which requests failed by customer</Mark>.
+On 22 November 2026, curl returned HTTP/2 200 for robots.txt with `cache-control: public, max-age=0, must-revalidate`, an etag and `x-vercel-cache: HIT`; a missing URL returned HTTP/2 404 with `x-matched-path: /404`; an etag revalidation returned 304; and a held draft returned 308. These are named response fields at a moment — structured records of delivery, not a log stream.
 
-Three checks decide. First, what question needs answering, as the observability and dashboard articles advise, with a criterion, as the rubric article requires? Second, is there a stable field for customer identity with a defined meaning, as the data-modeling entry and data-governance article require, as the comparables article requires consistent definitions? Third, what are the storage and privacy costs, as the cost estimator and privacy articles require, with an owner, as the governance checklist requires, as the risk article requires residual risk, as the decision-memo article requires for a record?
+```
+HTTP/2 404
+x-matched-path: /404
+x-vercel-cache: HIT
+```
 
-Three conclusions follow.
+Read the fields for what they are. The status line classifies the response: 200 delivered a body, and 404 means the error layout carried a real error status rather than a friendly page wearing a 200. The `cache-control` value and etag describe revalidation, so a client can ask whether its stored copy still holds. The `age` value seen on a 200 measures time in an edge cache, not time in a crawler queue. `x-vercel-cache` names the platform layer that answered and `x-matched-path` names the route that was matched.
 
-<Trap>
-Structure without defined fields is unhelpful, which the checks reveal.
-</Trap>
+These captures are point-in-time samples with a stable field vocabulary, which is why they are useful evidence here. They are not an availability record, a request count, or a latency distribution. Treating four dated responses as a log of delivery over a day would invent a measurement the artifacts do not contain. A related classification exercise appears in [Website Uptime, 5xx Errors, and Crawl Reliability](/articles/website-uptime-5xx-errors-and-crawl-reliability).
 
-<KeyPoint>
-Meaning matters more than format, as the data-governance and comparables articles advise.
-</KeyPoint>
+## What do the read-only check scripts record?
 
-And the decision should be recorded, as the decision-memo article requires.
+Two in-repo scripts are the second artifact class. `check-mdx.mjs` compiles every article and reports all failures in one pass, because the build stops at the first broken file. `check-articles.mjs` validates frontmatter, reading lists, links and length against a recorded baseline. Both run read-only unless a flag is passed explicitly.
 
-## What structured logging cannot do
+The gate emits a small set of named observations: a file count, a count of fully clean files, open violations by check, and a count of files whose legacy debt is recorded in the baseline. A violation is named — a broken internal link, a description over the limit, a missing reading list — so the output identifies which check failed, not merely that something did. That is the shape of a health check: deterministic, repeatable, and expressed in fields rather than prose.
 
-It cannot create facts, which the data-quality and data-governance articles warn, as the publication standard forbids guaranteed outcomes, as the risk article requires residual risk. It does not replace metrics and traces, which the observability article treats as separate signals, as [Server Log Analysis Metrics that Matter](/articles/server-log-analysis-metrics-that-matter) advises, as the dashboard article argues, as the rubric article requires criteria, as the monitoring article advises for review. And it cannot remove privacy duties, which the privacy article makes jurisdiction-specific, as the governance checklist requires an owner, as the data-governance article requires provenance, as the risk article requires residual risk.
+The baseline is the third artifact class and the one most easily misread. As of 22 November 2026 it recorded 191 legacy files allowed to fail specific checks. It is a dated snapshot, not a live metric: those counts change at each promotion, so the number is cited only with its date and is never used as a current figure. The gate fails when a file breaks a check it is not allowed to break, which means quality can only improve. The operational habit behind that design is set out in [Content Operations in Practice](/articles/content-operations-in-practice).
 
-<PullQuote>
-The counterargument that plain text is enough is fair for small systems and incomplete when the same question must be answered repeatedly, which the worked example shows, as the observability and data-modeling articles advise, as the dashboard article argues, as the risk article requires residual risk.
-</PullQuote>
+## How do you decide which fields to emit?
 
-## A decision test
+Use a short sequence: name the queries, define each field and its type, keep types stable, control volume and access, then assign an owner. A field earns its place only if a named query needs it, and it stays only while its meaning is held constant. That sequence puts the decision before the schema rather than after it.
 
-1. Name the queries, as [Observability: Logging, Metrics, Tracing, Alerting](/articles/observability-logging-metrics-tracing-alerting) advises.
-2. Define fields and meanings, as the data-modeling entry advises.
-3. Keep types stable, as the comparables article requires.
-4. Source and date the records, as data governance requires.
-5. Control volume and access, as the cost estimator and privacy articles require.
-6. Assign an owner, as the governance checklist requires.
-7. Record the decision and residual risk, as the decision-memo and risk articles require.
+Consider a hypothetical case, not an observation from this site. A team emits JSON request logs but cannot answer which requests failed for a given customer. Three checks decide what to change. First, write the question precisely, including the failure condition and the grouping. Second, check whether a stable customer identifier exists with a definition that survives a redesign. Third, estimate the storage and privacy cost of retaining that identifier, and name who is accountable for it.
 
-For the signal set, see [Observability](/articles/observability-logging-metrics-tracing-alerting); for the queries, see [Server Log Analysis](/articles/server-log-analysis-metrics-that-matter).
+If the second check fails, adding more fields will not help; the meaning has to be fixed first. If the third fails, the query may be answerable but not lawful or affordable to keep. The conclusion stays bounded: structure without defined fields is unhelpful, and a field that exists is not the same as a fact that is true. The counterargument for plain text is fair in a small system where one person reads every line, and incomplete when the same question must be answered repeatedly by people who did not write the logs.
+
+## What can structured logging not do?
+
+It cannot create facts that were never recorded, replace metrics and traces, or remove a privacy obligation. A field only reports what the instrument observed, and an undefined or stale field reports it misleadingly. Here it also cannot supply what was never collected: there is no SLO dashboard, no incident log, and no measured uptime to log against.
+
+Metrics answer change detection and traces answer where time went; logs supply the discrete detail behind both. Emitting a `duration.ms` attribute on a log line does not produce a latency distribution, any more than a 200 response produces an availability percentage. The three signals remain distinct, and collapsing them into one log stream loses the properties that make each useful. The division of labour is described in [Distributed Tracing in Practice](/articles/distributed-tracing-in-practice), where the artifacts here are explicitly not treated as spans.
+
+Privacy duties attach to the data, not to its format. Structuring a customer identifier makes it easier to query and easier to leak, so access control and retention belong in the same decision as the field definition. A schema that records more than the named queries require is a cost paid indefinitely, with no decision to show for it.
+
+## When is it worth emitting structured fields here?
+
+It is worth emitting structured fields when a named query will be asked more than once and the answer changes a decision. On this site the available artifacts already answer the delivery questions actually asked, so adding a log stream would not change a decision until a new user question appears.
+
+Those questions were status correctness, matched route, cacheability, and gate regressions. The honest answer is to keep the wire captures and the read-only gates, and to say plainly that no application log evidence exists. That restraint is the decision this framework supports.
+
+1. Name the query before the field that is meant to answer it.
+2. Define each field's meaning and type, then hold them stable.
+3. Emit only the attributes the named queries require.
+4. Join records to traces where a boundary makes correlation possible.
+5. Set retention and access with the field definition, not afterwards.
+6. Assign an owner who reviews meaning after a redesign or an incident.
+7. If no query changes a decision, do not add the field.
+
+That last step is the lens applied throughout. The evidence here is a set of dated response captures, two deterministic scripts, and a baseline explicitly dated 22 November 2026. It supports a decision about what to record and what to refuse to claim, and it does not support an uptime figure, an incident history, or a latency distribution. Naming that boundary is what makes the decision honest.
 
 ## References & Further Reading
 
-- Wikipedia contributors, 2026. [Logging (computing) - Wikipedia](https://en.wikipedia.org/wiki/Log_file) — What logs record and how they are structured.
-- Wikipedia contributors, 2026. [Logging (computing) - Wikipedia](https://en.wikipedia.org/wiki/Server_log) — What server logs record and how they are used.
+- OpenTelemetry, 2026. [Logs | OpenTelemetry](https://opentelemetry.io/docs/concepts/signals/logs/) — the log signal, structured attributes, and how logs differ from the other signals.
+- OpenTelemetry, 2026. [Log Data Model](https://opentelemetry.io/docs/specs/otel/logs/data-model/) — normative `LogRecord` fields, severity, body, attributes and resource.
+- OpenTelemetry, 2026. [Semantic Conventions](https://opentelemetry.io/docs/specs/semconv/) — stable attribute names for keeping a field's meaning across services.
+- Google, 2016. [Monitoring Distributed Systems, Site Reliability Engineering (Ch. 10)](https://sre.google/sre-book/monitoring-distributed-systems/) — why telemetry must serve a question rather than accumulate by default.

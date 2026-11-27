@@ -1,89 +1,98 @@
 ---
-title: "Indexing Diagnostics Trade-Offs"
-description: "Crawling and indexing signals answer different questions. Read how Googlebot diagnostics map to page decisions, a worked example, and where logs stop proving visibility."
-date: 2026-11-18
+title: "Indexing Diagnostics: A Request-to-Serve Decision Sequence"
+description: "Follow a page from request through crawl, render, index, and serve, with a check and an eliminated cause at each stage. Uses real 404, cache, and 308 captures from one site."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - SEO
-  - Explanation
-  - Indexing
-  - Verified
+  - Technical SEO
+  - Crawlability
+  - Evaluation
 ---
 
-<Lead>
-Indexing diagnostics tell a team whether search engines can reach and include a page. Google's crawler overview describes the bots that fetch pages, while its starter guide covers the basics of making content discoverable. The real problem is that <Mark>crawl logs and index counts are often read as a single health score</Mark>, when each answers a different question and supports a different decision.
-</Lead>
+A missing page is not one problem. It can fail before a server answers, during a fetch, in the browser, at an eligibility decision, or only when results are assembled. The discipline is to run those stages in order and record what each result eliminates. The worked evidence below comes from this site; no Search Console data was exported for it.
 
-**Direct answer:**
+## Why does the order of these checks matter?
 
-<KeyPoint>
-Separate reachability from inclusion before acting.
-</KeyPoint>
+A stage you have not reached cannot explain the failure. A page that never received an HTTP response has no status code to inspect, and one that was fetched but rendered empty has no indexing problem yet. Running the stages in order — request, crawl, render, index, serve — lets each result eliminate whole classes of cause.
 
-The sources describe crawlers and basic site hygiene; deciding which fix follows which signal is a synthesis, not an instruction the sources give. A diagnostic is useful when it is tied to one of those two questions, so a crawl problem is not treated as a ranking problem and an indexing gap is not treated as a content problem.
+Each stage produces a different artifact: a TLS or connection error, a status line and redirect chain, a post-execution document, an eligibility label, a result listing. Keeping them separate is the method; mixing them is how a fetch failure becomes a content problem.
 
-**Delta:** This article adds a claim-status table and a signal-to-action decision test beyond the sources: it maps each diagnostic to a specific page decision, with claim status explicit.
+The output should be a label per URL: the stage it failed and the action that follows. Without it, a team answers "indexing problem" with a generic bundle of fixes and cannot tell which one helped. The stage model behind the sequence is in [Discovered, Crawled, Rendered, Indexed](/articles/discovered-crawled-rendered-indexed-why-stages-differ).
 
-## The mechanism
+## What can the request stage tell you?
 
-Google's crawler overview describes Googlebot and other crawlers as automated clients that discover and fetch pages. Crawling is the act of fetching; indexing is the act of storing and making a page eligible to appear in results. The distinction matters because a page can be fetched and still not be included, and a page can be included on the strength of earlier fetches even when current crawling is uneven. A diagnostic that reports one does not settle the other. The practical consequence is that a team must name the question before reading the number: did a crawler reach the page, and is the page eligible to appear?
+The request stage covers DNS, TCP, TLS, and the moment an HTTP request is actually sent. A failure here means there is no status code to diagnose. Check resolution, certificate, and connection first: on 22 November 2026 a `www.novandri.com` check failed TLS with a certificate name mismatch, so no redirect existed to inspect at that point.
 
-<Figure src="/images/articles/inline/indexing-diagnostics-trade-offs-1.png" alt="Two questions side by side: reachability from crawl logs and links versus inclusion as eligibility to appear." caption="Conceptual: reachability and inclusion are separate signals with separate fixes." />
+That failure is easy to misfile. "The crawler did not index the www version" sounds like an indexing complaint, but the event happened one layer earlier: the certificate did not cover that host, so no HTTP exchange took place. A `curl -v` handshake test places the fault precisely; no sitemap edit can touch it.
 
-The starter guide groups the levers that affect this process into site structure, links, and content signals. Internal links help discovery, a clear URL structure helps interpretation, and unique useful content helps a page earn a place. The consequence is that a review should move in an order: check whether the page can be reached, then whether it is likely to be understood, then whether it is worth including. Acting out of order wastes effort, because a content rewrite cannot repair a page that a crawler cannot fetch, and a link fix cannot rescue a page that duplicates another.
+The certificate was later fixed, and middleware then sent `www` with a 308 to the apex. Those are two states of the same host, not one snapshot. A note that says only "www redirects" loses the fact that no redirect existed during the failed check.
 
-The sources describe crawlers and general optimization basics; they do not define a decision workflow that maps each signal to a specific action. That mapping is a synthesis and is marked inferred. The mark is important because the mapping is a local operating choice: a team with a different site structure may legitimately reorder the steps. The claim made here is only that the mapping keeps review honest, not that the sources prescribe it.
+If the request succeeds, DNS, TLS, and connection are eliminated for that URL at that time, and the investigation moves to the response.
 
-The output of a diagnostic session is a list of pages, each labeled with <Mark>the question it failed and the action that follows</Mark>. That label is the decision instrument. Without it, a team responds to a generic "indexing problem" with a generic set of fixes, and cannot tell whether any single fix addressed the cause.
+## What does the crawl stage rule out?
 
-## A worked example
+Crawl checks ask whether the server returned something a crawler can use: robots.txt rules, status codes, redirect hops, and validators. On this site a robots.txt request returned HTTP/2 200 with cache-control, an etag, and an age value, while a nonexistent URL returned HTTP/2 404 with `x-matched-path: /404` and `x-vercel-cache: HIT`. Both rule out a soft 404.
 
-The following is hypothetical and illustrative. A content team reviews a set of new pages after noticing low search visibility. Three checks decide the review. First, are the pages reachable through internal links from a Crawled page, or are they orphaned? Second, among pages that are crawled, do any rely on near-identical text that leaves their purpose unclear? Third, does the diagnostic signal actually distinguish reachability from inclusion, rather than mixing them into one score? The review finds that several pages are crawled but have thin distinguishing content, while a few are not linked at all. The team adds internal links for the second group and consolidates the first. The outcome is a split decision, not a claim that rankings will rise. The pages and counts are hypothetical; the verification method is the contribution.
+The 404 carried a complete HTML body, which is fine: the status line is the signal, and the edge HIT means a repeat request does not spend origin time. The opposite — a 200 whose body says the item is missing — is the soft-404 pattern, and it belongs to the application. The raw response is recorded in [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx).
 
-## Evidence status
+Redirects are part of this stage too. A plain HTTP request to the apex returned a single 308 to HTTPS, so the scheme upgrade costs one hop. A permanent 308 preserves the request method and, for search purposes, acts like a 301; the check is whether the chain reaches a document in one clean step rather than wandering through intermediates.
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| Googlebot and other crawlers fetch and discover pages | `source-reported` | Google Search Central, Google crawler overview | 2026-11-18 | Crawler documentation updated |
-| Site structure, links and content are basics of search optimization | `source-reported` | Google, SEO Starter Guide | 2026-11-18 | Starter guide updated |
-| Separating reachability from inclusion improves diagnostic decisions | `inferred` | Derived from the sources | 2026-11-18 | Site architecture or guidance changes |
+Status codes also shape crawling: Google treats 429 as a server error and slows crawling, 5xx reduces crawl rate in proportion to failing URLs, and other 4xx responses have no effect on crawl rate. Those are documented reactions, not indexing verdicts. A clean fetch makes discovery and server errors less likely, leaving render or evaluation as candidates.
 
-The first two rows are factual claims drawn from the sources and should be rechecked when those documents change. The third is an inference about how to use diagnostics, because neither source defines a decision workflow. Recheck it when site architecture changes or when the guidance itself is updated.
+## What does the render stage add?
 
-## What it cannot do
+Rendering turns a fetched HTML document into the page a downstream system evaluates. A 200 that delivers an empty or partial DOM is still a 200, so the status line alone cannot clear this stage. Check the post-execution document, failed scripts and stylesheets, and whether main text appears only after JavaScript runs.
 
-Indexing diagnostics do not explain ranking. A page can be reachable, crawled, and included and still appear far down the results for a given query. The crawler overview is about fetching, and the starter guide covers fundamentals; neither offers a ranking model. Treating a clean diagnostic as a promise of position is a category error. The diagnostic speaks to eligibility and discovery, not to where a page places once it competes for a query.
+A blank screenshot with an empty DOM and a failed bundle is a rendering diagnosis. A correct DOM paired with "crawled, currently not indexed" is different: the document was read and rejected on consolidation or content grounds. The two look similar in a dashboard and need different fixes.
 
-The hidden cost is interpretation time. Crawl logs and index reports generate many entries, each affected by timing, site changes, and crawler scheduling. A single snapshot can mislead because recent pages have not yet been visited and older pages may reflect past structure. Reading these signals carefully takes recurring effort, and teams that glance at a single report tend to overreact to noise. The cost is paid in attention, not in tooling.
+Referenced resources are fetched independently, so a page can lose content without the main request showing an error. A clean status line certifies delivery of one document, not that the evaluated page is whole.
 
-The main failure mode is conflating signals. A drop in reported indexed pages can have several causes: pages removed, canonical choices, temporary crawl delays, or reporting changes.
+If the rendered document contains the intended main text and metadata, rendering is eliminated. The failure then sits at an eligibility decision or in how results are assembled, and neither is repaired by changing a script.
 
-<Trap>
-Reading it as proof of a penalty sends the team down the wrong path.
-</Trap>
+## What does the index stage decide — and what it does not?
 
-The format encourages this because dashboards present one number where several questions exist. A reviewer should insist that each signal carry the question it answers before any fix is proposed.
+Indexing is an eligibility decision made after a page is fetched and understood. Canonical selection, noindex directives, and content evaluation live here. Response hygiene — correct statuses, cache headers, clean redirects — removes waste but cannot force a page into the index. A clean 200 is an input, not a command.
 
-There is a boundary around what logs can show. Crawler activity indicates that a fetch was attempted; it does not reveal how a page was understood or whether it was considered useful for a query. Nor does it expose the reasoning behind an inclusion decision. The diagnostic is therefore <Mark>evidence of process, not a verdict on content quality</Mark>. Where quality is the question, a separate content review is the more honest instrument.
+The noindex directive makes the ordering concrete. It must be reachable: if robots.txt blocks the crawl, a crawler never sees the meta tag or `X-Robots-Tag` header, and the page can still appear when other pages link to it. Blocking a fetch and removing a document are different operations.
 
-Because sites and guidance change, the mapping needs periodic review. Each assumption about what a signal means should carry a recheck condition, and the order of checks should be revisited when the site structure is redesigned. Without that record, a future reviewer cannot tell whether a fix was chosen for a reason or copied from a previous incident.
+A page can be crawled and then not included, which is an evaluation outcome rather than a delivery failure. At that point a fast origin and tidy headers are irrelevant, because the crawler already has what it needs. Recognising that keeps a team from tuning responses for a page rejected on other grounds.
 
-<PullQuote>
-The counterargument that separating reachability from inclusion is fair for triaging technical problems is incomplete when the real question is ranking or content quality.
-</PullQuote>
+This is the stage where the strongest claim in this article sits: nothing about the responses captured here guarantees inclusion. The captures describe delivery only. Treating them as evidence that a page was, or will be, indexed would turn an observation into a promise the data cannot support.
 
-## A decision test
+## What does the serve stage confirm?
 
-1. Name the question: reachability, inclusion, or ranking.
-2. Check whether the page is linked from a crawlable part of the site.
-3. Check whether the page is crawled, reading logs as process evidence only.
-4. Check whether included pages are distinct enough to be understood.
-5. Assign one action to each failed question.
-6. Record the assumption behind each action with a recheck date.
-7. Re-measure only the signal tied to that action.
+The serve stage asks what actually appears in results. I did not export Search Console data for this article, so I cannot claim an indexing or traffic change — only describe the responses I captured. That limit matters. A checklist without its final measurement is still useful, but it stops at eligibility.
 
-Diagnostics are useful only when each signal is tied to one decision. The test turns a pile of logs into a sequence of questions, so a crawl fix is not mistaken for a content fix and neither is mistaken for a ranking promise. For further reading, see [What AI Search Actually Measures](/articles/what-ai-search-actually-measures).
+When that data exists, the checks are distinct. A live URL test reports the current response, rendered document, and failed resources; the indexed view is a snapshot from the last successful crawl. A fix deployed minutes ago can pass the first and be absent from the second.
+
+Reports also aggregate and delay. A status label can lag a deployment by a day, and a dashboard row can fold several URLs into one canonical. That is why the earlier stages lean on raw logs and headers: they are current and specific, while the serve stage needs a dated export before any outcome is claimed.
+
+For this article that export is deliberately absent. The honest end state is a sequence that clears request, crawl, render, and index for the URLs I checked, with the final stage left unmeasured rather than assumed.
+
+## What does the curation migration show at each stage?
+
+The migration is a worked example of staging, not a measured outcome. Nine hundred and seventy-two de-listed URLs now receive a permanent 308 to /articles, and the sitemap went from 1,004 article URLs to 50. Those facts describe routing and inventory. They do not show that crawl demand changed or that any page began ranking.
+
+Walking the stages keeps the evidence honest. At the request stage, the apex upgraded from HTTP with one 308 to HTTPS, and `www` moved to the apex by middleware once the certificate was fixed. At the crawl stage, de-listed URLs point permanently at the hub and the sitemap is far smaller. Those are routing and discovery decisions — they change the map a crawler builds, not page quality.
+
+At the render and index stages, the migration changes nothing I can demonstrate from a response header. Kept pages still have to render and be evaluated on their own merits; a redirect on a retired URL does not make a surviving page more eligible. At the serve stage there is no export here, so no before-and-after comparison is possible.
+
+Two numbers are worth holding onto: the count of de-listed URLs and the shrink of the sitemap. Both are verifiable artifacts with a date attached. Neither is a traffic outcome, and presenting them as one would confuse an inventory change with an effect on visibility.
+
+## Where does this sequence stop being useful?
+
+The sequence clears infrastructure and delivery questions; it does not answer why a page deserves a position. A page can pass every stage and still rank poorly, because none of these checks is a ranking model. Nor does a clean sequence prove a fix worked — that requires a later measurement with dates, which this article did not take.
+
+The recurring cost is interpretation. Crawl logs and status labels need repeated reading, and a single snapshot can mislead because recently changed pages have not been revisited while older ones reflect a previous structure. Teams that glance once overreact to noise; the sequence ties each observation to a stage and a time.
+
+The main failure mode is conflation. A dropping index count can follow removals, canonical choices, crawl delays, or reporting changes; reading it as one signal sends the investigation to the wrong layer. Keeping each result attached to its stage is less glamorous than a diagnosis, but it survives the next deployment.
+
+What remains is a discipline rather than a result: check in order, record what each answer rules out, and leave the final stage blank until someone exports the data and attaches a date. That is the difference between a decision sequence and a story told after the fact.
 
 ## References & Further Reading
 
-- Google, 2026. [Google Crawler (User Agent) Overview](https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers?hl=en) — How Google discovers, crawls, renders, and indexes pages.
-- Google, 2026. [SEO Starter Guide: The Basics](https://developers.google.com/search/docs/fundamentals/seo-starter-guide?hl=en) — The search engine's own description of what it needs from a site.
+- Google Search Central, [Overview of Google crawlers and fetchers](https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers). Discovery, crawling, rendering, and how pages are processed.
+- Google Search Central, [How HTTP status codes affect Google's crawlers](https://developers.google.com/search/docs/crawling-indexing/http-network-errors). Per-code handling, including 429 and 5xx crawl behaviour.
+- Google Search Central, [Block Search indexing with noindex](https://developers.google.com/search/docs/crawling-indexing/block-indexing). Why the directive must be reachable and how it differs from a robots.txt block.
+- IETF, [RFC 7538: The HTTP 308 Status Code](https://www.rfc-editor.org/rfc/rfc7538). Permanent redirect that preserves the request method.
+- IETF, [RFC 9110: HTTP Semantics](https://www.rfc-editor.org/rfc/rfc9110). Normative definitions of the status codes and fields used at the request and crawl stages.

@@ -1,73 +1,78 @@
 ---
-title: "Agent Evaluation Examples"
-description: "An agent succeeds or fails across a whole trajectory. Read concrete evaluation examples, a worked test, and why a single final answer is weak evidence."
+title: "Agent Evaluation Examples: Score the Trajectory, Not Just the Answer"
+description: "Concrete agent evaluation examples drawn from a real research agent: tool calls, recovery, provenance, and a number_audit that checks consistency, not validity."
 date: 2026-11-18
+updated: 2026-11-22
 tags:
-  - AI
-  - Agents
   - Evaluation
-  - Testing
+  - Machine Learning
+  - RAG
 ---
 
-<Lead>
-Evaluating an agent by its final answer is like evaluating a journey by where the traveller ended up. A correct answer can come from a lucky path, and a wrong one can follow a sensible process that hit a single bad tool result. The HELM framework's multi-metric approach is the right precedent: measure several properties, not one outcome, as the evaluation article advises for LLM systems.
-</Lead>
+An agent's final answer is one observation from a run you cannot replay without its history. Evaluation should score the trajectory — which tools were called, what came back, how failure was handled — and keep that separate from whether the answer happens to be right. A correct answer reached by luck is a different result from a correct answer reached by a sound path.
 
-**Direct answer:** HELM provides the multi-metric precedent, and the generative-agents work describes agent memory and behaviour. The boundary: an evaluation covers the tested tasks and conditions, which the benchmarks article warns about generalising, and no result guarantees deployment behaviour, as the publication standard requires for AI claims.
+## What does evaluating a whole trajectory mean?
 
-<KeyPoint>
-Evaluate agents on <Mark>the trajectory</Mark> — tool choices, intermediate states, recovery from failure, and the final result — against a fixed task set.
-</KeyPoint>
+A trajectory is the ordered record of a run: the user request, each tool call with its arguments, each tool result, any intermediate steps the system exposes, and the final answer. Scoring only the last item collapses many different runs into one label.
 
-<Figure src="/images/articles/inline/agent-evaluation-examples-1.png" alt="A flow: tool choices, intermediate states, failure recovery, then final result." caption="Conceptual: one correct answer can take a lucky path. A high completion score can hide poor recovery." />
+Consider two runs that both end with the right figure. In the first, the agent queried the right artifact, read the relevant line, and wrote the figure down. In the second, it queried the wrong artifact, got an irrelevant result, and guessed a number that happened to match. Both pass an answer-only check. Only the first gives you a system you can trust with a different question.
 
-## Examples of what to evaluate
+Trajectory evaluation asks separate questions: was the right tool chosen? Were the arguments valid? Did the agent notice a stale or malformed result? Did it recover, escalate, or charge ahead? Those are properties of the run, and they are measurable without judging the quality of the final prose.
 
-**Task completion.** Did the agent reach the goal, measured against a labelled set of tasks with clear success conditions, as the evaluation-rubric article requires for concrete criteria? A vague goal produces a vague score, as the decision-memo article argues for specific definitions.
+## Which properties should a test set record?
 
-**Tool selection.** Did it call the right tool with valid arguments, as [Tool Calling Reliability: When Function Calls Fail in Agent Systems](/articles/tool-calling-reliability-when-function-calls-fail-in-agent-systems) treats schemas and authorisation as the boundary? A final answer can be correct despite a wrong call that happened to be harmless, which is a hidden failure worth recording.
+Record at least four, and score them independently so one cannot mask another.
 
-**Recovery.** When a tool fails or returns a stale result, does the agent detect it and take a fallback, which the incident-response article treats as the core of resilience? The error-propagation arithmetic in the autonomous-business article shows why each step's reliability matters.
+Task completion asks whether the goal was reached, against a fixed set with explicit success conditions. A vague goal produces a vague score.
 
-**Provenance.** Can a reviewer trace which sources and tool results led to the answer, which the data-governance article requires for relied-upon records, as the legal-research article treats citations as a control?
+Tool selection asks whether the right tool was called with valid arguments. A wrong call that happens to be harmless is still a failure worth recording, because the next task may not be so forgiving.
 
-Three consequences follow. The task set should be fixed and representative, as AAPOR's standards require for comparable wording, as the evaluation article advises. Failures should be grouped by cause, which the voice-of-customer article recommends for feedback, as the rubric article argues for categories. And the cost of each run should be recorded, which the cost estimator requires, as the routing article treats cost per correct answer as the decision metric.
+Recovery asks what happened after a tool failed or returned something stale. An agent that detects the mismatch and takes a fallback is more useful than one that guesses confidently.
 
-## A worked example
+Provenance asks whether a reviewer can trace which source and which tool result led to each claim. This matters most when the answer is a number somebody will quote elsewhere.
 
-The following is hypothetical and illustrative. An agent answers support questions using a knowledge-base tool and a refund tool across twenty labelled tasks.
+Alongside these, record the cost of each run — calls, tokens, latency — because a trajectory that succeeds at ten times the price is a different engineering outcome. The multi-metric precedent in HELM ([Liang et al., 2022](https://arxiv.org/abs/2211.09110)) is the right model: measure several properties rather than one aggregate score.
 
-Three checks decide. First, completion: did it solve the task within the allowed steps, as the evaluation-rubric article requires? Second, trajectory: on the tasks where the knowledge tool returned a stale passage, did it detect the mismatch and escalate, as [Tool Calling Reliability: When Function Calls Fail in Agent Systems](/articles/tool-calling-reliability-when-function-calls-fail-in-agent-systems) advises for failure boundaries? Third, cost: what was the token spend per successful task, which the cost estimator calculates, as the routing article treats cost per correct answer as the decision metric?
+Two additions pay for themselves quickly. Log the exact arguments of every call so a failure can be replayed without re-running the model; a bad date format or an unauthorised identifier is otherwise invisible in the final text. And keep a small deterministic fixture — a stubbed tool that always returns the same stale record — so recovery is tested on purpose rather than waiting for production to produce a convenient failure.
 
-Three conclusions follow.
+## What did the number_audit in the Bitcoin research agent actually check?
 
-<Trap>
-A high completion score can hide <Mark>poor recovery</Mark>, which the trajectory check reveals.
-</Trap>
+The [BTC Monthly ML case study](/projects/btc-monthly-ml) produced a research agent built with LangGraph. Its retrieval layer was lexical — BM25 and TF-IDF over project artifacts, merged with reciprocal rank fusion — because the material required exact matches: `0.980 ROC-AUC`, `outputs/model_metrics.json`, `mtd_z_remaining`. An OpenAI-compatible model with an offline fallback generated the narrative, with SQLite checkpoints and a run registry so any run could be inspected afterwards.
 
-An agent that escalates safely is more valuable than one that guesses, as the human-in-the-loop article argues for meaningful review. And the result should be recorded with the failures grouped, as the decision-memo article requires.
+The agent's job was automated narrative: writing summaries of results from the project's own artifacts. A generator drawing on parametric memory will invent a plausible percentage, and a fabricated number in a research memo is indistinguishable from a real one to a reader. So the agent retrieved the artifact containing each figure before writing it, and a `number_audit` module checked every percentage in a generated memo against the retrieved context. If a number could not be found in a source artifact, the check failed.
 
-## What agent evaluation cannot do
+That is trajectory scoring in practice. The audit did not judge whether the memo read well. It examined the path: was the right artifact retrieved, and does every percentage in the output trace back to text that was actually fetched? The published status was 193 checks with 0 failed, alongside 55 tests passed and 1 skipped.
 
-It cannot cover every future task, which the benchmarks article warns about, as the evaluation article advises for held-out sets. It does not guarantee deployment behaviour when tools or data change, as the monitoring article treats as a review trigger. And it cannot prove safety, which the AI-safety article distinguishes from a test result, as the risk-assessment article requires for residual uncertainty.
+## Where does a number audit stop being evidence?
 
-<PullQuote>
-The counterargument that a good final-answer score is enough is wrong for agents, which the trajectory examples show: the path matters when the next task has different tools, as [Tool Calling Reliability: When Function Calls Fail in Agent Systems](/articles/tool-calling-reliability-when-function-calls-fail-in-agent-systems) argues for boundaries outside the model.
-</PullQuote>
+Here is the limit, and it is the most important thing to carry away from that example. The audit answers "does this memo match the outputs?" It does not answer "is the method correct?" Consistency and validity are different properties, and a green checkmark makes them easy to conflate.
 
-## A decision test
+The study's central result makes the gap concrete. At day 25 the walk-forward model reaches 92.5% accuracy and 0.980 ROC-AUC across 133 out-of-sample months, but a zero-parameter rule, `sign(mtd_ret)`, reaches 94.0%. Every model-versus-rule comparison carries a Holm-adjusted p-value of 1.0. A number audit can verify that every one of those figures matches its source file. It cannot tell you that comparing against the sign rule was the right experimental design, or that 92.5% is `P(GREEN | move so far this month)` rather than an executable edge.
 
-1. Build a fixed task set with explicit success conditions, as the rubric article requires.
-2. Score completion and trajectory separately, as the multi-metric precedent advises.
-3. Check tool arguments and recovery, as [Tool Calling Reliability: When Function Calls Fail in Agent Systems](/articles/tool-calling-reliability-when-function-calls-fail-in-agent-systems) requires.
-4. Record <Mark>provenance</Mark> of sources and results, as the data-governance article requires.
-5. Group failures by cause, as the voice-of-customer article recommends.
-6. Measure cost per successful task, as the cost estimator advises.
-7. Record the decision and the limits, as the decision-memo article requires.
+So the audit is a consistency gate, not scientific evidence. Treat it as one signal in the trajectory — provenance — and leave the judgement about what the numbers mean with the people reading them. An evaluator that reports "193 checks passed" without that qualification is describing a spelling check and calling it peer review.
 
-For the method, see [Evaluating LLM Applications](/articles/evaluating-llm-applications); for the boundary, see [Tool Calling Reliability](/articles/tool-calling-reliability-when-function-calls-fail-in-agent-systems).
+## How do you build a task set that does not flatter the agent?
+
+1. Mine tasks from real usage — support tickets, search logs, past requests — rather than inventing examples that suit the system.
+2. Freeze the set before running it, including the success conditions, so prompts cannot be changed after a bad result.
+3. Include failure cases on purpose: a tool that returns stale data, an ambiguous request, a question outside the corpus.
+4. Run more than once. Non-deterministic systems need a repeat count fixed in advance.
+5. Score completion, trajectory properties and cost separately, with raw run logs kept so a second person can inspect them.
+6. Group failures by cause, and re-run the same set after every change. Before-and-after on the same tasks is the only comparison that tells you a change helped.
+
+For the broader harness — question sets, retrieval metrics, LLM judges — see [Evaluating LLM Applications](/articles/evaluating-llm-applications).
+
+## What can agent evaluation never establish?
+
+A fixed task set covers the tasks in it, not every future request. It says nothing about behaviour after a tool's schema changes or the underlying data drifts. And it cannot prove safety: an absence of failures in the sample is not a guarantee about untested conditions.
+
+One more boundary belongs in the report: evaluation measures the system you tested, including its prompts, tools and model version. Swap any of those and the task set is measuring a different system. Record the versions beside the scores, so a regression after an upgrade can be attributed rather than merely noticed.
+
+None of that makes evaluation optional. It makes the scope of the claim narrower and more honest. Report the set, the repeat count, the per-property scores and the failures grouped by cause. Then say what the result does not cover. That is more useful than a single completion percentage presented as proof the agent works.
 
 ## References & Further Reading
 
-- Percy Liang et al., 2022. [Holistic Evaluation of Language Models](https://arxiv.org/abs/2211.09110) — HELM's multi-metric framework: 7 metrics across 16 core scenarios, 30 models, and the finding that models were previously evaluated on only 17.9% of shared scenarios.
-- Joon Sung Park et al., 2023. [Generative Agents: Interactive Simulacra of Human Behavior](https://arxiv.org/abs/2304.03442) — An architecture for agent memory: observations, reflection and planning, with retrieval of stored experiences.
+- Percy Liang et al., 2022. [Holistic Evaluation of Language Models](https://arxiv.org/abs/2211.09110) — HELM's multi-metric framework and its finding that earlier work evaluated models on only a fraction of shared scenarios.
+- Xiao Liu et al., 2023. [AgentBench: Evaluating LLMs as Agents](https://arxiv.org/abs/2308.03688) — A multi-environment benchmark for evaluating agents across interactive tasks.
+- Carlos E. Jimenez et al., 2023. [SWE-bench: Can Language Models Resolve Real-World GitHub Issues?](https://arxiv.org/abs/2310.06770) — Task-based evaluation against real repository issues rather than synthetic prompts.
+- Joon Sung Park et al., 2023. [Generative Agents: Interactive Simulacra of Human Behavior](https://arxiv.org/abs/2304.03442) — An architecture for agent memory: observation, reflection, planning and retrieval of stored experience.

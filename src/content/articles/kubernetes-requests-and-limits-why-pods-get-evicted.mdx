@@ -1,129 +1,73 @@
 ---
 title: "Kubernetes Requests and Limits: Why Pods Get Evicted Under Load"
-description: "Requests choose a node, limits enforce behaviour, and QoS decides who is evicted. Read the three mechanisms and a worked node-pressure example."
-date: 2026-11-17
+description: "Requests place pods, limits enforce behaviour, and QoS decides eviction order. A worked node-pressure example, with no cluster measured here."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Kubernetes
-  - SRE
-  - Infrastructure
-  - Resource Management
+  - Web Performance
+  - Evaluation
 ---
 
-<Lead>
-A Pod can be healthy at noon and terminated at 3 a.m. without any code change. The cause was decided when the Pod was created: how much resource it requested, how much it was allowed to use, and which <Mark>quality-of-service class</Mark> those numbers produced. Kubernetes does not evaluate those choices at the moment of failure — it acts on them automatically.
-</Lead>
+A pod can be healthy at noon and terminated at 3 a.m. without a code change. The cause was fixed when the pod was created: what it requested, what it was allowed to use, and which QoS class those numbers produced. Kubernetes does not re-evaluate those choices at the moment of failure; it acts on them automatically. This article explains the mechanism from official documentation and a worked example. The author operates no Kubernetes cluster — this site is static and runs on Vercel — so no figure below is a cluster measurement.
 
-**Direct answer:** A resource **request** is what the scheduler uses to place a Pod; a **limit** is what the kubelet and kernel enforce while it runs. CPU limits are enforced by throttling; memory limits by out-of-memory kills. Kubernetes assigns a QoS class — Guaranteed, Burstable, or BestEffort — at Pod creation, and uses it when deciding which Pods to evict under node pressure. The boundary: requests and limits are not autoscaling, and a QoS class cannot be changed without recreating the Pod.
+## What does a resource request actually decide?
 
-<Figure src="/images/articles/inline/kubernetes-requests-and-limits-why-pods-get-evicted-1.png" alt="A four-step flow: set the request, set the limit, get a QoS class, then face node pressure." caption="Conceptual: QoS is decided at pod creation. A request is a scheduling input and a reservation floor, not a ceiling." />
+A request is the number the scheduler uses to choose a node and the amount the kubelet reserves for the container. A limit is the ceiling the kubelet, runtime, and kernel enforce while it runs. CPU limits throttle; memory limits can end the process. A container may use more than its request, but never more than its limit.
 
-## Three different jobs
+The [resource-management documentation](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/) states that the scheduler uses requests to decide where to place a pod, that the kubelet enforces limits, and that it reserves at least the request for the container. It also states that a container may use more resource than its request when the node has enough available. The source-reported example there uses a 256 MiB memory request on a node with 8 GiB of memory to make that point. Both kinds of limit are applied by the kubelet and runtime and ultimately enforced by the kernel through cgroups on Linux nodes, but the symptoms differ. A CPU limit restricts access to CPU and shows up as latency rather than termination. A memory limit engages the kernel's out-of-memory path, which typically stops a process and can lead to a restart. A slow service often points to throttling; a restarted one often points to memory.
 
-The Kubernetes documentation separates the two fields cleanly. When you specify a **request**, "the kube-scheduler uses this information to decide which node to place the Pod on". When you specify a **limit**, "the kubelet enforces those limits so that the running container is not allowed to use more of that resource than the limit you set". The kubelet "also reserves at least the request amount of that system resource specifically for that container to use".
+## How are QoS classes fixed at pod creation?
 
-This distinction explains the most common surprise: a container is allowed to use more than its request. "If the node where a Pod is running has enough of a resource available, it's possible (and allowed) for a container to use more resource than its request".
+Kubernetes assigns Guaranteed, Burstable, or BestEffort when a pod is created, and the class stays fixed for that pod's lifetime. A resize that would change the class is rejected. The class is not a label: the kubelet uses it when deciding which pods to evict under node pressure, so a bookkeeping-looking field changes what survives.
 
-<KeyPoint>
-A request is a scheduling input and a reservation floor, not a ceiling.
-</KeyPoint>
+The [QoS documentation](https://kubernetes.io/docs/tasks/configure-pod-container/quality-service-pod/) gives the criteria. Guaranteed applies when every container has a memory limit and a memory request and, for the strongest case, matching CPU request and limit; a memory limit without a request gets a matching request assigned. Burstable covers pods that do not meet that bar but declare some request or limit — the source-reported example uses a 200 Mi memory limit and a 100 Mi request. BestEffort applies when containers have no memory or CPU limits or requests. The same page states that the class is assigned at creation, remains unchanged for the pod's lifetime, and cannot be changed by resizing to values that would produce a different class. That permanence is why a class chosen casually at deployment can matter months later.
 
-The limit is the ceiling.
+## Why is node-pressure eviction different from a graceful shutdown?
 
-Both CPU and memory limits "are applied by the kubelet (and container runtime), and are ultimately enforced by the kernel" — on Linux nodes, through cgroups. But the behaviour differs:
+Node-pressure eviction is the kubelet proactively terminating pods to reclaim memory, disk, or inodes on a node. It is not an API-initiated eviction. The kubelet ignores a configured PodDisruptionBudget and the pod's normal termination grace period; with soft thresholds it uses evictionMaxPodGracePeriod instead, and hard thresholds mean immediate shutdown.
 
-- **CPU limits are enforced by CPU throttling.** When a container approaches its limit, "the kernel will restrict access to the CPU corresponding to the container's limit". It is a hard limit, but the symptom is latency, not termination.
-- **Memory limits are enforced by out-of-memory (OOM) kills.** Memory is not compressible; exceeding the limit ends the process.
+The [node-pressure documentation](https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/) describes the kubelet monitoring memory, disk space, and filesystem inodes, then failing one or more pods to reclaim resources and prevent starvation, setting their phase to `Failed` as it terminates them. It distinguishes this from API-initiated eviction in the same passage: the kubelet does not respect a PodDisruptionBudget or the pod's `terminationGracePeriodSeconds`, though soft thresholds bring `evictionMaxPodGracePeriod` into play. A disruption budget governs voluntary, API-initiated disruption, not the kubelet reclaiming memory at 3 a.m. A team that assumes the budget protects its pods from node pressure will be wrong, and the mistake only surfaces during the incident it was meant to prevent.
 
-That asymmetry matters for diagnosis. A slow service often has a CPU throttle problem; a restarted service often has a memory limit problem.
+## What does a worked node-pressure example show?
 
-## QoS classes are decided at creation
+A correctly scheduled node can still be overcommitted, because requests sum below allocatable memory while limits sum above it. The example below is arithmetic on ASSUMED inputs: four pods with different QoS classes, one with no ceiling at all. The eviction order follows from the class and the distance each pod has travelled beyond its request.
 
-Kubernetes assigns one of three QoS classes when a Pod is created, and the class "remains unchanged for the lifetime of the Pod". Attempting to resize resources so the class would change is rejected by the control plane.
+ASSUMED: a node with 7.5 GiB of allocatable memory runs four pods. The figures in the table are invented inputs, not observations from any cluster.
 
-The criteria, from the Kubernetes documentation:
-
-- **Guaranteed** — every container has a memory limit and a memory request, and (for the strongest case) CPU request and limit equal. The docs note that if a container specifies a memory limit without a request, Kubernetes assigns a matching request automatically.
-- **Burstable** — the Pod does not meet Guaranteed criteria but has at least some requests or limits. An example in the docs uses a memory limit of 200 Mi and a request of 100 Mi.
-- **BestEffort** — containers have "no memory or CPU limits or requests".
-
-The class is not a label. "Kubernetes uses QoS classes to make decisions about evicting Pods when Node resources are exceeded." That is why a field that seems like bookkeeping determines what survives a bad night.
-
-<KeyFigures items={[
-  { value: "200 Mi", label: "memory limit in the documentation's Burstable example", source: "Kubernetes Documentation, Configure Quality of Service for Pods" },
-  { value: "100 Mi", label: "memory request in the documentation's Burstable example", source: "Kubernetes Documentation, Configure Quality of Service for Pods" },
-]} />
-
-## Node-pressure eviction is different from a graceful shutdown
-
-Node-pressure eviction is "the process by which the kubelet proactively terminates pods" to reclaim resources. The kubelet monitors "memory, disk space, and filesystem inodes"; when a resource crosses a consumption threshold, it "can proactively fail one or more pods on the node to reclaim resources and prevent starvation". During the event it sets the selected Pods' phase to `Failed` and terminates them.
-
-Two details are easy to miss and expensive in an incident:
-
-1. **Node-pressure eviction is not the same as API-initiated eviction.**
-2. **The kubelet does not respect a configured PodDisruptionBudget or the Pod's `terminationGracePeriodSeconds`.** If soft eviction thresholds are used, it respects `evictionMaxPodGracePeriod` instead.
-
-<Trap>
-A team that assumes its disruption budget protects it from node pressure will be wrong.
-</Trap>
-
-That budget governs voluntary, API-initiated disruption, not the kubelet reclaiming memory.
-
-## A worked example of node pressure
-
-The following numbers are hypothetical and illustrative.
-
-Suppose a node has 7.5 GiB of allocatable memory and runs four Pods:
-
-| Pod | Memory request | Memory limit | QoS class |
+| Pod | Memory request (ASSUMED) | Memory limit (ASSUMED) | QoS class (DERIVED from the fields) |
 | --- | --- | --- | --- |
-| A (database) | 2 GiB | 2 GiB | Guaranteed |
-| B (API) | 1 GiB | 4 GiB | Burstable |
-| C (worker) | 1 GiB | 2 GiB | Burstable |
-| D (batch) | none | none | BestEffort |
+| A, database | 2 GiB | 2 GiB | Guaranteed |
+| B, API | 1 GiB | 4 GiB | Burstable |
+| C, worker | 1 GiB | 2 GiB | Burstable |
+| D, batch | none | none | BestEffort |
 
-**Scheduling check.** Total requests are 4 GiB, comfortably below 7.5 GiB, so the scheduler was right to place all four there. This is the key point: <Mark>a correctly scheduled node can still be overcommitted</Mark>, because limits sum to 8 GiB and the BestEffort Pod has no ceiling at all.
+DERIVED: total requests are 4 GiB, comfortably below the ASSUMED 7.5 GiB, so placing all four was correct under the scheduler's rule. The same inputs give limits summing to 8 GiB, and D has no ceiling at all. ASSUMED: A stays near 2 GiB, B spikes to 4 GiB, and C rises to 2 GiB. DERIVED: that is 8 GiB of use against 7.5 GiB allocatable, so the node enters memory pressure. The order follows the documented classes: D, with no claim on the resource, is the first candidate; B is 3 GiB beyond its request while C is 1 GiB beyond, so B is next; A is protected longest because it uses what it requested. Nothing here was measured. The reading is structural: the database's equal request and limit bought its class and its position in the queue; B's generous limit allowed the spike that pushed the node into pressure and made B a candidate — it was permission to burst, not a safeguard. Leaving D BestEffort was a decision, whether or not anyone made it deliberately. On a four-core node, an ASSUMED CPU limit of 2000 m on B would throttle instead of evict; memory is the non-compressible resource that reaches the OOM and eviction paths.
 
-**Failure sequence.** Suppose A stays at 2 GiB, B spikes to 4 GiB, and C rises to 2 GiB. That is 8 GiB, above allocatable memory, and the node enters memory pressure.
+## Where does the first-hand evidence in this article stop?
 
-1. **BestEffort goes first.** Pod D has no requests or limits, so it has no claim on the resource. It is terminated.
-2. **Burstable next, by distance from request.** Pod B is using 4 GiB against a 1 GiB request; Pod C is using 2 GiB against 1 GiB. B is further beyond its request and is the next candidate.
-3. **Guaranteed is protected longest.** Pod A requested exactly what it uses, so it is the last to be considered.
+None of it comes from a cluster. The author does not operate Kubernetes; this site is a static application on Vercel. The first-hand artifacts here are a build-time llms-full.txt route and two read-only check scripts. Both are decisions about where work happens and how quality is enforced, not measurements of pods, nodes, or eviction.
 
-Three decisions follow from the table:
+The llms-full.txt route used to assemble a large text file from the article corpus on every request. It is now generated at build time from the curated set: per-request work pays on each fetch and lets the request path determine availability, while build-time work pays once and accepts staleness until the next build. That is a documented decision about cost placement, not a benchmark. The check scripts are ordinary repository files: one compiles every article through the site's MDX pipeline, and the other scores structure, links, and length and reports violations without rewriting prose. They enforce an editorial rule mechanically rather than by memory. Both are real decisions with observable failure modes, and both are checkable in the repository. Neither says anything about pod placement, and a first-hand decision in one domain does not become a measurement in another. The distinction is recorded here deliberately, for the same reason the QoS class is recorded on a pod: a later reviewer can tell a choice from an accident. For the placement decision that does follow from cluster evidence, see [Kubernetes Scheduling: A Decision Framework](/articles/kubernetes-scheduling-a-decision-framework); for the delivery decision itself, see [llms.txt, llms-full.txt, and the IETF Drafts](/articles/llms-txt-robots-txt-and-ietf-drafts-sorting-ai-file-formats-by-evidence).
 
-- **The database's equal request and limit are not waste.** They are what bought it the Guaranteed class and last-in-line protection.
-- **Pod B's generous limit is a double-edged setting.** It allowed a 4 GiB spike that pushed the node into pressure, and it made B the eviction candidate. The limit was not a safety mechanism; <Mark>it was permission to burst</Mark>.
-- **Pod D was always disposable.** If that batch job mattered, leaving it BestEffort was the real configuration error.
+## What can requests and limits not do?
 
-The CPU column would behave differently. If B had a CPU limit of 2000 m on a four-core node, exceeding it would cause throttling — latency, not eviction. Memory is the non-compressible resource that triggers the OOM and eviction paths.
+They are not autoscaling: a request tells the scheduler where to place a pod, not to add capacity when demand rises. Guaranteed class changes eviction order, not immunity from failure. Tight limits cause their own incidents — CPU throttling that looks like a slow dependency, or a memory limit below the working set that produces restart loops.
 
-## What requests and limits do not do
+A node that loses all its available memory can still fail everything on it, and a container that crosses its own memory limit can still be killed. Autoscaling is a separate mechanism that consumes these numbers as input rather than being produced by them. A fair objection to setting limits everywhere is that a limit below normal peak creates throttling nobody asked for, and the objection is correct: correct sizing needs observation of both steady state and peaks, because a limit chosen from tidiness can manufacture the latency it was meant to prevent. The response is not to omit limits and accept BestEffort by default, but to set them from observed behaviour and accept that BestEffort pods go first under pressure. The same separation between a signal and the action it triggers underlies [Observability](/articles/observability-logging-metrics-tracing-alerting) and the response process in [Site Reliability Engineering](/articles/site-reliability-engineering-slos-error-budgets-and-incident-response).
 
-Three limits are worth stating plainly.
+## What is a defensible decision test?
 
-**They are not autoscaling.** A request does not add capacity when demand rises; it tells the scheduler where to put the Pod. Autoscaling is a separate mechanism that consumes these numbers as input.
+Set requests from observed steady-state use, set limits above measured peaks, and choose the QoS class from the cost of an eviction rather than from a default. Verify the class after creation, treat BestEffort as an explicit decision, and record what would trigger a recheck. The output is a test you can run, not a number you can quote.
 
-**A Guaranteed class is not a promise of no failure.** It changes the eviction ordering. A node that loses all its memory can still fail everything on it, and an OOM kill can still hit a container that exceeds its own limit.
+1. Set requests from observed steady-state usage rather than the largest value ever seen.
+2. Set limits above normal peaks but below the level that starves neighbours, measuring CPU and memory separately.
+3. Check the QoS class of every critical workload; make request and limit equal where the class matters.
+4. Treat BestEffort as a deliberate choice, not a default that happened.
+5. Remember that node-pressure eviction ignores the disruption budget and the normal grace period.
+6. Distinguish throttling from OOM kills when diagnosing: CPU limits slow, memory limits terminate.
+7. Revisit sizing after traffic changes, since a class fixed at creation cannot be adjusted in place.
 
-**Tight limits cause their own incidents.** A CPU limit set below the application's normal peak produces throttling that looks like a slow dependency. A memory limit set below the working set produces restart loops. Correct sizing needs measurement of both steady state and peaks — the same discipline as right-sizing in any other environment.
-
-The counterargument to setting limits everywhere — that they cause avoidable throttling — is real.
-
-<PullQuote>
-The answer is not to omit them, but to set them from observed behaviour and accept that BestEffort Pods are the first to go when the node is under pressure.
-</PullQuote>
-
-## A decision test
-
-1. **Set requests from observed steady-state usage**, not from the largest value ever seen.
-2. **Set limits above normal peaks** but below the level that would starve neighbours; measure both CPU and memory separately.
-3. **Check the QoS class** of every critical workload and make its request equal its limit where the class matters.
-4. **Treat BestEffort as an explicit choice**, not a default that happened.
-5. **Remember that node-pressure eviction ignores PodDisruptionBudget** and the normal termination grace period.
-6. **Distinguish throttling from OOM kills** when diagnosing: CPU limits slow, memory limits terminate.
-7. **Revisit sizing after traffic changes**, since a class fixed at creation cannot be adjusted in place.
-
-For the alerting side, see [Observability](/articles/observability-logging-metrics-tracing-alerting); for the failure-response process, see [Site Reliability Engineering](/articles/site-reliability-engineering-slos-error-budgets-and-incident-response).
+Each step produces a checkable fact rather than a confidence word. No cluster here supplied those facts; the sources supply the mechanism, the worked figures are ASSUMED, and the decision remains the reader's to make and verify.
 
 ## References & Further Reading
 

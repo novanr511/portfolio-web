@@ -1,102 +1,69 @@
 ---
 title: "AI Content Detection: What It Can and Cannot Prove"
-description: "Detectors produce probabilities, not verdicts. Read the research on reliability, the watermark alternative, and why detection is a weak control."
-date: 2026-11-17
+description: "Detector scores are not probabilities of guilt. A statistical reading of false positives, distribution shift, and provenance, tied to a consistency audit that proved no validity."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - AI
-  - Detection
-  - Trust
-  - Policy
+  - Evaluation
+  - Machine Learning
+  - RAG
 ---
 
-<Lead>
-A teacher submits a student essay to a detector and receives "98% AI-generated". The number looks like evidence. It is not a probability that the student used AI — it is the output of a classifier that can be wrong in both directions, and the research on reliability explains why.
-</Lead>
+A detector returns "98% AI-generated" and the number looks like evidence. It is not a probability that a person used a tool. It is the output of a classifier that can be wrong in both directions, and the useful question is not whether the score is high but what decision the score is allowed to drive.
 
-**Direct answer:** Research on AI-text detection found that detectors are not reliably robust to attacks and can produce false positives, especially for non-native writing. Watermarking offers a different property: <Mark>a statistical signal embedded at generation time</Mark>, which can prove origin only if the provider applied it and the text was not substantially edited. The boundary: neither detection nor watermarking establishes <Mark>authorship or quality</Mark>, and neither should be the sole basis for a consequential decision.
+## What does a detector score actually measure?
 
-<Figure src="/images/articles/inline/ai-content-detection-what-it-can-and-cannot-prove-1.png" alt="A comparison between detector: 98% ai-like and not: 98% certain ai use." caption="Conceptual: a classifier output is not probability of guilt. Reliability has been overstated in both directions." />
+A detector is a classifier trained to separate text from a reference distribution. It reads predictability, token choice, and sentence structure, then emits a score. That score is distance from a training reference, not a probability of guilt. A "98%" means the classifier placed the text far from its human-written examples — no more.
 
-## What detectors actually measure
+The distinction matters because a classifier's confidence and the truth of a claim are different quantities. Calibration is a property of a model on a population, not of a single document. An uncalibrated score can be emphatic and wrong, and a calibrated one still carries an error rate that must be stated before it is used. This is the same reason [classification metrics beyond accuracy](/articles/classification-metrics-beyond-accuracy) separate precision from recall: a single number hides the cost of each error type. For a detector, the two errors are not symmetric in consequence, so collapsing them into one headline percentage discards the information a decision needs.
 
-A detector is a classifier trained to distinguish text from a reference distribution. It looks for statistical patterns — predictability, token choice, sentence structure — and outputs a score. Three limitations follow:
+## Why do false positives dominate when the base rate is low?
 
-**The score is not a probability of guilt.** A "98%" output means the classifier placed the text far from its human-written reference.
+Because errors are drawn from the large group. If few submissions are actually generated, most flags are mistakes even with a good detector. With ASSUMED numbers — an illustrative 5% base rate and a 10% false-positive rate — a class of 1,000 yields roughly 50 true cases and 95 false alarms. That arithmetic is a what-if, not a measurement.
 
-<Trap>
-It does not mean there is a 2% chance of a human writing it.
-</Trap>
+The base-rate effect is the central statistical fact about detection, and it defeats intuition because people reason from the test's accuracy rather than from the population. A test that is right 90% of the time on both classes can still be wrong more often than it is right when the thing being tested for is rare. The false positives come from the 95% who did nothing, and that group is large. Raising the threshold reduces false alarms but also misses real cases, so the threshold is a policy choice about which error you can afford. Nothing in this paragraph was measured locally; the numbers exist to show which quantity drives the result, and they should be replaced with your own population figures before any decision is made.
 
-**Distribution shift breaks it.** Text from a domain or author unlike the training reference can be flagged. Research on detection reliability documents false positives and the effect of adversarial paraphrasing.
+## How does distribution shift break a detector?
 
-**Attacks degrade it.** Simple edits — paraphrasing, adding errors, translation — can move text across the classifier's boundary. A detector that fails under trivial modification is <Mark>a weak control</Mark>.
+A detector learns what a reference corpus looks like. Text unlike that corpus — a different domain, genre, or author — can be flagged simply for being unfamiliar. Research on detection reliability documents false positives for non-native writing and shows that paraphrase or translation can move text across the classifier's boundary.
 
-The paper *Can AI-Generated Text be Reliably Detected?* is the clearest reference for these limits.
+Distribution shift is not a bug that a better threshold fixes. It is a mismatch between the population the classifier was trained on and the population it is applied to, and it can appear in either direction: generated text that resembles the reference slips through, while ordinary text from an underrepresented group is flagged. Adversarial editing makes it worse because a paraphrase changes surface statistics without changing meaning. A control that fails under a routine edit is weak no matter how clean its reported accuracy looks. The honest statement is that reliability has been overstated in both directions — not that detection is impossible everywhere, but that performance on one corpus does not transfer to another without being checked there.
 
-<KeyPoint>
-It is not an argument that detection is impossible in every setting; it is an argument that reliability has been overstated.
-</KeyPoint>
+## Is a watermark a different kind of evidence?
 
-## What watermarking offers
+Yes. A watermark is applied during generation, so it tests provenance rather than style. A verifier can run a statistical test for a keyed pattern with a stated false-positive rate. That is more defensible than a classifier's confidence, but it needs the generator's cooperation and it is fragile to editing.
 
-A watermark embeds a statistical pattern in generated text, as described in *A Watermark for Large Language Models*. Three properties distinguish it from detection:
+The two kinds of evidence answer different questions. Detection asks, "does this text look like the generated reference?" Watermarking asks, "does this text carry a mark that my key would have produced?" The second can support a false-positive rate because the null model is explicit. Still, the watermark is limited: providers must apply it, rewriting can remove it, and absence of a mark does not prove human authorship. It answers a narrow question — did this come from a provider that watermarks? — not who wrote the text or whether it is good. Governance matters as much as the statistic: the key, the threshold, and the action a match triggers all need an owner. Framing these as complementary weak signals, rather than competing verdicts, is the useful stance.
 
-**It is applied at generation.** The provider must cooperate, and the text must carry the signal from the start.
+## What does a consistency check prove — and what does it not?
 
-**It supports a statistical test.** A verifier can test whether the pattern is present, with a false-positive rate that can be stated. That is more defensible than a classifier's confidence.
+Only consistency. A research agent I built retrieved artifacts with BM25, TF-IDF, and reciprocal rank fusion, then ran a `number_audit` over every percentage in a generated memo: 193 checks with 0 failed, alongside 55 tests passed and 1 skipped. The audit proved that numbers matched retrieved artifacts. It proved nothing about whether the underlying claims were valid.
 
-**It is fragile to editing.** Rewriting, heavy paraphrasing, or mixing human and generated text can remove the signal. Absence of a watermark does not prove human authorship.
+This is the distinction that matters most here, and it maps directly onto detection. A green audit says each figure can be found in a source document — the same kind of claim a detector makes when it finds a statistical pattern. It does not say the comparison behind the figure was sound, the method was appropriate, or a human authored anything. I ran no detection experiment and produced no local false-positive rate; no author-run LLM benchmark, detection experiment, or traffic and cost measurement supports any claim in this article. The audit is described in more detail in [Tool Calling Reliability](/articles/tool-calling-reliability-when-function-calls-fail-in-agent-systems). Treat it as provenance within a document, not authenticity of the document and not validity of its argument. Conflating those three turns a spelling check into false scientific authority.
 
-Watermarking is therefore useful for a narrow question — did this text come from a provider that watermarks? — and not for the broader question of who wrote it.
+## What can a detector never establish on its own?
 
-## A worked example of a policy decision
+Not quality, not intent, and not legal authorship. Generated text can be accurate or wrong; human text can be brilliant or plagiarized. A score says nothing about either, and it cannot tell whether a tool was used for spelling or for ideas.
 
-The following is hypothetical and illustrative.
+Each of these is a category error when a detector is asked to answer it. Quality is a claim about correctness and usefulness, which requires domain review. Intent is a claim about a person's process, which requires evidence about that process. Authorship in an institutional or legal sense is a determination made under a policy, not a threshold on a classifier. A counterargument says that doing nothing is worse, and that is fair — but the answer is not to promote a weak detector to a verdict. It is to combine process controls, a transparent policy, and human review, with the score as one weak input. The score may prioritize what gets reviewed; it should not decide the outcome.
 
-A university considers using a detector to flag AI-assisted essays. It runs a trial on 1,000 known essays: 500 human-written, 500 generated.
+## How do you decide honestly with a weak signal?
 
-- The detector flags 480 of the generated essays correctly — 96% true positives.
-- It also flags 50 of the human essays — a 10% false-positive rate.
+Name the question first, then check whether the tool answers it. Measure false positives on your own population, account for the base rate, set a threshold that reflects the cost of a false accusation, and require human review with evidence beyond the score.
 
-Three consequences follow:
+1. Write down what you want to know — origin, quality, or intent — before choosing a tool.
+2. Confirm the tool actually answers that question; detection answers neither quality nor intent.
+3. Measure error rates on your own population rather than accepting a vendor's demo figures.
+4. Estimate the base rate of the behavior you are looking for, and show how it changes the flags.
+5. Set a conservative threshold that reflects the asymmetry of a false accusation.
+6. Route every flag to a person who can consider drafts, writing history, or an explanation.
+7. Prefer process controls where the stakes are high, and record that a score is a prompt for review, not a verdict.
 
-1. **Base rates dominate.** If only 5% of submissions are actually AI-generated, the vast majority of flags are false positives. In a class of 1,000, that is roughly 50 true cases and 95 false ones.
-2. **The cost is asymmetric.** A false accusation damages a student and consumes appeal time. A missed case is a policy violation that may never be detected. The threshold should reflect that asymmetry, which means being far more conservative than "flag when score > 0.5".
-3. **A score alone is not a process.** Any flag must lead to a human review that considers evidence beyond the detector — drafts, writing history, an oral explanation.
-
-<PullQuote>
-The detector is a prompt for investigation, not a verdict.
-</PullQuote>
-
-Three decisions follow:
-
-- **Do not use a detector as automated evidence.** Use it to prioritise review, with a stated false-positive rate.
-- **Publish the limitation** so students and staff know what the tool can establish.
-- **Prefer process controls** — drafting history, in-class writing, clear policies — which are more reliable than detection.
-
-## What neither approach proves
-
-**Not quality.** AI-generated text can be accurate or wrong; human text can be brilliant or plagiarised. Detection says nothing about either.
-
-**Not intent.** A student may have used a tool for spelling and not for ideas. A score cannot distinguish the two.
-
-**Not authorship in a legal sense.** Ownership and responsibility are legal and institutional questions. A statistical test is not a determination.
-
-The counterargument — that doing nothing is worse — is fair. The response is not to rely on a weak detector but to combine process controls, transparent policy, and human judgement, with the detector as one weak signal among several.
-
-## A decision test
-
-1. **State the question** you want the tool to answer — origin, quality, or intent.
-2. **Check whether the tool actually answers it.** Detection answers neither quality nor intent.
-3. **Measure false positives on your population**, not on the vendor's demo set.
-4. **Account for the base rate** of the behaviour you are looking for.
-5. **Set a conservative threshold** reflecting the cost of a false accusation.
-6. **Require human review** with evidence beyond the score.
-7. **Prefer process controls** where the stakes are high.
-
-For the security context, see [Prompt Injection in LLM Applications](/articles/prompt-injection-llm-applications-threat-model); for the policy side, see [AI Governance](/articles/ai-governance-managing-ai-responsibly-at-scale).
+A detector is useful at the point where it helps a reviewer look in the right place. It stops being useful the moment its number is treated as proof. Keeping that boundary visible is the whole decision.
 
 ## References & Further Reading
 
-- Sadasivan et al., 2023. [Can AI-Generated Text be Reliably Detected?](https://arxiv.org/abs/2303.11156) — The limits of AI-text detectors, including adversarial attacks and false positives.
-- John Kirchenbauer et al., 2023. [A Watermark for Large Language Models](https://arxiv.org/abs/2301.10226) — A statistical watermarking method for generated text, with which it can and cannot prove.
+- Vinu Sadasivan et al., 2023. [Can AI-Generated Text be Reliably Detected?](https://arxiv.org/abs/2303.11156) — limits of AI-text detectors, including adversarial attacks and false positives.
+- John Kirchenbauer et al., 2023. [A Watermark for Large Language Models](https://arxiv.org/abs/2301.10226) — a keyed statistical watermark with an explicit false-positive rate.
+- Sourav Verma et al., 2023. [DetectGPT: Zero-Shot Machine-Generated Text Detection using Probability Curvature](https://arxiv.org/abs/2301.11305) — a zero-shot detection method and the distribution assumptions behind it.
+- NIST, 2023. [AI Risk Management Framework](https://www.nist.gov/itl/ai-risk-management-framework) — governance for measuring and managing error rates and provenance controls.

@@ -1,85 +1,73 @@
 ---
-title: "Site Migrations Pitfalls"
-description: "A site migration changes where pages live, and the risk sits in the old addresses. Read how redirects and canonicals work, a worked audit, and where the guidance stops."
-date: 2026-11-18
+title: "Site Migration Pitfalls: A Worked Curation Case"
+description: "A worked migration: a thousand-file archive, a small curated allowlist, and 308 redirects for the de-listed remainder. No traffic outcome measured."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - SEO
-  - Web
-  - URL redirection
-  - Verified
+  - Technical SEO
+  - Crawlability
+  - AI Search
 ---
 
-<Lead>
-A site migration changes where pages live, and the risk is not the move itself but what happens to the old addresses. Two mechanisms decide whether existing signals survive: URL redirection and the canonical tag. The real problem is that teams treat a migration as a file transfer, when it is actually a set of address-level decisions that each need an owner.
-</Lead>
+This is a worked account of a migration I performed on my own site, novandri.com, on 22 November 2026. It records what changed, the mechanism used, and the checks I ran. It is not a ranking case study: no traffic, ranking, or client numbers were measured before or after, and none are claimed here.
 
-**Direct answer:** Map each retired URL to its new destination with a permanent redirect, and mark the preferred version of any duplicated content with a rel=canonical. The sources define redirection types and canonical methods; the rule that every mapping needs an owner is a synthesis. Neither source specifies a migration schedule or guarantees a ranking outcome.
+## What did the migration actually change?
 
-**Delta:** This article adds a claim-status table and a per-URL mapping decision test beyond the sources: it maps redirect and canonical choices to a migration review decision, with claim status explicit.
+The site held roughly a thousand article files on disk, but only a small set of slugs were in the curated allowlist. The rest of the archive was de-listed and now receives a permanent 308 redirect to the article index. The files stayed on disk; only their publication status changed, and the redirect rule is generated from the allowlist.
 
-## The mechanism
+Nothing was deleted. The allowlist inverts the default: a file is published only when its slug is explicitly listed, so nothing becomes live by accident. I chose this over a bulk delete because it is reversible and auditable. The redirect table is a direct consequence of the same list, which means the published set and the de-listed set cannot drift apart silently. The structural facts — counts, headers, and response codes — are what I can report. What the change did to visibility is not something I measured.
 
-The Wikipedia entry on URL redirection distinguishes a permanent redirect from a temporary one. A 301 response signals that a resource has moved permanently, so a crawler or a returning visitor is pointed at the new location and the old address can be retired. A temporary redirect signals a short-term move and asks the client to keep using the original address. The practical consequence is that <Mark>the redirect type is a claim about intent</Mark>: choosing the wrong one tells consumers something false about whether the old address still matters.
+## Why redirect de-listed URLs instead of deleting them?
 
-<Figure src="/images/articles/inline/site-migrations-pitfalls-1.png" alt="A comparison of redirects, which move an old URL to a new one, and canonicals, which pick a preferred duplicate." caption="Conceptual: redirects move addresses; canonicals choose among duplicates; they must agree." />
+Deleting the URLs outright would turn every de-listed address into a 404, discarding whatever signals pointed at them and leaving stale external links broken. A redirect maps each retired address to a destination instead of dropping it. In this migration the destination is the article hub, chosen because the de-listed pieces had no one-to-one replacement.
 
-Google's guidance on consolidating duplicate URLs describes the rel=canonical method. When the same content is reachable at more than one address, a canonical link marks the preferred version so that signals can be consolidated rather than split. The guidance presents this as a way to specify a canonical among duplicates. The practical consequence is that <Mark>canonicals handle the cases a redirect cannot</Mark>: tracking parameters, protocol variants, and trailing-slash differences that are not really separate pages.
+There is a difference between a mapping and a deletion. A deletion says the resource no longer exists and gives the crawler nothing to follow. A redirect says the resource moved and supplies an address. I preferred a mapping because those files had accumulated links and histories I could not individually audit. I cannot demonstrate that any signal was preserved — that would require measurements I did not take — but a redirect at least leaves a path where a deletion closes one.
 
-<KeyPoint>
-The two tools are complementary, not interchangeable.
-</KeyPoint>
+## Why a 308 rather than a 301 or a 404?
 
-A redirect moves a user and a crawler from an old address to a new one; a canonical chooses a preferred version among addresses that still exist. Applying both to the same URL in conflicting ways sends mixed signals, such as redirecting to one destination while pointing the canonical at another. The sources describe each mechanism on its own; the rule that they must agree is an inference drawn from how the mechanisms interact.
+A 308 is a permanent redirect that forbids changing the request method between hops. The migration uses it because the move is intended to last and because the same rule covers every de-listed slug uniformly. Google treats 308 as equivalent to 301 for canonical purposes; the choice was about semantics and consistency, not a measured ranking effect.
 
-The output of a migration is therefore a mapping table: old URL, new URL, redirect type, canonical target, and an owner for each row. The discipline is a sequence, inventory the old addresses, assign a destination, implement the redirects, then verify the canonicals. Each row is a local decision, and the sources do not supply the destinations.
+The rule in `next.config.ts` maps every non-allowlisted slug to `/articles` with `permanent: true`, which Next.js emits as a 308. Using one generated rule instead of a hand-written entry per de-listed URL removes a class of typos: there is no mapping table to mistype and no owner to chase down per URL. A 404 would have been simpler to implement, but it would also have been a claim that the pages were simply gone, which is not what happened. A 410 would make that claim deliberately. Neither matched the decision to keep the corpus on disk.
 
-## A worked example
+## What had to be regenerated after the move?
 
-The following is hypothetical and illustrative. A storefront moves from an old path structure to a new one during a replatform. Three checks decide the review. First, does every retired product URL carry a permanent redirect to the single new product page rather than to the homepage? Second, do duplicate versions created by tracking parameters point to one canonical product URL? Third, do any old URLs receive both a redirect and a conflicting canonical? The audit finds one category page redirected to the homepage, which is corrected to the matching new category. It also finds parameter variants with no canonical, which are fixed. The outcome is a cleaner signal path, not a new ranking guarantee. The numbers are hypothetical; the verification method is the contribution.
+Three derived surfaces depended on the published set. The sitemap dropped from listing the whole archive to listing only the allowlist because it is generated from that set. llms.txt went from a catalogue of roughly 1,034 lines to a short curated index. llms-full.txt, once about 7 MB built per request with no Cache-Control, is now built with a one-day s-maxage.
 
-## Evidence status
+These are downstream artifacts, not independent fixes. Editing llms.txt while the full archive still fed it would not have helped; the file only became readable once the underlying set changed. The sitemap is generated from the same data source, so removing a slug from the allowlist removes it from the XML on the next build without manual bookkeeping. The tag set was cut from 810 tags to a small fixed whitelist, and 21 colliding category slugs from case variants such as "Best Practices" and "Best practices" disappeared from the curated set. Each reduction came from the same decision, not from four separate cleanups.
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| A permanent redirect signals a moved resource | `source-reported` | Wikipedia, URL redirection | 2026-11-18 | Redirect semantics revised |
-| rel=canonical consolidates duplicate URLs | `source-reported` | Google, Canonical | 2026-11-18 | Google guidance updated |
-| Every retired URL needs an owner and a mapping | `inferred` | Derived from the sources | 2026-11-18 | Site structure changes |
+## Is redirecting the de-listed URLs to one hub safe?
 
-The first two rows are factual claims drawn from the sources. The third is an inference about ownership, because neither source assigns responsibility for a mapping. Recheck the definitions when the source entries change, and the inferred claim whenever the site structure changes.
+It is a compromise, not a perfect mapping. A generic hub keeps the addresses alive but cannot tell a crawler which specific topic each retired URL covered, so signals remain diluted rather than transferred to a precise replacement. I chose it because no one-to-one targets existed; where a real replacement exists, a specific destination is the better mapping.
 
-## What it cannot do
+This is the part of the migration I would change first if I repeated it. A redirect to a hub is better than a 404 for a URL with inbound links, but it is weaker than a redirect to the one page that actually replaced the old one. Sending a reader who wanted a specific article to an index is an honest outcome only if the index helps them find the next step. I cannot quantify the loss, because no traffic or click data was collected. I am recording the tradeoff, not claiming it was free.
 
-A redirect and canonical audit does not guarantee that rankings survive a migration. The sources define how the mechanisms work; they do not promise that link signals transfer completely or that search visibility is preserved. A correct redirect removes one source of loss, but ranking depends on many other factors outside these two documents. Treating a clean mapping as a guarantee of unchanged traffic is a category error, and a reviewer should resist reading the absence of a warning as a promise.
+## How was the migration verified in stages?
 
-The hidden cost is inventory and maintenance. Every retired URL needs to be found, classified, and assigned a destination before the move, and the mapping must survive later edits to the site structure. Teams often discover orphaned URLs only after traffic has fallen. The labor is recurring rather than one-time, paid in attention and coordination between the people who own content and the people who own the server configuration. A mapping that is correct on launch day decays as soon as the site changes.
+Verification followed the wire, not a dashboard. First, the redirect rule was derived mechanically from the allowlist so each slug classification was reproducible. Then read-only curl checks captured the live responses on 22 November 2026. The status-code playbook in [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx) records those captures.
 
-<Trap>
-The main failure mode is a mismatch between the two mechanisms.
-</Trap>
+The captures were specific. A `robots.txt` request returned HTTP/2 200 with `cache-control: public, max-age=0, must-revalidate`, an etag, and `server: Vercel`. A URL that does not exist returned HTTP/2 404 with `x-matched-path: /404` and `x-vercel-cache: HIT` — the error layout is a full HTML document, but the status line is 404. A plain HTTP request to the apex returned a 308 to HTTPS in a single hop. Finally, the two read-only check scripts were run against the content directory to confirm every file still compiles and passes the editorial gate. Each stage checked a different layer: classification, wire response, then content validity. None of them measured traffic.
 
-A redirect can send a visitor to the new page while a stale canonical points somewhere else, or a chain of redirects can accumulate so that one old address passes through several hops before settling. Each extra hop weakens the signal and slows the client. A clean-looking migration can still contain dozens of these conflicts if no one checks the interactions rather than the individual rules, which is why <Mark>a row-by-row review matters more than a spot check</Mark>.
+## What broke before HTTP was even involved?
 
-There is a boundary around what these sources cover. The redirection entry describes response types, and Google's guidance describes canonical methods; neither prescribes a migration timeline, a testing procedure, or a rule for when to prefer a redirect over a canonical in a specific case. Those are local judgments. A reader who expects a step-by-step migration plan will not find one here, and should not treat the absence as a defect in the mechanisms themselves. Each design choice still has to be made by someone who knows the site.
+The www subdomain failed at TLS. Because www.novandri.com was not registered in Vercel, the certificate did not cover that hostname, so a browser saw a name mismatch before any HTTP status existed. Registering the subdomain fixed the certificate, and middleware now 308-redirects www to the apex domain.
 
-Because site structure changes, the mapping needs review whenever pages are added, removed, or renamed. Each row should carry a recheck condition, and the canonical target should be confirmed after each deployment. Without that record, a future reviewer cannot tell which mappings were deliberate and which were carried forward by habit, and a small edit can quietly reintroduce the duplicate or redirect problem the migration was meant to solve.
+This is the failure that comes before a redirect table matters. TLS terminates before an HTTP request is read, so no amount of correct status-code logic helps if the hostname is absent from the certificate. I had to register the subdomain at the host first, then let middleware handle the canonical host. The useful ordering for a migration is therefore DNS and TLS, then scheme, then host, then route, then status, then content. Checking a 308 rule while the certificate is still wrong tests the wrong layer. It is also a reminder that a migration can fail for a reason that has nothing to do with SEO configuration at all.
 
-<PullQuote>
-The counterargument that a redirect-and-canonical audit is fair for preserving existing addresses is incomplete when the new site changes the content itself.
-</PullQuote>
+## What did the migration not measure?
 
-## A decision test
+No traffic, ranking, or client numbers were measured before or after this work. There is no impressions chart, no click-through delta, no AI-citation count, and no before-and-after Search Console export. The documented outcomes are structural: fewer published URLs, a coherent tag set, and AI-facing files generated from a readable corpus.
 
-1. Inventory every old URL before the move.
-2. Assign one new destination to each retired URL.
-3. Choose a permanent redirect for moves that are not temporary.
-4. Mark a canonical for pages reachable at multiple addresses.
-5. Check that no URL has a redirect and a conflicting canonical.
-6. Verify the redirect resolves to the intended destination in one hop.
-7. Record an owner and a recheck date for each mapping row.
+I want this to be the loudest section. The absence of measurement is not a neutral detail; it changes what this document can honestly claim. I can say the sitemap lists the curated articles because I can count them. I cannot say the migration improved or harmed rankings, because I have no baseline and no observation window. The artifact worth publishing after a similar migration would be a before-and-after count taken from logs and Search Console with dates attached. Until that exists, this is a record of decisions and responses, nothing more.
 
-The audit is useful only when each mapping is owned and revisited. The test turns a vague sense that a migration went well into a set of checkable address-level decisions, so a reviewer can see which rule was applied and when it must be rechecked. For further reading, see [What AI Search Actually Measures](/articles/what-ai-search-actually-measures).
+## Which mapping rule should I apply to a retired URL?
+
+Run a short test per URL before the move. Does a genuine replacement page exist? If yes, redirect to that specific page in one hop. If no, decide whether the hub is an honest destination or whether a 404 is more truthful. Then record the owner, the redirect type, and a recheck date for the row.
+
+The test is deliberately small because the failure mode is a mapping nobody can explain later. For this migration the answers were mostly "no replacement, use the hub," which is why the de-listed URLs share one destination. The value of writing the rule down is that a future reviewer can tell which mappings were deliberate. After deployment, confirm the first hop resolves to the intended URL, then confirm the sitemap and AI-facing files derive from the same published set. Recheck when the allowlist changes, since a mapping that was correct on launch day decays as soon as the site structure moves.
 
 ## References & Further Reading
 
-- Wikipedia contributors, 2026. [URL redirection - Wikipedia](https://en.wikipedia.org/wiki/URL_redirection) — Forwarding one URL to another.
-- Google, 2026. [How to Specify a Canonical with rel="canonical" and Other Methods](https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls?hl=en) — What Google says about redirects, canonicals, and duplicate handling.
+- IETF, [RFC 7538: The HTTP 308 Status Code](https://www.rfc-editor.org/rfc/rfc7538) — permanent redirect with an unchanged request method.
+- Google Search Central, [Site moves with URL changes](https://developers.google.com/search/docs/crawling-indexing/site-move-with-url-changes) — documented expectations for URL migrations.
+- Wikipedia contributors, [URL redirection](https://en.wikipedia.org/wiki/URL_redirection) — permanent and temporary redirect semantics.
+- [Curating 1,004 articles down to about 34: a documented migration decision](https://novandri.com/projects/seo-content-curation) — the first-hand account of the same work.

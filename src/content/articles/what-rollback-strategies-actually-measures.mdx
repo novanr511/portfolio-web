@@ -1,89 +1,90 @@
 ---
-title: "What Rollback Strategies Actually Measures"
-description: "Rollback strategies reduce deployment risk, but what they actually measure depends on how reversibility, detection, and data integrity are defined."
-date: 2026-11-18
+title: "What Rollback Strategies Actually Measure"
+description: "A rollback is a decision about reversibility, not a report card. This site's curated allowlist shows what a reversible change does — and what went unmeasured."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Reliability Engineering
-  - Decision Framework
-  - Deployment Rollback
-  - Verified
+  - Evaluation
+  - Technical SEO
+  - Data Engineering
 ---
 
-<Lead>
-Teams often treat a rollback plan as a safety net and assume that having one means a failed release is harmless. In practice, the word rollback covers several distinct mechanisms that measure different things, from undoing a database transaction to reverting a deployed binary. Conflating them hides which failure is actually being contained and which risk remains open.
-</Lead>
+The word rollback is used as if it named one mechanism. It does not. A rollback can mean reverting a binary, withdrawing a feature flag, rewinding a database, or — on this site — removing a slug from a curated list. Each restores a different state and answers a different question. None of them measures the quality of the change that came before. I collected no rollback duration, no detection latency, and no outcome metric for the decision described here, so every figure below is labelled ASSUMED or attributed to a source.
 
-**Direct answer:**
+## What does a rollback strategy actually measure?
 
-<KeyPoint>
-A rollback strategy measures the system's capacity to return to a known good state after a change, not the quality of the change itself.
-</KeyPoint>
+It measures the system's ability to return to a chosen prior state, not whether the change was good. The useful unit is the state that comes back: code, configuration, data, or exposure. A plan that names only "revert the deploy" has not said what is restored or how the restoration is detected. The measurement is reversibility under stated conditions.
 
-It is bounded by what can be reversed: code and configuration are often cheap to revert, while committed data and external side effects are not. The useful question is which state the rollback restores and how quickly it gets there.
+Google's [Release Engineering chapter](https://sre.google/sre-book/release-engineering/) describes release engineers working with SREs to canary changes, push releases without interrupting services, and roll back features that demonstrate problems. Notice the object of the verb: features, not abstractions. The same chapter describes configuration shipped separately from binaries so a flag setting can be changed without a new build. Each of those moves makes a different state reachable, and the rollback is only as specific as the state it names.
 
-**Delta:** This article adds a decision map beyond the sources: it maps rollback mechanisms to release decisions, with claim status explicit.
+A useful habit is to rewrite "we can roll back" as a sentence with three blanks: we can restore *this state* to *this point* within *this bound*. If a team cannot fill the blanks, the plan is an intention rather than a capability. That reframing changes the decision from "do we have a rollback" to "which rollback do we have, and for which failure".
 
-## The mechanism
+## How did the curated allowlist act as a rollback?
 
-At the data layer, a rollback is a recovery operation that returns a database to a previously consistent state by undoing the effects of a transaction or a set of transactions. The key idea from the reference treatment of rollback in data management is that a rollback is defined relative to a boundary: <Mark>it restores a state known to be valid before the problematic change</Mark>. That boundary matters because it determines what "back" means. A transaction rollback undoes work that has not been committed, while recovering from a committed but harmful change requires a compensating action rather than a simple undo.
+The allowlist was a reversible decision, not a deletion. Slugs stay on disk; removing one from the curated set takes it out of the homepage, article index, sitemap, feeds and AI-facing files on the next build. Restoring the entry puts it back everywhere. That is a rollback whose restored state is publication status, not data.
 
-<Figure src="/images/articles/inline/what-rollback-strategies-actually-measures-1.png" alt="A stack of rollback layers: a canary bounding the affected population, a feature toggle disabling exposure without redeploy, and a transaction rollback restoring prior state." caption="Conceptual: the least reversible layer sets the effective rollback time." />
+The decision reversed a default. A large generated archive had been published automatically, and the correction made publication something an article earns. Nothing was deleted from disk, which is what makes the decision reversible rather than destructive. The first-hand account is in [Why I killed 966 articles](/articles/why-i-killed-966-articles), and the operational arrangement is described in [Content Operations in Practice](/articles/content-operations-in-practice).
 
-At the release layer, the sources on feature toggles and canary releases describe a different strategy: rather than reversing a change after the fact, exposure is limited before the fact. A feature toggle lets code ship in a dormant state and be activated for selected users, which means deployment and release become separate events. A canary release sends a new version to a small subset of traffic first, so defects surface in a contained population. These mechanisms do not restore a previous state; they constrain how far a bad change can spread.
+I want to be precise about what this rollback did and did not do. It changed which files are read by the public surfaces. It did not rewrite any article, retract any claim, or measure a reader response. The restored state is a property of the build, and the evidence for it is the configuration plus the status codes a live request returns. Calling that a rollback is accurate; calling it a recovery of lost traffic would not be, because no such outcome was recorded.
 
-The practical consequence is that rollback is not one measurement but several. A database rollback measures consistency restoration. A toggle measures the ability to disable exposure without redeploying. A canary measures the size of the affected population before a defect is detected. A team that claims reversibility should be able to name which of these it means, because each carries a different cost and a different failure mode.
+## What layer does a rollback restore?
 
-Seen this way, a rollback strategy is best understood as a claim about reversibility under specific conditions. <Mark>The claim is only as strong as the slowest or least reversible layer in the chain</Mark>. If code can be reverted in minutes but a committed migration cannot, the effective rollback time is governed by the migration, not the code. Mapping the mechanism to the decision means asking what state must be recovered and whether every layer in the path can actually reach it.
+It restores only the layer it can reach. Kubernetes' [deployment docs](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#rolling-back-a-deployment) note that `kubectl rollout undo` reverts the pod template and nothing else. A feature flag hides code without removing it. The effective rollback is bounded by the least reversible layer in the chain, not by the command that returned successfully.
 
-## A worked example
+That boundary is easy to miss because a rollback command has a clear success signal. Kubernetes creates a new revision and reports "rolled back"; the flag API returns; the deploy finishes. None of those signals says anything about state the running code may already have written. A schema migration, a queue of emitted messages, and a cached response all live outside the pod template. The layer that cannot return sets the real recovery time, whatever the command reported.
 
-The following is hypothetical and illustrative. A hypothetical team releases a new checkout service behind a feature toggle and rolls it out to five percent of traffic as a canary. Three checks determine what the rollback actually measures. First, the team checks whether the toggle can disable the feature without a redeploy, which establishes whether exposure is reversible on demand. Second, it checks whether the new service writes to a shared table with a schema migration, which establishes whether data can be returned to the prior shape. Third, it checks how long a defect remains visible before canary metrics trigger an alert, which establishes the detection window. In this scenario the toggle works and the alert fires quickly, but the migration is forward only. The outcome is that code exposure is reversible in minutes while data state is not, so the rollback is partial and the team must plan a compensating path for the table.
+On this site the least reversible layer is deliberately small. Publication status is a list entry, so removing and restoring it is cheap. The generated `308` redirects are derived from the same list, so they follow the same rule. The archive files were never deleted. The rollback restores what it changed, and no measurement tells us what else the change affected.
 
-## Evidence status
+## When does a rollback fail to reach the consequence?
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| A database rollback restores a prior consistent state by undoing transaction effects | `source-reported` | Rollback data management | 2026-11-18 | If transaction semantics change |
-| Feature toggles separate deployment from release by allowing dormant code | `source-reported` | Feature toggle and canary | 2026-11-18 | If release tooling changes |
-| Effective rollback time is governed by the least reversible layer | `inferred` | Derived from the sources | 2026-11-18 | If system architecture changes |
+When the consequence has already left the system. A revert cannot retract a message sent, an invoice issued, or a cached response already served. On this site a de-listed slug returns a `308` to the article hub, generated from the same allowlist, so restoring the slug changes the redirect. Edge-held copies are a separate matter.
 
-The first two claims are reported directly by the reference entries and can be rechecked against those pages. The third is an inference drawn from combining them, so it carries less certainty and should be revisited when architecture or tooling changes. The table separates what the sources state from what this article concludes, which keeps the decision guidance honest about its grounding.
+The redirect is worth dwelling on because it shows a rollback propagating through derived state. The status code is not stored beside the article; it is produced from the curated set at build time. That is why one edit changes the homepage, the sitemap and the redirect together. It is a useful property, and it is also a warning: a rollback that touches generated output reaches whatever that output feeds, whether or not the operator enumerated it beforehand. Vercel's [CDN documentation](https://vercel.com/docs/cdn) describes redirects and caching as separate layers, so a change to one does not guarantee an immediate change in the other.
 
-## What it cannot do
+This is where reversibility meets evidence. I can state that the redirect rule is generated from the list and that a live de-listed URL returned a `308`. I cannot state how long any cached copy persisted, because I did not measure it. Treating a cache lifetime as known because the platform documents caching would turn a source-reported capability into a local measurement. The two belong in different columns.
 
-A rollback strategy cannot undo consequences that have already escaped the system. Once a message is sent to a customer, an invoice is issued, or a third-party API is called, reverting local state does not retract the external effect. The sources describe rollback as a restoration of a prior state, but a prior state is only meaningful within a boundary the system controls.
+## How fast is the rollback, and what did we measure?
 
-<Trap>
-Anything outside that boundary is a side effect a rollback cannot reach, and treating it as reversible is the most common conceptual error in rollback planning.
-</Trap>
+I did not time it. There is no rollback-duration metric, no detection latency, and no before-and-after failure rate for the curation decision. What exists is a rule and live status codes. Any speed figure would be ASSUMED. A platform response time is a fact about that platform, not a measurement of this rollback.
 
-There is also a hidden cost that the word rollback tends to conceal: designing for reversibility is not free. Feature toggles add branches that must be maintained and eventually removed, or they become permanent complexity. Canary releases require traffic splitting, monitoring, and a defined metric that signals when to stop, none of which are automatic. Transaction rollbacks require careful boundaries so that a long unit of work does not hold locks or accumulate effort that must be discarded. The cost is paid continuously, not only when a rollback is executed.
+An illustration makes the distinction concrete. **ASSUMED:** a team believes detection takes about five minutes and reversal about two. **DERIVED:** exposure would then last roughly seven minutes per incident. That arithmetic is a thought experiment, not an observation, and it changes nothing about this site. To measure it locally you would need timestamps for when a defect became visible, when an alert fired, and when the prior state was confirmed restored. None of those timestamps were collected here.
 
-A distinct failure mode is the rollback that succeeds technically but fails operationally. A deployment can be reverted while the data it wrote remains in a newer shape, leaving a mixed state that no single version understands. This is why the least reversible layer governs the real outcome. A team that measures rollback success only by the redeploy command's return code will miss the case where the application is old but the data is new. <Mark>Detecting that requires checking state, not just process completion</Mark>.
+The [AWS Well-Architected Reliability Pillar](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/) treats change management as a reliability practice rather than a single metric. A rollback plan can be reviewed for whether it names a state and a bound without pretending a duration exists. Reviewing the rule is not the same as timing it.
 
-The boundary of the strategy is also a boundary of the evidence. The reference material describes mechanisms and their purposes; it does not prescribe a particular rollback design for a given system. Any claim about how long a rollback takes in a specific architecture is therefore an inference that must be validated locally. The framework here can tell a team which questions to ask, but it cannot answer them without knowledge of the actual data flows, external integrations, and monitoring in place.
+## What does reversibility cost?
 
-For that reason, a rollback plan needs regular review rather than one-time approval. Toggles accumulate, schemas evolve, and traffic patterns change, each of which can invalidate an earlier assumption about what is reversible. A plan that was accurate at launch may be wrong a quarter later, not because the code changed dramatically but because the surrounding system drifted. Review should focus on the boundary questions: what state is restored, which side effects are unreachable, and which layer now sets the effective rollback time.
+It costs attention on every change, not only when something breaks. Opt-in publication means each candidate is judged before it goes live. A feature flag adds a branch that must be removed or becomes permanent complexity. A canary needs traffic splitting, a metric, and a stop rule. None of that is free or visible in a rollback command's output.
 
-<PullQuote>
-Counterargument: "The counterargument that a rollback strategy is still useful when partial is fair for limiting blast radius and incomplete for guaranteeing full recovery: it reduces exposure without restoring every affected state."
-</PullQuote>
+On this site the cost shows up as a queue review rather than a dashboard. Drafts compile and pass automated checks, but they are not published until a slug earns a place on the curated set. That is a recurring obligation, and it is the price of keeping the rollback cheap. A one-time cleanup would have shrunk the archive without changing the default, and the failure would have returned with the next batch.
 
-## A decision test
+The cost also explains why reversibility can be overstated. A team that keeps every option open may never finish a release, while a team that reverts too eagerly may lose a good change on a noisy signal. There is no measurement here that resolves that trade. What can be said is that the allowlist made the cost visible and recurring, which is better than a safety plan nobody has exercised since launch.
 
-1. Define what "back" means by naming the exact prior state the system must restore after a failed change.
-2. List every layer a change touches, including code, configuration, schema, and external side effects.
-3. Mark each layer as reversible, compensable, or irreversible, and justify every classification.
-4. Identify the least reversible layer and treat its recovery time as the effective rollback time.
-5. Check that detection is fast enough that the affected population stays within an acceptable size.
-6. Verify that a rollback does not leave mixed state where one layer is reverted and another is not.
-7. Schedule a recurring review so drift in toggles, schemas, and integrations is caught early.
+## Is a partial rollback still worth it?
 
-Used together, these steps turn a vague claim that the system can roll back into a specific, testable statement. The value is not a perfect safety guarantee but a clear picture of which failures are contained and which are not. A team that can answer every step has a rollback strategy it can defend; one that cannot has identified its next piece of work.
+Yes, for limiting exposure; no, for claiming recovery. A partial rollback reduces the population that sees a defect without restoring every affected state. That distinction is the whole decision. On this site the allowlist limited which pages were published; it did not unpublish anything, and it did not measure whether readers noticed.
 
-For further reading, see [Decision Memos That Survive Review](/articles/decision-memos-that-survive-review).
+The counterargument is fair. A partial rollback is still useful when the goal is blast radius: a canary that stops a bad version at a small fraction of traffic has achieved something real even if committed data needs a separate compensating path. Dismissing it for not restoring everything would discard a working control; the mistake is reporting a partial rollback as full recovery.
+
+So the honest sentence has two halves. The allowlist changed what is published by default, and that is verifiable in configuration and in live status codes. Whether it changed anything for readers is unobserved. Keeping both halves in the same paragraph, with the second marked as not measured, is more useful than either a victory claim or a dismissal. For how such decisions are written down and reviewed, see [Decision Memos That Survive Review](/articles/decision-memos-that-survive-review) and [Postmortems Without the Hype](/articles/postmortems-without-the-hype).
+
+## How do you decide which rollback is enough?
+
+Name the state you must recover, list every layer a change touches, mark each reversible or not, and let the least reversible layer set your timeline. Then check detection against exposure. If a rollback cannot reach a side effect, treat that side effect as a one-way door and design the release so the door is rarely opened.
+
+A repeatable test follows:
+
+1. Define "back" by naming the exact prior state the system must restore after a failed change.
+2. List the layers a change touches, including code, configuration, generated output and external side effects.
+3. Mark each layer reversible, compensable, or irreversible, and justify the classification.
+4. Treat the least reversible layer's recovery time as the effective rollback time, not the deploy command's return code.
+5. Check that detection is fast enough to keep exposure below a bound you can state.
+6. Verify that restoring one layer does not leave another in a newer shape, and record what you actually observed.
+
+Applied here, the test ends with a narrow claim. The restored state is publication status; generated redirects follow it; nothing was deleted; and no duration, failure rate, or reader outcome was measured. A team that can state those four things has a rollback it can defend. One that cannot has identified the next piece of work, which is to go and measure rather than to rename the intention.
 
 ## References & Further Reading
 
-- Wikipedia contributors, 2026. [Rollback (data management) - Wikipedia](https://en.wikipedia.org/wiki/Rollback_(data_management)) — Restoring data to a prior state.
-- Wikipedia contributors, 2026. [Feature toggle - Wikipedia](https://en.wikipedia.org/wiki/Canary_release) — Gradual release techniques including canaries.
+- Google, [Release Engineering, Site Reliability Engineering book, Chapter 8](https://sre.google/sre-book/release-engineering/) — canarying, rollout pacing, rolling back features that show problems, and shipping configuration separately from binaries.
+- Kubernetes contributors, [Deployments — Rolling Back a Deployment](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#rolling-back-a-deployment) — revisions, `kubectl rollout undo`, and the note that only the pod template is reverted.
+- Amazon Web Services, [Reliability Pillar (AWS Well-Architected Framework)](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/) — change management as a reliability practice rather than a single timing metric.
+- Vercel, [CDN overview](https://vercel.com/docs/cdn) — documentation for the routing and caching layers whose behaviour here is derived, not measured.

@@ -1,148 +1,80 @@
 ---
 title: "Simpson's Paradox in Your Own Data: Why a Single Correlation Can Reverse Its Sign"
-description: "A reproducible sign reversal in a public dataset shows how pooled correlations invert — and what to check before trusting any single number."
-date: 2026-11-14
+description: "A pooled correlation can point the opposite way from every subgroup. Learn the check that catches a reversal and which number a decision actually needs."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Data
-  - Statistics
-  - Analytics
-  - Decision Science
+  - Machine Learning
+  - Data Engineering
+  - Evaluation
 ---
 
-<Lead>
-Every dashboard has one number at the top that everyone quotes. Sometimes that number is not merely imprecise — it points in the *opposite direction* from the truth. This is not a hypothetical failure mode; it is a mathematical property of averages, it shows up in real public datasets, and it is trivially reproducible. The point of this article is not that "correlation doesn't imply causation" but something sharper and more actionable: a pooled correlation can reverse sign relative to every subgroup it is composed of.
-</Lead>
+Every dashboard has one number at the top that everyone quotes. Sometimes that number does not merely lack precision — it points the opposite way from the relationship inside every subgroup it aggregates. This article explains the mechanism, shows the diagnostic, and asks which statistic a decision actually needs. I ran no statistical simulation for it: every figure is either source-reported from a named study or explicitly labelled ASSUMED. The claim is narrow and useful — a pooled correlation can reverse sign relative to every group it is built from, and the reversal is detectable before it reaches a decision.
 
-**Direct Answer:** Simpson's paradox occurs when a trend present in every subgroup reverses direction in the pooled data, because the groups differ systematically on the variable you are not conditioning on. Using the Palmer Penguins dataset (344 observations, three species), bill depth correlates **negatively** with body mass when pooled across all penguins (r = −0.472), yet **positively** within every one of the three species (r = +0.576 Adelie, +0.604 Chinstrap, +0.719 Gentoo). The reversal is caused by Gentoo penguins having both shallower bills and greater mass than the other two species.
+## What exactly is Simpson's paradox?
 
-<KeyPoint>
-Before quoting any single correlation, check the within-group sign.
-</KeyPoint>
+Simpson's paradox is a reversal of direction between a pooled association and the same association inside every subgroup. It appears when groups differ on a variable linked to both the predictor and the outcome. Named by E. H. Simpson in 1951 and formalised in causal terms by Judea Pearl, it is an aggregation artefact, not a calculation error.
 
-<KeyFigures items={[
-  { value: "−0.472", label: "pooled correlation of bill depth with body mass", source: "Palmer Penguins dataset (Zenodo)" },
-  { value: "+0.719", label: "within-species correlation for Gentoo", source: "Palmer Penguins dataset (Zenodo)" },
-  { value: "344", label: "observations across three species", source: "Palmer Penguins dataset (Zenodo)" },
-]} />
+The machinery is ordinary arithmetic. A correlation computed on pooled rows mixes two sources of covariance: the covariance inside each group and the covariance between the group means. If the groups sit at different values on both variables, the between-group piece can be large and opposite in sign to the within-group piece. When it dominates, the pooled coefficient points one way while every subgroup coefficient points the other. Nothing was computed incorrectly; the single number is answering a different question.
 
-<Figure src="/images/articles/inline/simpsons-paradox-why-a-single-correlation-can-reverse-its-sign-1.png" alt="A four-step flow: pool the data, split into groups, compare the signs, then report the right one." caption="Conceptual: check the within-group sign first. Before quoting any single correlation, check the within-group sign." />
+Here is a minimal illustration, with every figure ASSUMED. Two retail stores track discount depth against units sold. In the small store, a 5% discount sells 100 units and a 20% discount sells 130. In the large store, a 5% discount sells 500 units and a 10% discount sells 530. Inside both stores, deeper discounts sell more. Pool the days and the sign flips, because almost every deeply discounted day belongs to the low-volume store and almost every shallow-discount day belongs to the high-volume one. The pooled number now describes store size, not the effect of a discount.
 
-## The data
+That is the part worth remembering. The reversal is not a curiosity about retail; it is what happens whenever a grouping variable is correlated with both the thing you vary and the thing you measure.
 
-The Palmer Penguins dataset is a curated, openly licensed version of measurements collected at Palmer Station on the Antarctic Peninsula. It is distributed via the `palmerpenguins` R package and archived on Zenodo (DOI 10.5281/zenodo.3960218) under a CC-0 public-domain dedication, with the underlying field data documented in Gorman, Williams and Fraser (2014). The version analysed here has 344 rows with three species (152 Adelie, 124 Gentoo, 68 Chinstrap), three islands, and three field seasons (2007–2009).
+## Why does the sign flip when you pool the groups?
 
-Missing data is worth noting because it is exactly the kind of thing that silently changes a result: 11 rows have no `sex` value, and 2 rows each are missing `bill_length_mm`, `bill_depth_mm`, `flipper_length_mm`, and `body_mass_g`. Dropping rows with any missing measurement leaves 342 observations. A table of means without disclosing that filter would be a small dishonesty in a spreadsheet and a serious one in a report.
+Because the pooled covariance has two parts: covariance within groups and covariance between group means. When groups differ on both variables, the between-part can be large and opposite in sign to the within-part. The pooled number then describes how the groups differ, not how the variables relate inside any group.
 
-## The result
+Formally, the pooled association is not an average of the subgroup associations. It is a weighted sum in which the weights depend on how far each group's mean sits from the overall mean. A group with an extreme mean on both variables can dominate the result even if it contributes few rows. That is why a large sample and a strong-looking coefficient are no protection: both can be properties of the composition.
 
-Here is the entire analysis, runnable from a fresh checkout:
+In causal language, the grouping variable is a confounder when it plausibly causes both the predictor and the outcome. Store size causes both how deeply a store discounts and how many units it sells. Conditioning on it answers the within-store question; ignoring it answers a question about the mix of stores. Pearl's treatment of the paradox makes this explicit: the sign reversal is a signal that the pooled statistic is not collapsible over the grouping variable.
 
-```python
-import pandas as pd
+## What does the BTC study show about conditioning?
 
-df = pd.read_csv("penguins.csv")
-df = df.dropna(subset=["bill_length_mm", "bill_depth_mm",
-                       "flipper_length_mm", "body_mass_g"])
+The BTC walk-forward study reported accuracy that depends on the information set you permit. At the previous month-end the model scored 45.9%; at day 25 it scored 92.5%. Same model, same months, different conditioning. The number describes the question asked, not a stable property of the model.
 
-a, b = "bill_depth_mm", "body_mass_g"
+The study, dated 18 November 2026 and available as a public repository, formalised this as information sets: month-end, day 10, 13, 20, 25 and 27, plus an end-of-month lookahead audit. Accuracy rises steadily as the forecast moment approaches month end. The lookahead audit scored 93.2%, close to the honest day-27 result of 94.7%, which is evidence that peeking at the answer added nothing. These figures are source-reported, not recomputed here.
 
-print("pooled", df[a].corr(df[b]).round(3))
-for species, g in df.groupby("species"):
-    print(species, len(g), g[a].corr(g[b]).round(3))
-```
+Two further results make the same point in a different costume. At day 25 a zero-parameter rule using the sign of the month-to-date return scored 94.0%, beating the trained model's 92.5% with a Holm-adjusted p-value of 1.0. In the ablation, removing the event features raised accuracy to 93.99% while removing the month-to-date block cut it to 87.22%. A single number read as "the model's accuracy" hides all of this. The honest statement names the information set, the competitor and the feature block.
 
-Output:
+> **Educational only.** These are source-reported research figures from one study of one asset. The study computed no PnL, slippage or transaction costs and claimed no tradable edge; nothing here is investment advice.
 
-```text
-pooled -0.472
-Adelie 151 0.576
-Chinstrap 68 0.604
-Gentoo 123 0.719
-```
+This is not Simpson's paradox in the strict sense, because no subgroup shows an opposite sign. It is the same family of error: treating a statistic as a property of the model when it is a property of the question. The remedy is identical — condition explicitly, then report the conditioning.
 
-The pooled relationship says: deeper bill, lighter penguin. Every single species says: deeper bill, heavier penguin. If you only had the pooled number, you would draw the wrong conclusion about the biology — and you would draw it *confidently*, with a large sample size and a strong-looking correlation.
+## How do you catch a reversal before it reaches a decision?
 
-## Why it happens
+Compute the statistic you were going to quote, then recompute it inside every natural subgroup and compare signs, not just magnitudes. If any subgroup's sign differs from the pooled sign, stop. Then ask whether the grouping variable plausibly causes both variables and whether it is collinear with another grouping you considered.
 
-The mechanism is that the species differ systematically on both variables at once. Species means:
+The routine is short but non-negotiable. Establish the pooled number. Split by every defensible categorical variable — tier, channel, device, region, store. Compute the per-group statistic rather than eyeballing it. Compare signs first; a magnitude difference alone is not a reversal. If a sign disagrees, the pooled figure is not a summary of anything you can act on until you have explained the disagreement.
 
-| Species | n | Mean bill depth (mm) | Mean body mass (g) |
-| --- | --- | --- | --- |
-| Adelie | 151 | 18.35 | 3700.7 |
-| Chinstrap | 68 | 18.42 | 3733.1 |
-| Gentoo | 123 | 14.98 | 5076.0 |
-
-Gentoo penguins are both the shallowest-billed and the heaviest. So the between-species comparison contributes a large *negative* covariance to the pooled sum — deep-billed penguins are mostly Adelie and Chinstrap, which are light. That negative between-group component outweighs the positive within-group covariances and flips the pooled sign.
-
-Islands show the same confound from a different angle. Because species and island are nearly collinear in this dataset (Biscoe holds 123 Gentoo and 44 Adelie, Dream holds 56 Adelie and all 68 Chinstrap, Torgersen holds only Adelie), island-level means inherit the same pattern: Biscoe's mean bill depth is 15.87 mm against a mean mass of 4716 g, while Dream and Torgersen sit near 18.4 mm and roughly 3710 g. Any analysis that treats "island" as an independent variable here is partly measuring species.
-
-The reverse also happens and is just as dangerous. The same dataset shows bill length correlating *positively* with body mass pooled (r = 0.595) with a slope of about 87 g per mm — yet the within-species slopes differ substantially (Adelie 94.5, Chinstrap 59.1, Gentoo 109.5 g/mm).
-
-<Trap>
-A business rule derived from the pooled slope ("each extra millimetre of bill length implies 87 g more mass") would be roughly right on average and wrong by a factor of two depending on which species you apply it to.
-</Trap>
-
-## The general shape of the trap
-
-Simpson's paradox is one instance of a broader failure: **conditioning on a variable that is a cause of both the predictor and the outcome**. In the penguin case, species is a genuine cause of both bill morphology and body mass, and it is also correlated with the environment. That makes it a confounder, and <Mark>the reversal is the signature of a confounder you have not accounted for</Mark>.
-
-The formal statement: if the pooled correlation decomposes into a between-group component and a within-group component, and they have opposite signs, the pooled number describes the *groups*, not the *relationship*. The pooled statistic answers "do the groups differ?" The within-group statistic answers "does the variable relate to the outcome, holding the group constant?" They are different questions, and only one of them is usually the one being asked.
-
-This is why the paradox is so persistent in organisational analytics. The framing "overall conversion rate went down" or "average session duration increased" implicitly asks a between-group question, while the decision-maker almost always means a within-group one: *did something we changed affect how users behave?* If a campaign shifted the traffic mix toward a lower-converting segment, the pooled metric moves for reasons that have nothing to do with the campaign's effect on any user.
-
-## A diagnostic routine that actually catches it
-
-This is the sequence I use on any correlation that will drive a decision:
-
-1. **Compute the pooled statistic.** Establish the number you were going to quote.
-2. **Compute it within every natural subgroup.** Species here; customer tier, channel, device class, or geography in a business dataset. Do not eyeball — calculate.
-3. **Compare signs, not just magnitudes.** If any subgroup's sign differs from the pooled sign, stop. You have a paradox, and <Mark>the pooled number is not a summary of anything you can act on</Mark>.
-4. **Check whether the subgroup variable is a confounder** — that is, whether it plausibly causes both the predictor and the outcome, or merely correlates with them.
-5. **Test whether your subgroups are collinear with the grouping variable.** If group membership and geography are nearly the same partition, as island and species are here, you cannot cleanly separate their effects.
-6. **Report the stratified result, not the pooled one,** and state the filter you applied.
-
-For step 2, the minimum viable check in any analysis tool is a group-by with the correlation computed per group:
+Then check the grouping variable itself. Ask whether it causes both variables, and whether it is nearly a partition of another variable you already use. In the BTC study the information sets are nested, so comparing accuracy across them is a controlled change of timing, not a free choice of the best-looking number. A short template for the subgroup step, shown as a pattern and not as a result I ran:
 
 ```python
-for species, g in df.groupby("species"):
-    print(species, len(g), g[a].corr(g[b]).round(3),
-          "slope", round(g[b].cov(g[a]) / g[a].var(), 1))
+for group, rows in df.groupby("segment"):
+    print(group, len(rows), rows[predictor].corr(rows[outcome]))
 ```
 
-If you want the decomposition rather than the eyeball version, estimate the within-group slope directly by demeaning each variable within its group — algebraically equivalent to a regression with group indicators:
+The point of writing it down is to make the check repeatable. A correlation that will drive a decision should not survive on the strength of one pooled line in a dashboard.
 
-```python
-d = df.copy()
-d["x_c"] = d[a] - d.groupby("species")[a].transform("mean")
-d["y_c"] = d[b] - d.groupby("species")[b].transform("mean")
-within = (d["x_c"] * d["y_c"]).sum() / (d["x_c"] ** 2).sum()
-print("within-group slope:", round(within, 1))
-```
+## Which number should a decision actually use?
 
-On this dataset that yields a within-group slope of **+256.6 g per mm** against a pooled slope of **−191.6 g per mm** — the reversal, stated as an effect size rather than a correlation. Both approaches need care: with three species, the within estimate is dominated by measurement noise inside small groups, and the same collinearity warning applies.
+The pooled figure answers "do the groups differ?"; the stratified figure answers "does the variable relate to the outcome inside a group?" Most decisions mean the second. But if an intervention changes the group mix, the pooled figure is the quantity of interest. State which question you are answering, then report that statistic and the filter behind it.
 
-## Guardrails for reporting
+A critic would say that reporting the stratified result simply swaps one question for another, and the critic is right when the decision is about the whole population. If you are planning total capacity or aggregate revenue, the between-group difference is the thing you manage. Conditioning on store size answers a different question, and in small groups the stratified estimate carries its own noise. The honest move is not to declare one statistic good and the other bad, but to name the decision each one serves.
 
-A few habits that prevent the mistake from reaching a decision:
+That is the lens test in practice. Before quoting a number, say what it covers and what it does not. Prefer an effect size with units over a bare coefficient, because "three extra units per point of discount" invites the reader to ask whether it holds in their store; "r = 0.6" invites them to accept a direction. State the sample filter. Then let a reader decide whether the number describes their situation.
 
-- **Never report a pooled correlation without the subgroup check**, when the data has an obvious categorical structure.
-- **State the sample filter.** 344 rows in, 342 usable, and why.
-- **Prefer effect sizes with units over correlation coefficients.** "87 g per mm" invites the reader to ask whether that holds in their segment; "r = 0.595" invites them to accept a direction.
-- **Distinguish "the group with deeper bills is lighter" from "deeper bills cause lightness."** The first is what the pooled data says; the second is what nobody measured.
-- **Check the residual shape.** Correlations are sensitive to leverage. A few extreme points can manufacture or destroy a sign; <Mark>the scatterplot is not optional</Mark>.
+## What does this evidence not establish?
 
-For the applied-engineering side of the same discipline — where the numbers come from and whether the measurement instrument is trustworthy — see [SEO Observability: Turn Logs and Checks into Useful Alerts](/articles/seo-observability-turn-logs-and-checks-into-useful-alerts) and [Server Logs for SEO: See What Googlebot Requests](/articles/server-logs-for-seo-see-what-googlebot-requests).
+It does not establish that any real dataset contains this reversal, nor that stratification is always correct. The retail illustration is ASSUMED and the BTC figures are source-reported from one study of one asset. What is established is the mechanism and the check: a sign disagreement between pooled and subgroup statistics is detectable, and it disqualifies the single number.
 
-## A counterargument
+The limits are worth keeping in view. With only a few groups, within-group estimates are unstable and an apparent reversal can be an artefact of small counts. With many groups, multiple comparisons enter. Neither limit removes the obligation to look; both argue for reporting the subgroup sizes beside the subgroup signs. The illustration and the study are evidence about how to ask, not a universal finding about retail or Bitcoin.
 
-A critic would argue that the prescription to report the stratified result rather than the pooled one swaps one question for another. When the decision concerns the whole population - total body mass, overall conversion, aggregate capacity - the pooled figure is the quantity of interest, and the reversal is a finding about composition rather than an error to be corrected away. Conditioning on species or island, which the article notes are nearly collinear, can also remove the between-group effect that matters when an intervention changes the group mix. The article concedes that with three groups the within estimate is dominated by measurement noise, so the stratified number carries its own uncertainty.
-
-<PullQuote>
-The dataset and code show that signs can reverse, not which statistic a decision should use.
-</PullQuote>
+For the statistical reading of the BTC result, see [classification metrics beyond accuracy](/articles/classification-metrics-beyond-accuracy) and [confidence intervals and p-values](/articles/confidence-intervals-and-p-values). For the decision discipline that follows from an honest information set, see [decision memos that survive review](/articles/decision-memos-that-survive-review). None of those sources supplies a prediction to act on; each supplies a way to check a claim.
 
 ## References & Further Reading
 
-- A. M. Horst, A. P. Hill, K. B. Gorman, [*allisonhorst/palmerpenguins: v0.1.0*](https://doi.org/10.5281/zenodo.3960218), Zenodo, published 2020-07-25. The dataset analysed here: 344 observations, three species, three islands, 2007–2009, with the CC-0 licence and the missing-value pattern (11 missing `sex`, 2 missing per measurement) used above.
-- K. B. Gorman, T. D. Williams, W. R. Fraser, ["Ecological Sexual Dimorphism and Environmental Variability within a Community of Antarctic Penguins (Genus *Pygoscelis*)"](https://doi.org/10.1371/journal.pone.0090081), *PLoS ONE* 9(3): e90081, 2014-03-05. The primary field study underlying the curated measurements, and the source for the biological context.
-- The pooled and per-species correlations, slopes, and group means quoted in this article were computed by the author from the Zenodo CSV using the code shown; the `r` values are Pearson correlations and the slopes are ordinary least-squares coefficients of body mass on the stated predictor within each group.
+- E. H. Simpson, 1951. [The Interpretation of Interaction in Contingency Tables](https://doi.org/10.1111/j.2517-6161.1951.tb00088.x) — *Journal of the Royal Statistical Society, Series B*, 13(2): 238–241. The original paper naming the reversal.
+- Judea Pearl, 2009. [Causal inference in statistics: An overview](https://doi.org/10.1214/09-SS057) — *Statistics Surveys* 3: 96–146. The causal account of confounding, collapsibility and why the pooled sign misleads.
+- novanr511, 2026. [Public reproduction package for the BTC monthly study](https://github.com/novanr511/btc-monthly-close-prediction) — the information sets, ablation and holdout behind the source-reported figures above.
+- novanr511, 2026. [BTC Monthly ML case study](https://novandri.com/projects/btc-monthly-ml) — full protocol, outputs and the explicit refusal to claim a tradable edge.

@@ -1,79 +1,65 @@
 ---
 title: "SEO Regression Tests in CI/CD: Catch Errors Before Release"
-description: "Add practical SEO smoke tests to CI/CD for HTTP status, robots directives, canonicals, sitemaps, and rendered pages—without brittle checks."
+description: "A reproducible checklist of CI checks for status codes, canonical presence, robots rules, sitemap validity and schema, framed as invariants rather than results."
 date: 2026-11-13
+updated: 2026-11-22
 tags:
   - Technical SEO
-  - CI/CD
-  - Testing
-  - Web Development
+  - Crawlability
+  - Evaluation
 ---
 
-<Lead>
-A deployment can succeed from the application's point of view and still break search-critical behavior: a route starts returning 404, production HTML inherits `noindex`, canonical URLs point to staging, or the sitemap no longer parses. These failures are preventable when a small set of important invariants is checked before and after release.
-</Lead>
+A release can pass every application test and still break search-critical output: a route returns 404, production HTML inherits `noindex`, or a canonical points at staging. These are invariant violations. A short set of checks can catch them before or just after a deploy. What follows is a checklist to implement, not a report of results.
 
-**Direct answer:**
+## Choose invariants, not SEO recommendations
 
-<KeyPoint>
-Add SEO regression checks to the same delivery pipeline used for application tests.
-</KeyPoint>
+An invariant is a property that should remain true across ordinary releases. It is not the same as an SEO best practice, and the distinction protects the suite from becoming noise.
 
-Test representative routes for expected HTTP status, absence of accidental `noindex`, canonical-host correctness, valid sitemap XML, and essential rendered content. Run build-time checks against a preview deployment and a short post-deploy smoke test against production. Keep checks focused on <Mark>invariants the team controls</Mark>; do not make CI fail merely because Google has not indexed a page or selected the expected canonical.
+| Invariant | Check | Legitimate exception |
+| --- | --- | --- |
+| Key routes return the expected status | HTTP status on a short route fixture list | An intentional redirect or a protected preview |
+| Production pages are not accidentally `noindex` | `X-Robots-Tag` header and HTML meta | Staging configured to be non-indexable |
+| Canonical points at the production origin | Parse canonical links on fixtures | Preview host differs by design |
+| robots.txt keeps its intended rules | Fetch and assert agent-group rules | A deliberate policy change |
+| Sitemap parses and uses allowed URLs | XML parse plus host and scheme checks | Sitemap generated asynchronously |
+| Structured data parses and matches visible content | JSON-LD parse against a required-field list | Content legitimately lacks that entity |
+| Main content appears in the rendered template | Stable heading or data marker | Copy edits or localisation changes |
 
-<Figure src="/images/articles/inline/seo-regression-tests-in-cicd-catch-errors-before-release-1.png" alt="A four-step flow: pick stable invariants, check the build, check the preview, then verify production." caption="Conceptual: check a few stable invariants. A regression test should detect a defect, not freeze normal editorial changes." />
+Avoid assertions on exact title wording, exact page counts, Google-selected canonical or index status. Those change for reasons that have nothing to do with a defect, and a suite that cries wolf gets ignored. A regression test should detect a break, not freeze editorial work.
 
-## 1. Choose stable invariants, not every SEO recommendation
+This repository offers a small local illustration of the principle without claiming any CI integration. `node scripts/check-mdx.mjs` compiles every article with the site's MDX pipeline and reports all failures in one pass; `node scripts/check-articles.mjs` enforces frontmatter shape, description length, reading-list links, internal-link resolution and a minimum word count. Both are deterministic and read-only. They check properties the publication controls, which is what makes them candidates for a pipeline gate.
 
-An invariant is behavior that should remain true across releases. Start with a small, owned set:
+## Where each check belongs
 
-| Invariant | Useful check | Common false positive |
-| :--- | :--- | :--- |
-| Important routes respond successfully | HTTP status on a route fixture list | Temporary preview authentication or expected redirect |
-| Production pages are not accidentally `noindex` | Inspect response headers and HTML | Test/staging intentionally uses `noindex` |
-| Canonical URLs use the production origin | Parse canonical links on representative pages | Preview host legitimately differs |
-| Sitemap is valid and contains allowed URLs | Parse XML and inspect URL policy | Sitemap generation is asynchronous during preview |
-| Main content renders in the expected template | Check a stable heading or data marker | Copy changes or localization updates |
+Different phases can see different failure classes. Putting every check in one place either slows the build or misses environment-specific faults.
 
-Avoid brittle tests for exact title wording, exact page counts, or Google-selected canonical and index status unless a specific business requirement truly depends on them.
+**Build.** Route fixtures, sitemap generation and schema parsing against local fixtures are deterministic here. A malformed JSON-LD block or a missing required field is a code defect and should fail the pull request.
 
-<Trap>
-A regression test should detect a defect, not freeze normal editorial changes.
-</Trap>
+**Preview deployment.** Fetch the built application over HTTP and inspect the emitted bytes. This is where canonical hosts, robots rules and rendered-template checks belong, because they depend on how the platform serves the output.
 
-## 2. Split checks across build, preview, and production
+**Post-deploy production smoke.** Keep this read-only, low volume and limited to key routes. It catches DNS or TLS problems, a wrong production host and missing assets — failures a preview cannot reveal. It should never submit an indexing request, mutate content or trigger an expensive job.
 
-Different phases can observe different failure classes:
+The split also keeps false positives in their own lane. A preview URL will legitimately differ from the production host, so a canonical assertion against a fixed origin would fail on every pull request. Parameterise the expected origin per environment and keep one fixture list for all three phases. Review the fixtures when a route type is added or removed, because a list that stops representing the site gives a green run no meaning.
 
-```text
-Pull Request / Build             Preview Deployment          Production Smoke Test
-────────────────────             ───────────────────          ─────────────────────
-Unit tests, route fixtures  ───► HTTP/HTML invariants   ───► DNS/TLS + key routes
-Sitemap generation tests         canonical/robots checks       sitemap + error status
-Schema parse where relevant      rendered-template checks      monitor, don't mutate
-```
+## A minimal status, canonical and robots check
 
-Build-time tests are deterministic and fast. Preview checks verify that the application emits expected output through the deployment platform. Production smoke tests should be <Mark>read-only, low volume</Mark>, and run after deployment; they detect environment-specific problems such as wrong host configuration or missing production assets.
-
-## 3. A small route-and-HTML smoke test
-
-The following Node.js example uses only built-in APIs. It is an illustrative starting point: adapt the route fixtures, expected host, and HTML parsing to your application. The regular expressions intentionally cover simple generated HTML only; for arbitrary markup, use an HTML parser rather than relying on regex.
+The following uses only Node built-ins and is an illustrative starting point, not a tested workflow. Adjust the fixture list, expected host and HTML parsing to the application. Regular expressions only suit simple generated HTML; use a maintained parser for arbitrary markup.
 
 ```javascript
-// scripts/seo-smoke-test.mjs
+// scripts/seo-smoke.mjs
 const origin = process.env.SITE_ORIGIN;
-if (!origin) throw new Error('Set SITE_ORIGIN to the deployment origin');
+if (!origin) throw new Error("Set SITE_ORIGIN to the deployment origin");
 
 const routes = [
-  { path: '/', canonical: '/' },
-  { path: '/articles', canonical: '/articles' },
+  { path: "/", canonical: "/" },
+  { path: "/articles", canonical: "/articles" },
 ];
 
 let failed = false;
 
 for (const route of routes) {
   const url = new URL(route.path, origin);
-  const response = await fetch(url, { redirect: 'manual' });
+  const response = await fetch(url, { redirect: "manual" });
 
   if (response.status !== 200) {
     console.error(`FAIL ${url}: expected 200, got ${response.status}`);
@@ -82,99 +68,82 @@ for (const route of routes) {
   }
 
   const html = await response.text();
-  const robotsHeader = response.headers.get('x-robots-tag') ?? '';
-  const robotsMeta = html.match(/<meta\b[^>]*\bname=["']robots["'][^>]*>/i)?.[0] ?? '';
-  const canonicalTag = html.match(/<link\b[^>]*\brel=["']canonical["'][^>]*>/i)?.[0] ?? '';
-  const canonicalHref = canonicalTag.match(/\bhref=["']([^"']+)["']/i)?.[1];
+  const header = response.headers.get("x-robots-tag") ?? "";
+  const meta = html.match(/<meta\b[^>]*\bname=["']robots["'][^>]*>/i)?.[0] ?? "";
+  const canonicalTag = html.match(/<link\b[^>]*\brel=["']canonical["'][^>]*>/i)?.[0] ?? "";
+  const href = canonicalTag.match(/\bhref=["']([^"']+)["']/i)?.[1];
 
-  if (/noindex/i.test(robotsHeader) || /noindex/i.test(robotsMeta)) {
+  if (/noindex/i.test(header) || /noindex/i.test(meta)) {
     console.error(`FAIL ${url}: production response contains noindex`);
     failed = true;
   }
 
-  if (!canonicalHref || new URL(canonicalHref, url).href !== new URL(route.canonical, origin).href) {
-    console.error(`FAIL ${url}: unexpected or missing canonical (${canonicalHref ?? 'missing'})`);
+  if (!href || new URL(href, url).href !== new URL(route.canonical, origin).href) {
+    console.error(`FAIL ${url}: unexpected canonical (${href ?? "missing"})`);
     failed = true;
   }
+  console.log(`CHECKED ${url}`);
+}
 
-  console.log(`${failed ? 'CHECK' : 'PASS'} ${url}`);
+const robots = await fetch(new URL("/robots.txt", origin));
+const robotsText = await robots.text();
+if (robots.status !== 200 || !/User-agent:\s*\*/i.test(robotsText)) {
+  console.error("FAIL /robots.txt: missing 200 response or wildcard group");
+  failed = true;
 }
 
 if (failed) process.exitCode = 1;
 ```
 
-The test is deliberately limited: canonical tag attribute order and HTML variations can defeat simple regular expressions. For production-grade parsing, parse the response with a maintained HTML parser and test the resulting DOM. Also consider whether your pages legitimately use multiple robots directives or non-indexable route types before applying a blanket assertion.
+Note what the robots check does and does not do. Asserting that a wildcard group exists is cheap and stable. Asserting the full rule text is reasonable when a specific exclusion matters, but it will fail whenever the policy is intentionally revised. Check the property whose loss would be a defect, not the exact string that happens to be there today.
 
-## 4. Validate sitemap XML and URL policy
+## Sitemap and schema checks
 
-Sitemap tests should verify syntax and policy rather than require a fixed number of entries. Useful assertions include:
+A sitemap check should verify syntax and policy rather than a fixed entry count. Assert that the endpoint returns XML, that it parses, that URLs are absolute and use the canonical production host and scheme, and that preview or intentionally non-indexable routes are absent. For a sitemap index, validate the child sitemap URLs and sample from each child. Do not fetch every listed URL on every pull request; a bounded post-deploy sample is enough.
 
-* The sitemap endpoint returns the expected status and XML content type.
-* The response parses as XML and contains valid absolute URLs.
-* URLs use the canonical production host and expected scheme.
-* No preview, test, or explicitly non-indexable routes are included.
+Structured data needs two assertions, because syntactic validity is not semantic correctness. First, parse the JSON-LD block and check required fields against the schema type the page claims. Second, check that the markup and the visible content agree — a product schema with a price absent from the page is a defect even though it parses. The [structured data guide](/articles/structured-data-and-schema-org-what-it-can-and-cannot-do) explains what the markup can and cannot establish. Valid structured data never guarantees a rich result.
 
-If the sitemap is an index, validate child sitemap URLs and test a sample from each child. For large sitemaps, do not fetch every listed URL on every pull request; test the generator and run a bounded post-deploy sample. See the project's sitemap policy and [Google's sitemap documentation](https://developers.google.com/search/docs/crawling-indexing/sitemaps/overview) for protocol guidance.
+## Asserting robots rules without freezing the policy
 
-## 5. Example GitHub Actions workflow
+The robots.txt check deserves separation from the HTML checks because it is a single shared resource: one bad edit changes behaviour for every route at once. A stable assertion checks that the file returns 200 as text/plain, that a wildcard group exists, and that a small set of named agents appears in the group you expect. If a specific exclusion is critical, assert that path too.
 
-This workflow sketch runs checks against a deployed preview after the deployment provider publishes its URL. It assumes the repository has an `npm run test:seo` command and that `SITE_ORIGIN` is supplied as a workflow variable or secret appropriate to the deployment.
+Do not assert the whole file as a string. That would fail on an innocuous formatting change and train the team to bypass the gate. Parse it into groups first — consecutive user-agent tokens share the rules below them — then compare the resolved rules for each agent. The same distinction applies to status codes: assert the classes you care about rather than a complete redirect chain unless the chain itself is the contract.
 
-```yaml
-name: SEO smoke tests
+## Make failures actionable
 
-on:
-  workflow_dispatch:
-  deployment_status:
+A check that prints only `FAIL` creates work rather than removing it. Every failure should carry the route, the expected value, the observed value and the deployment identifier, plus a short response excerpt so a reviewer can see whether a template, a cache or an edge rule produced it.
 
-jobs:
-  seo-smoke:
-    if: github.event_name == 'workflow_dispatch' || github.event.deployment_status.state == 'success'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Run SEO checks against deployment
-        env:
-          SITE_ORIGIN: ${{ vars.SITE_ORIGIN }}
-        run: npm run test:seo
-```
+Keep the output free of credentials. Authorization headers, cookies and query strings carrying personal data should be redacted before an excerpt reaches a build log, which is often readable by more people than the production environment itself.
 
-This is a generic example, not a tested workflow for this repository. Provider-specific deployment events may expose the preview URL differently; wire the correct environment output before relying on it. Pin third-party actions to reviewed immutable commit SHAs under your organization's supply-chain policy. Do not place credentials in logs or test output.
+Verify before rollback. A smoke test can fail because the deployment was still propagating, because the preview environment applied access controls, or because the fixture list is out of date. Confirm the observed value with a direct request before reverting a release that may be fine.
 
-## 6. Prevent false alarms and protect production
+## A reproducible checklist
 
-* **Use route fixtures:** Keep a short, reviewed list of representative route types rather than crawling the whole site on every change.
-* **Separate preview and production expectations:** A preview can have a different hostname and intentional access controls. Do not accidentally treat them as production signals.
-* **Keep tests read-only:** Do not submit indexing requests, modify content, or trigger expensive jobs as part of a smoke test.
-* **Report actionable context:** Include route, expected value, observed value, deployment ID, and a safe response excerpt.
-* **Handle secrets safely:** Use platform secret stores; redact authorization headers, cookies, and personal data.
-* **Pair automated checks with review:** A syntactically valid canonical can still be semantically wrong. Tests catch known invariants; humans review intent.
+Implementation order that keeps the suite maintainable:
 
-## Summary
+1. Write down the invariants the team owns and the legitimate exceptions for each.
+2. Choose a short reviewed fixture list covering each route type, not a full-site crawl.
+3. Implement build-time checks against local output first; they are the cheapest to run.
+4. Add preview checks for emitted status, canonical, robots and rendered content.
+5. Add a read-only production smoke test for environment-specific faults.
+6. Report route, expected value, observed value and deployment ID on every failure.
+7. Keep preview and production expectations separate; a preview host is not a production signal.
+8. Redact authorization headers and cookies, and store credentials in the platform's secret store.
+9. Verify a failure before any rollback, and pair automated checks with human review of intent.
 
-SEO regression testing works best as <Mark>a small safety net around application releases</Mark>. Check route responses, robots directives, canonicals, sitemap validity, and rendered output at the stage where those signals exist. Keep the checks maintainable, distinguish preview behavior from production, and verify failures before rollback. CI can prevent known regressions; it cannot predict indexing or ranking outcomes.
+A workflow file is a small part of this. A job triggered on a successful deployment, with `SITE_ORIGIN` supplied as a variable and `npm run test:seo` as the command, is enough to start. Pin third-party actions to reviewed commit SHAs if the organisation's supply-chain policy requires it.
 
-For ongoing checks beyond deployment, see [SEO Observability: Turn Logs and Checks into Useful Alerts](/articles/seo-observability-turn-logs-and-checks-into-useful-alerts).
+## What a green run does not prove
 
-## A worked example
+A passing suite means the selected invariants held on the selected fixtures. A canonical can be syntactically present and semantically wrong. A sitemap can parse while omitting a page that should be there. A robots file can contain the right tokens in the wrong group and still pass a naive substring test — the [parsing rules](/articles/robots-txt-is-a-parsing-specification-the-rules-your-crawler-follows) determine which agent actually receives which rule.
 
-The following is hypothetical and illustrative. Consider a hypothetical repository adding an SEO smoke test to its delivery pipeline, with a short list of route fixtures. Three checks shape the suite. First, choose stable invariants, not every recommendation: assume the test asserts HTTP 200 on the fixtures, absence of noindex in headers and HTML, a canonical on the production origin, parseable sitemap XML, and a stable heading; it avoids exact title wording and page counts, which would turn normal editorial changes into failures, and avoids Google-selected canonical or index status. Second, split checks across stages: build-time tests are deterministic, preview checks verify emitted canonical and robots output, and the production smoke test is read-only and low volume, since it can catch a wrong host that preview cannot. Third, prevent false alarms: preview may legitimately differ in host and access controls, so expectations are separated, and a failure is verified before any rollback. The bounded outcome: a deployment that breaks one invariant fails the check with route, expected and observed values, while a green run means only that those invariants held; intent still gets human review. No real repository is implied.
+A suite also inherits the limits of its fixtures. A canonical can be present and wrong, a sitemap can parse while omitting a page that should be there, and a schema block can describe a product whose price is absent from the visible page. Keep a human review step for those semantic cases; automation is best at properties that reduce to a value comparison.
 
-## A counterargument
-
-The article is candid that a syntactically valid canonical can still be semantically wrong and that tests catch known invariants while humans judge intent; that concession is also the limit of its case.
-
-<PullQuote>
-The recommended suite checks what is easy to assert - status codes, canonical presence, absent noindex, parseable XML - yet a deployment can satisfy all of those and still damage a site in ways the fixtures do not cover.
-</PullQuote>
-
-The cited sources support CI mechanics, test-suite shape, and HTTP semantics, not the choice of these particular invariants. A reasonable critic would add that regex-based HTML checks are brittle by the article's own account, so the maintenance cost of even a small suite may exceed the regressions it catches, and a green run can create confidence the checks do not deserve.
+CI cannot predict indexing or ranking, and it should not try. Its job is narrower and more valuable: make the known, controllable defects loud at the moment they are introduced. The ongoing side of the same discipline is observability — logs and checks turned into alerts that a person can act on.
 
 ## References & Further Reading
 
-- GitHub, 2026. [GitHub Actions Documentation](https://docs.github.com/en/actions) — The CI platform's own documentation, including required status checks.
-- Gerard Meszaros, 2007. [Test Pyramid](https://martinfowler.com/bliki/TestPyramid.html) — A practical shape for test suites, and where not to put your effort.
-- R. Fielding, M. Nottingham, and J. Reschke, 2022. [HTTP Semantics (RFC 9110)](https://www.rfc-editor.org/rfc/rfc9110) — The normative definition of HTTP methods, status codes, and headers.
+- GitHub, [GitHub Actions documentation](https://docs.github.com/en/actions) — workflow triggers, variables, secrets and required status checks.
+- IETF, [RFC 9110 — HTTP Semantics](https://www.rfc-editor.org/rfc/rfc9110) — normative definitions of status codes and response header fields used in the checks.
+- Google Search Central, [Build and submit a sitemap](https://developers.google.com/search/docs/crawling-indexing/sitemaps/overview) — sitemap format and URL-policy guidance.
+- Google Search Central, [Introduction to structured data markup](https://developers.google.com/search/docs/appearance/structured-data/intro) — what structured data can express and what it cannot guarantee.

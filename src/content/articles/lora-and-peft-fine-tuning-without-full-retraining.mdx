@@ -1,120 +1,79 @@
 ---
 title: "LoRA and PEFT: Fine-Tuning Without Full Retraining"
-description: "PEFT trains a small fraction of parameters. Read the LoRA mechanism, a worked resource comparison, and when full fine-tuning still wins."
-date: 2026-11-17
+description: "LoRA freezes base weights and trains low-rank adapters. Read the mechanism, a hypothetical resource comparison, and the limits the source reports."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - AI
-  - Fine-Tuning
-  - Training
-  - Efficiency
+  - Machine Learning
+  - Evaluation
+  - Data Engineering
 ---
 
-<Lead>
-Full fine-tuning updates every parameter in a model, which for a large model is expensive in memory, storage, and compute. Parameter-efficient fine-tuning, or PEFT, freezes most of the model and trains a small set of additional parameters. LoRA is the best-known method, and it changed what fine-tuning is practical for a small team.
-</Lead>
+Full fine-tuning updates every weight in a model. For a large model that means optimizer state, gradients, and checkpoints sized to the whole network, which puts it out of reach for many teams. Parameter-efficient fine-tuning (PEFT) freezes the base and trains a small add-on; LoRA is the best-known method. This article explains the mechanism from the published source. I have not run a fine-tuning experiment: the first-hand artifact I can speak for is the RAG retrieval agent built for a monthly market study, not an adapter.
 
-**Direct answer:** LoRA freezes pretrained weights and trains low-rank update matrices alongside them, reducing trainable parameters by orders of magnitude while often matching full fine-tuning on a task. The LoRA paper reports this on several model families. The boundary: parameter efficiency is not automatically quality — a small update may be insufficient when the task requires substantial behavioural change, in which case full fine-tuning or continued pretraining may be needed.
+## What does LoRA actually change inside a model?
 
-<Figure src="/images/articles/inline/lora-and-peft-fine-tuning-without-full-retraining-1.png" alt="A four-step flow: freeze base weights, add low-rank matrices, train adapters, then compare to full tuning." caption="Conceptual: parameter efficiency is not automatically quality. A small adapter trained on poor labels learns poor behaviour quickly." />
+LoRA freezes the pretrained weight matrices and injects a pair of trainable rank-decomposition matrices into each Transformer layer. Only the small pair is updated; the base stays fixed. At deployment the learned product can be folded back into the original weights, so the method reports no extra inference latency.
 
-## How LoRA works
+The mechanism is a reparameterisation of the update, not a change to the architecture. Where full fine-tuning would learn a new matrix of the same shape as the weight, LoRA constrains that update to be the product of two thin matrices. The rank of that pair is the main capacity knob: a larger rank allows a wider family of changes and costs more trainable parameters and storage.
 
-A weight matrix in a layer is frozen.
+Hu and colleagues report that injecting these matrices into each layer of the Transformer, while freezing the pretrained weights, greatly reduces the number of trainable parameters for downstream tasks. On GPT-3 175B they report 10,000 times fewer trainable parameters and three times lower GPU memory than full fine-tuning with Adam, with higher training throughput. They report on-par or better model quality on RoBERTa, DeBERTa, GPT-2, and GPT-3. Every figure in this paragraph is source-reported from the paper; none is a measurement from a run I performed.
 
-<KeyPoint>
-LoRA adds a pair of small matrices whose product has the same shape as the weight update, and trains only those.
-</KeyPoint>
+## Why do the trainable parameters drop so sharply?
 
-Three properties follow:
+The saving comes from replacing a full-size update with a product of two thin matrices. A change to a d-by-d weight would normally need d squared entries. LoRA represents it with a d-by-r and an r-by-d matrix, so the count scales with r instead of d when r is much smaller.
 
-**Trainable parameters drop sharply.** The paper reports reductions on the order of 10,000× in some settings, which lowers optimizer memory and storage.
+An arithmetic example makes the shape of the saving visible. ASSUMED: a weight matrix with d of 4,096 and a chosen rank r of 16. DERIVED: a full update would hold 4,096 × 4,096 = 16,777,216 entries; the LoRA pair holds 2 × 4,096 × 16 = 131,072 entries, a ratio of roughly 128 to one. Those dimensions are invented, and the calculation demonstrates scaling only.
 
-<KeyFigures items={[
-  { value: "10,000×", label: "reduction in trainable parameters reported in some settings", source: "Edward Hu et al., 2021 (LoRA)" },
-]} />
+The paper's headline of 10,000 times fewer trainable parameters is larger than the 128-to-one figure above for a reason worth naming: it aggregates across every injected layer of a specific model, rather than describing a single matrix. A per-matrix ratio and a whole-model headline are different quantities. Treating the headline as a constant that applies to any layer, any rank, or any model would misread what the source actually reports.
 
-**The base model stays intact.** Multiple LoRA adapters can be trained for different tasks and <Mark>swapped at inference without duplicating the full model</Mark>, as the deployment article explains for adapters.
+## What does a worked resource comparison actually show?
 
-**Capacity is bounded by the rank.** A low-rank update can express <Mark>a limited family of changes</Mark>. If the task needs more, a higher rank or full fine-tuning is required.
+A comparison is useful only if it lists the same four columns: trainable parameters, optimizer memory, checkpoint size, and measured task accuracy. Without the last column the efficiency numbers describe storage, not usefulness. The comparison below uses invented inputs and is arithmetic on those inputs, not a training run I performed.
 
-## A worked resource comparison
+ASSUMED: a model with 7 billion parameters and a classification task. Full fine-tuning would update all 7 billion parameters. LoRA at an ASSUMED rank of 16 trains about 20 million parameters. DERIVED: 20 million ÷ 7 billion is about 0.29%, or roughly 0.3% of the base. ASSUMED checkpoint magnitudes: a full-precision copy of the base is on the order of tens of gigabytes, while an adapter of that size is on the order of tens of megabytes. These are illustrative magnitudes, not file listings from any run.
 
-The following is hypothetical and illustrative.
+The decision the table cannot make is whether the adapter reaches the accuracy target on a held-out set. If it does not, the storage saving is irrelevant. If the gap is missing knowledge rather than a thin update, the alternative is continued pretraining, covered in [Continued Pretraining for Domain Adaptation](/articles/continued-pretraining-for-domain-adaptation). The comparison is a prompt to measure four things together, not a verdict in advance.
 
-A team wants to adapt a 7-billion-parameter model to a classification task.
+## Where does a low-rank update stop being enough?
 
-- **Full fine-tuning:** updates 7B parameters. Optimizer state and gradients for all of them require substantial GPU memory; a single checkpoint is many gigabytes.
-- **LoRA with rank 16:** trains perhaps 20 million parameters — roughly 0.3% of the model. Optimizer memory falls dramatically, and each adapter checkpoint is tens of megabytes.
+Rank bounds the family of changes an adapter can express. If the task needs behaviour the base model never learned, a thin update cannot invent it; a higher rank or continued pretraining may be needed. The source reports strong results on its own models and tasks, and that scope is not a guarantee for a different one.
 
-Three decisions follow:
+The paper includes an empirical investigation of rank deficiency in language-model adaptation, offered as an explanation for why a low-rank update can work at all. That is a reported observation about the settings studied, not a law about all fine-tuning. A task whose useful update is genuinely high-rank will not be served by shrinking r; the rank choice has to be tested against the task rather than assumed from a successful paper.
 
-1. **Does the adapter meet the accuracy target?** Evaluate on a held-out set from real work, as the evaluation article recommends. Parameter savings are irrelevant if the task fails.
-2. **Do you need several tasks?** If so, LoRA's swappable adapters are a structural advantage: one base model, many small adapters.
-3. **Is the task a large behavioural shift?** Teaching a new domain's concepts may need continued pretraining or full fine-tuning, as [Continued Pretraining for Domain Adaptation](/articles/continued-pretraining-for-domain-adaptation) explains.
+The no-extra-latency claim also has a deployment condition. It holds when the learned product is merged back into the base weights before serving. If you keep the adapter separate so it can be swapped between tasks, you give up that merge and keep a second matrix in the inference path. That is a deployment choice, not a result the paper measured across every serving setup.
 
-The numbers are illustrative; the method is to compare trainable parameters, memory, storage, and measured accuracy together.
+## What does the first-hand artifact in this article establish?
 
-## Where PEFT fits
+I have not trained a LoRA adapter or compared one with full fine-tuning. The first-hand artifact I can describe is a retrieval agent built for a monthly market study, where an audit layer checked each generated figure against retrieved files. That system was run and tested; the adapter comparison here is a source report and worked arithmetic.
 
-**Task-specific adaptation** where the base model already knows the domain.
+The agent used lexical retrieval and reciprocal-rank fusion because every figure had to trace to an exact artifact string. An audit module then checked the numbers in generated memos against the text that was retrieved. The transferable lesson is about evidence: a number is only as trustworthy as the check that ties it to its source. [RAG Explained](/articles/rag-explained) covers that pipeline, and [Fine-Tuning vs Continued Pretraining vs RAG: A Decision Guide](/articles/fine-tuning-vs-continued-pretraining-vs-rag-a-decision-guide) sets out when an adapter is the right intervention at all.
 
-**Multiple tasks on one base model**, with separate adapters.
+That standard is applied to this article. The 10,000-times reduction is attributed to Hu and colleagues, and the 0.3% trainable fraction is labelled as derived from assumed inputs. Neither is presented as something I observed. The first-hand work establishes a habit of checking figures, not a fine-tuning result.
 
-**Limited hardware**, where full fine-tuning would not fit in memory.
+## How should you decide whether an adapter is worth it?
 
-**Frequent iteration**, where small checkpoints and fast training matter, as the MLOps article describes.
+Start with the task and an accuracy target, then ask whether the base model already knows the domain. Try a stated rank, evaluate on held-out data, and compare parameters, memory, checkpoint size, and accuracy together. Escalate the rank if the adapter plateaus; switch to continued pretraining if the gap is knowledge.
 
-## Where it does not
+A sequence that can be run on a Monday follows from that:
 
-**Large domain shifts** requiring new knowledge, which continued pretraining addresses.
+1. State the task and the accuracy target in one sentence.
+2. Check whether the base model already covers the domain.
+3. Train one adapter at a declared rank and evaluate it on held-out data.
+4. Record trainable parameters, peak memory, checkpoint size, and accuracy side by side.
+5. Increase the rank if the result plateaus below target.
+6. Switch method if the gap is knowledge the base never had.
 
-**Tasks needing extensive behavioural change**, where a low-rank update may be too constrained.
+Then treat the adapter as a versioned artifact. Record the base-model version next to it, run it through the evaluation set before swapping it into service, and test combinations when several adapters share a base. The small checkpoint is an advantage only if it is managed with the same care as a large one. QLoRA is one reported way to push the memory saving further; it is described in the reading list, not evaluated here.
 
-**Cases where full fine-tuning is affordable and clearly better.** The method is an efficiency trade, not a virtue.
+## What is the honest limit of this article?
 
-The counterargument — that LoRA always matches full fine-tuning — is too strong.
+Every quantitative claim here is either attributed to the LoRA paper or derived from explicitly assumed inputs. I ran no fine-tuning experiment, so there is no accuracy curve, memory reading, or latency figure of my own to report. The decision the article supports is which question to test, not which adapter will win.
 
-<PullQuote>
-The LoRA paper shows strong results in its settings; whether it holds for yours is an empirical question answered by evaluation.
-</PullQuote>
-
-## Operating adapters
-
-An adapter is a versioned artifact, and that creates operational responsibilities. Three practices help:
-
-**Version the adapter with its base model.** A LoRA adapter is meaningless without the specific base weights it was trained against. Record both versions together, as the MLOps article recommends for reproducibility.
-
-**Test before swapping.** Replacing an adapter changes behaviour instantly. Run the new adapter through the evaluation set before routing traffic to it, and keep the previous one available for rollback, which the deployment article describes.
-
-**Watch for interference.** When several adapters are composed or switched on one base model, behaviour can change in ways not predicted by individual evaluations. Test combinations, not only single adapters, which the evaluation article covers.
-
-These practices are the cost of the flexibility PEFT provides. The small checkpoint is <Mark>an advantage only if it is managed as carefully as a large one</Mark>.
-
-## What PEFT cannot do
-
-**It cannot add knowledge absent from the base model.** It modifies behaviour using what is already there.
-
-**It eliminates training cost rather than inference cost.** The deployed model still runs the base weights plus the adapter, as the serving article explains.
-
-**It is not a substitute for good data.**
-
-<Trap>
-A small adapter trained on poor labels learns poor behaviour quickly, which the data-quality article covers.
-</Trap>
-
-## A decision test
-
-1. **State the task and its accuracy target.**
-2. **Check whether the base model knows the domain.**
-3. **Try LoRA first** with a stated rank and evaluate on held-out data.
-4. **Compare memory, training time and checkpoint size** with full fine-tuning.
-5. **Increase rank or switch methods** if the adapter plateaus.
-6. **Use continued pretraining** when the gap is domain knowledge.
-7. **Version adapters** with the base model version, as the MLOps article recommends.
-
-For the training method, see [Continued Pretraining](/articles/continued-pretraining-for-domain-adaptation); for the deployment side, see [Edge AI](/articles/edge-ai-model-compression-quantization-and-on-device-inference).
+That boundary is the point of the exercise. A source-reported 10,000-times reduction is a reason to run a small experiment, not a substitute for one. An assumed 0.3% trainable fraction is a way to think about checkpoints, not an observation about a model you have not loaded. If you can name the task, the rank, the held-out set, and the memory budget before starting, the experiment will answer something concrete. If you cannot, no choice of rank will make the result interpretable.
 
 ## References & Further Reading
 
-- Edward Hu et al., 2021. [LoRA: Low-Rank Adaptation of Large Language Models](https://arxiv.org/abs/2106.09685) — Freezing pretrained weights and training low-rank update matrices, reducing trainable parameters by orders of magnitude.
-- Geoffrey Hinton, Oriol Vinyals, and Jeff Dean, 2015. [Distilling the Knowledge in a Neural Network](https://arxiv.org/abs/1503.02531) — Soft-label distillation, the basis of most model compression work.
+- Edward J. Hu et al., 2021. [LoRA: Low-Rank Adaptation of Large Language Models](https://arxiv.org/abs/2106.09685) — Freezes pretrained weights and injects rank-decomposition matrices; reports 10,000 times fewer trainable parameters and three times lower GPU memory on GPT-3 175B.
+- Tim Dettmers, Artidoro Pagnoni, Ari Holtzman, and Luke Zettlemoyer, 2023. [QLoRA: Efficient Finetuning of Quantized LLMs](https://arxiv.org/abs/2305.14314) — Backpropagates gradients through a frozen 4-bit quantized model into LoRA adapters; a reported extension of the same memory-saving idea.
+- Geoffrey Hinton, Oriol Vinyals, and Jeff Dean, 2015. [Distilling the Knowledge in a Neural Network](https://arxiv.org/abs/1503.02531) — Soft-label distillation, a separate compression route that does not train adapters.

@@ -1,87 +1,87 @@
 ---
 title: "What Docker Images Actually Measures"
-description: "A Docker image is a packaged, immutable snapshot, not a running process. Read what the image measures, a worked example, and where the layer model breaks."
-date: 2026-11-18
+description: "This site has no Docker deployment; Vercel builds it. Use OCI and Docker docs to decide what an image can prove and what needs runtime evidence."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Technology
-  - Explanation
-  - Container images
-  - Verified
+  - Evaluation
+  - Web Performance
 ---
 
-<Lead>
-Docker images are often read as if they were the running application, which conflates <Mark>a packaged artifact with a live process</Mark>. The Docker entry describes images as the units that become containers, and the OCI specifications define the image format and the runtime contract. The real problem is that an image is read as a measure of what is executing, when it only records what was packaged.
-</Lead>
+A clean image scan is easy to read as a verdict on what is running. This site has no Docker deployment; it is built on Vercel. Its first-hand artifacts are the build-time `llms-full.txt` route, prerendered from curated sources, and the `check-mdx.mjs` and `check-articles.mjs` scripts that compile and gate article files. They are evidence of a build, not images or containers. The decision is narrower than the confidence a report invites: the artifact can be described precisely, while a running service needs a different observation.
 
-**Direct answer:**
+## What does a Docker image actually measure?
 
-<KeyPoint>
-A Docker image measures a layered filesystem snapshot plus metadata such as configuration and entrypoint, not the behaviour of a live container.
-</KeyPoint>
+A Docker image measures a packaged artifact: a set of filesystem layers plus configuration. Docker's documentation describes each Dockerfile instruction as a layer stacked on the last. The OCI image specification defines an image as a manifest, filesystem layers, and configuration. None of that is a running process. An image records what could be started, not what is running now.
 
-The sources define the image and the OCI format; treating a scan of an image as a statement about runtime is a synthesis. An image shows <Mark>what could be started, not what is actually running</Mark>.
+The distinction is structural. Docker's build cache documentation shows how each instruction in a Dockerfile translates to a layer, and how changing one layer forces every later layer to rebuild. That is a statement about how an artifact is assembled and reused. The OCI image specification calls the same thing a content-addressable set of layer changesets that unpack into a final filesystem, accompanied by configuration such as arguments and environment values. Both sources describe a thing that can be moved, verified, and unpacked. Neither observes a process after it starts.
 
-**Delta:** This article adds a claim-status table and a layer-to-decision test beyond the sources: it maps each image layer to a packaging decision, with claim status explicit.
+The word "image" invites a picture of the application itself. The more accurate picture is a recipe and ingredients, sealed at build time. A reviewer can ask what is in the seal. Asking what it is doing at runtime is a different question, and the artifact has no answer. Treat the image as evidence about packaging and the answer stays honest.
 
-## The mechanism
+## What do the OCI and Docker docs define?
 
-The Docker entry describes a platform that packages software into containers, which are standardised units of software. An image is the static artifact; a container is a running instance of it. The distinction matters because the image is immutable while the container carries state. The OCI specifications formalise the split: an image is represented by a manifest that lists layers and configuration, and a runtime specification defines how a container is run. What the image therefore measures is packaged content and its metadata, not execution. A reader who asks what an image contains is asking a different question from a reader who asks what a container is doing.
+The OCI image specification defines an image as a manifest, an optional index, filesystem layers, and configuration, with layers identified by content address. Its runtime specification defines configuration, execution environment, and lifecycle. Docker's build cache documentation describes how each instruction becomes a layer and how one change invalidates downstream layers. These are format and build rules, not a scanning policy.
 
-<Figure src="/images/articles/inline/what-docker-images-actually-measures-1.png" alt="A stack of image layers: a manifest listing layers and configuration above a build layer, a retained tooling layer, and base image layers." caption="Conceptual: an image records packaged layers, not a running container." />
+The two OCI documents draw a deliberate line. The image specification covers what an image is: a manifest, layers that describe filesystem changes, and configuration that determines layer ordering and runtime translation. The runtime specification covers the container: configuration, execution environment, and lifecycle. A finding in the first document does not become a conclusion about the second without evidence about how the image was run.
 
-The practical consequence sits in the layers. An image is assembled as a stack of layers, each recording a set of filesystem changes made during the build. The image records the accumulation of everything included along the way, including tools and files that were added and never removed. A scan of the image reports on that accumulation. It sees <Mark>packages present in layers, not processes that will be invoked at runtime</Mark>. A large image with many layers measures build history, and a finding reported in a layer may sit in a file that is never executed. The decision consequence is that image size and scan findings are supply-chain signals, not runtime verdicts. Treating them as verdicts moves attention away from the configuration that actually shapes behaviour.
+Docker's multi-stage documentation adds a practical consequence. A build can use several `FROM` stages, copy only the finished artifact into a final stage, and leave build tools behind. The image contains what was copied forward, not everything used along the way. That is why a layer list is build history rather than a dependency graph: presence in an earlier stage and presence in the shipped artifact are different facts. For related packaging choices, see [Docker image best practices](/articles/docker-images-best-practices).
 
-The OCI specifications define a format and a runtime contract, not a policy. They do not say what should be placed in an image, how it should be scanned, or what a passing result means. Those are local choices, and they should be marked as inferred. The sources describe how an image is represented and how a container is run; they do not endorse a scanning tool or a threshold. Keeping that boundary visible lets a reviewer see which part of the assessment came from the artifact and which part was a decision made by the team.
+## What evidence does this site provide?
 
-The output is a snapshot that can be moved between environments, so its measure is reproducible content. The decision instrument is the comparison of that content against a stated policy. The value of the method lies in the sequence: establish what the artifact contains, decide what matters, then act. A team that follows that order can explain a packaging decision later, because the evidence and the choice are recorded separately.
+This site has no Docker deployment; it is built on Vercel. Its first-hand artifacts are the build-time `llms-full.txt` route, prerendered from curated MDX, and the `check-mdx.mjs` and `check-articles.mjs` scripts that compile and gate article files. Those artifacts show a build and its checks. They do not produce an image manifest, a digest, or any observation of a container at runtime.
 
-## A worked example
+The separation matters for the same reason it did with run status. A build that succeeds here establishes that sources compile and meet local quality rules. It does not establish which artifact serves a request, what processes run, or how a deployment behaved after release. The table records what can be said and what cannot.
 
-The following is hypothetical and illustrative. A team pulls a base image and builds a service on top of it. Three checks decide the review. First, does the manifest list only the layers the build intended, or does it include tooling left over from an earlier stage? Second, does a reported finding sit in a layer that is actually invoked at runtime, or in a leftover file? Third, does the runtime configuration recorded in the image match what the deployment expects? The scan flags a package in a retained layer that the service never calls. The team removes the layer and confirms the rebuilt image still starts. The outcome is a packaging decision, not a claim that the running service was unsafe. The numbers are hypothetical; the separation of artifact and runtime is the contribution.
+| Observable in this site's build pipeline | Unmeasured here |
+| --- | --- |
+| A build-time route generates full text from curated MDX | Any image manifest, layer list, or digest |
+| `check-mdx.mjs` compiles article files through the MDX pipeline | Any scan finding in a packaged layer |
+| `check-articles.mjs` checks frontmatter, links, and length | Any runtime configuration or container lifecycle event |
+| Deployment is a Vercel build, not a container stack | Any mapping from an image digest to a running service |
 
-## Evidence status
+None of the right-hand column can be filled from the left. A Docker workflow would generate its own telemetry: a digest, a layer listing, a scan result, and a record of which digest a deployment started. Without those, a claim about a deployed container is an inference presented as a measurement. The build-time checks here model disciplined verification, not the missing artifact evidence. See [CI/CD pipeline metrics](/articles/ci-cd-pipelines-metrics-that-matter) for the broader measurement question.
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| Docker packages software into containers | `source-reported` | Wikipedia, Docker (software) | 2026-11-18 | Definition revised |
-| OCI specs define the image format and runtime | `source-reported` | OCI, OCI specifications | 2026-11-18 | Spec version changes |
-| Layers record build history, not executed behaviour | `inferred` | Derived from the sources | 2026-11-18 | Build process changes |
+## When does an image finding change a decision?
 
-The first two rows are factual claims drawn directly from the sources. The third is an inference about what layers record, because neither source endorses a scanning policy. Recheck the definitions when the source entries change, and the inferred claim when the build process changes.
+A finding changes a packaging decision only when it is tied to a layer and a runtime use. Multi-stage builds show why: Docker documents copying only the built artifact into a final stage, leaving build tools behind. A package present in a discarded stage is not in the shipped image. Decide what to remove, rebuild, and confirm the image starts.
 
-## What it cannot do
+The source-backed part is the mechanism. Docker's multi-stage documentation shows a stage can be copied from selectively, so intermediate tools need not survive into the final image. Layer ordering matters too: the build cache notes that changing one layer invalidates later layers, which is why frequently changing instructions go late in a Dockerfile. Those are documented behaviors to rely on when planning a rebuild.
 
-An image does not measure what a running container does. It is a static snapshot, while runtime behaviour depends on configuration, environment, mounts, and inputs applied when the container starts. A clean image can run badly, and a flagged image can run safely if the flagged component is never invoked. Treating an image scan as a verdict on runtime is a category error. The sources describe packaging and a runtime contract, not observed behaviour, so they cannot settle a question about what a deployed service actually did. The image answers what was assembled, which is a narrower and more stable question.
+Whether a finding is blocking depends on a policy the team writes, not on the specification. A component that is never invoked may be acceptable in one context and unacceptable in another, because the policy reflects exposure, not just presence. Record the rule, its owner, and the recheck condition. That record separates a repeatable decision from a one-time reaction to a report. A runtime signal such as [canary releases](/articles/getting-started-with-canary-releases) answers a separate question.
 
-The hidden cost is freshness. An image is immutable, but the base layers it inherits age, and a running fleet may be using several different images at once. Knowledge of one image does not reveal which version is deployed where. Maintaining the mapping between image digests and running containers is recurring work, and without it a scan result cannot be tied to a decision. The cost is paid in inventory discipline rather than in tooling. A team that skips that mapping may hold a clean report for an image that is no longer in use, while an older deployed image goes unexamined.
+## What can an image not tell you?
 
-<Trap>
-The main failure mode is confusing the layer stack with the dependency graph.
-</Trap>
+An image cannot show what happens after startup. Runtime behavior depends on configuration, environment, mounts, and inputs that the OCI runtime specification treats as a separate contract. A clean image can run badly, and a flagged component can sit unused. Image inspection also cannot see host settings, network policy, or secrets injected at deployment time.
 
-Layers record filesystem changes, not which packages are linked or invoked. A package present in a layer may be dead weight or may be essential, and the layer list alone cannot distinguish the two. Scanners that report on presence can therefore overstate or understate relevance. A reviewer who reads a layer count as a measure of complexity will draw the wrong conclusion, because a single dense layer can hold more risk than many small ones. The layer count describes the build, not the exposure.
+The runtime specification is explicit about scope: configuration, execution environment, and lifecycle for a container. That is a different object from the image manifest. A passing inspection of the first says nothing about the second. A component can sit in a layer and never load, or be absent and supplied later through a mount. The artifact cannot distinguish those cases; it was sealed before either happened.
 
-There is a boundary around the method. It covers the packaged artifact. It does not measure host security, orchestrator settings, network policy, or secrets injected at runtime. It does not replace runtime monitoring, because a threat that appears only when the container runs is invisible to an image inspection by design. A reader who needs an answer about the live environment must look to the runtime, and the sources do not extend that far.
+Freshness is a second problem. An image is immutable, but the base layers it inherits age, and a fleet may run several digests at once. Knowing one image does not tell you which version is live where. Mapping digest to deployment is recurring inventory work, and without it a scan result cannot be tied to a decision. A clean report for an image nobody runs is worth less than an unexamined image that serves traffic.
 
-Because the specifications and the tooling evolve, the policy that decides which findings matter needs a refresh and a periodic review of its assumptions. Each choice should be recorded with a recheck condition, and the threshold for a blocking finding should be treated as a local policy decision rather than a number the sources supply. Without that record, a future reviewer cannot tell which judgements were deliberate and which were habits. The artifact will still be there; the reasoning behind the decision may not be.
+## What belongs in an image review?
 
-<PullQuote>
-The counterargument that scanning a static image is fair for catching known packaged components is incomplete when the risk only appears at runtime.
-</PullQuote>
+A review turns a snapshot into a sequence of choices with a visible owner. Read the manifest and list its layers, identify what the build intended, map each finding to a layer and a possible runtime use, compare recorded configuration with the deployment expectation, decide what changes the packaging, rebuild, and record the policy with a recheck date.
 
-## A decision test
+1. Read the image manifest and list the layers it references, using the OCI image format as the reference for what each field means.
+2. Identify which stages and files the build intended to ship, comparing them with a multi-stage layout where one is used.
+3. Map every reported finding to a layer and to a plausible runtime use, marking the ones that are never invoked as assumptions.
+4. Compare the configuration recorded in the image with what the deployment expects at start time.
+5. Decide which findings change the packaging and which belong to a runtime policy instead.
+6. Rebuild and confirm the new image still starts before treating the change as complete.
+7. Record the rule, its owner, and the recheck condition so a later reviewer can see why the choice was made.
 
-1. Read the image manifest and list its layers.
-2. Identify which layers the build intended to include.
-3. Map each reported finding to a layer and a runtime use.
-4. Compare the recorded runtime configuration with the deployment expectation.
-5. Decide which findings change the packaging.
-6. Rebuild and confirm the image still starts.
-7. Record the policy choice, the owner, and the recheck date.
+Assume a worked example. A team builds a service on a base image, and a scan flags a package retained from an earlier stage. The review finds the layer is not copied into the final stage and the service never calls it. The team still removes the stage, rebuilds, and confirms startup. That is a packaging decision with a recorded reason. No measurement of a live service is claimed; the value is the order of checks, which keeps an artifact fact from being reported as a runtime verdict.
 
-The image is useful only when the artifact and the runtime are kept distinct. The test turns a static snapshot into a sequence of packaging decisions with a visible owner, so a reviewer can see which layer was removed and when the choice must be revisited. For further reading, see [What AI Search Actually Measures](/articles/what-ai-search-actually-measures).
+## What does this decision not settle?
+
+It does not settle whether containers would help this site, because none are deployed and no runtime was measured. It does not turn a scan into a verdict on a live service. Specifications and tooling change, so record the source dates and the policy's recheck trigger. Treat the image as evidence about packaging, and seek runtime evidence for runtime questions.
+
+A clean image is not proof that the service is safe or well behaved. A threat that appears only when the container runs is invisible to inspection by design, which is why runtime monitoring answers a question image review cannot. Conversely, a flagged layer is not proof of exposure, because presence in a filesystem is not evidence of invocation. Both readings fail the same way: they promote a narrow artifact signal into a broad claim.
+
+The honest position is bounded. The OCI and Docker sources support statements about format, layers, stages, and lifecycle. Everything else here is a local decision rule or an assumed example, labelled as such. That is the standard this site applies with the evidence it actually has: describe the artifact precisely, state what was not observed, and make the decision at the layer where the evidence lives.
 
 ## References & Further Reading
 
-- Wikipedia contributors, 2026. [Docker (software) - Wikipedia](https://en.wikipedia.org/wiki/Docker_(software)) — Container images and the tooling around them.
-- Open Container Initiative, 2026. [Open Container Initiative - Open Container Initiative](https://opencontainers.org/) — The open specifications behind container images.
+- Open Container Initiative, 2026. [Image Format Specification](https://github.com/opencontainers/image-spec/blob/main/spec.md). Defines an image as a manifest, optional index, filesystem layers, and configuration.
+- Open Container Initiative, 2026. [Runtime Specification](https://github.com/opencontainers/runtime-spec/blob/main/spec.md). Defines container configuration, execution environment, and lifecycle as a separate contract.
+- Docker, 2026. [Docker build cache](https://docs.docker.com/build/cache/). Each Dockerfile instruction becomes a layer; changing one invalidates downstream layers.
+- Docker, 2026. [Multi-stage builds](https://docs.docker.com/build/building/multi-stage/). Copying only needed artifacts into a final stage and leaving build tools behind.

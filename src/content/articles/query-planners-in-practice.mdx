@@ -1,104 +1,72 @@
 ---
 title: "Query Planners in Practice"
-description: "A planner chooses how to run a query. Read how to work with it, a worked example, and why a hint is not a substitute for evidence."
-date: 2026-11-18
+description: "This site is static and has no query planner. Read how planners use statistics and EXPLAIN, the /articles static-list fix, and how to decide from evidence you actually have."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Technology
-  - Method
-  - Databases
-  - Verified
+  - Data Engineering
+  - Evaluation
 ---
 
-<Lead>
-A query planner chooses an execution strategy from the options available. The Wikipedia entry describes query optimization, and the PostgreSQL index documentation covers one of the main tools a planner uses. The practice is about giving the planner good information rather than forcing a plan.
-</Lead>
+A query planner is a good subject for a certain kind of honesty: almost everything about it is described in official documentation, and almost nothing about your own workload is. It is easy to write a confident paragraph about planners while having measured no query. This site is the extreme case — it is static, with no database and no query planner — so the only first-hand evidence here is a scheduling decision about where request-time work happens. The database claims are source-reported from official docs; the local ones are labelled as absent.
 
-**Direct answer:** Work with the planner by keeping statistics current, indexing from real access patterns, and verifying changes with execution plans. The sources describe the mechanism; the workflow is a synthesis.
+## What is a query planner, and does this site have one?
 
-**Delta:** This article adds a claim-status table and a worked example, separating documented planner behaviour from local judgements about indexes and hints.
+A query planner chooses an execution strategy for a statement from the paths available, using statistics to estimate cost. This site has none: it is static, with no database and no query planner. The planner here is an analytical frame for a first-hand decision about where work happens at request time.
 
-## The mechanism
+The source-reported definition is that SQL is declarative — you say what you want, and the engine decides how to get it. The [SQLite query planning overview](https://www.sqlite.org/queryplanner.html) puts this plainly: for one statement there may be hundreds or thousands of correct algorithms, and the planner tries to pick the cheapest. [Wikipedia's query optimization entry](https://en.wikipedia.org/wiki/Query_optimizer) describes the same selection process in general terms. Both explain a mechanism; neither says anything about this site, which serves prebuilt files. Using them as a frame rather than a description is what keeps the analogy honest.
 
-Three points matter:
+## How does a planner decide which path to use?
 
-<Figure src="/images/articles/inline/query-planners-in-practice-1.png" alt="A four-step flow: inspect the execution plan, check the estimates, match the index to the predicate, then verify on the same query." caption="Conceptual: a plan is a snapshot, so verification and rechecking are continuous." />
+A planner estimates row counts and selectivity, then picks the strategy it expects to be cheapest. PostgreSQL's documentation ties that choice to statistics gathered by ANALYZE and notes that a planner may prefer a sequential scan when it expects many rows. Bad estimates produce bad plans; the estimate is the input.
 
-- **The planner uses estimates.** The optimization entry describes choosing among strategies. <Mark>Bad estimates produce bad plans</Mark>.
-- **Indexes are inputs.** The PostgreSQL documentation describes how indexes support access. An index that does not match the query cannot help.
-- **Plans change with data.** A plan that was good last month can be wrong after the data distribution shifts. Verification is continuing work.
+That last sentence is the decision lever. The [PostgreSQL statistics chapter](https://www.postgresql.org/docs/current/planner-stats.html) describes the per-column data ANALYZE collects — most common values, distinct-value estimates, null fractions — which the planner consults when comparing alternatives. The [index introduction](https://www.postgresql.org/docs/current/indexes-intro.html) states why an index that does not match the query's predicate cannot help and why the planner may still choose a sequential scan. Keeping statistics current is therefore not housekeeping; it is maintaining the input the planner reasons with. An index added without evidence of the access pattern is a guess wearing a schema change.
 
-The sequence is: inspect the plan, check the estimates, add or change an index from the access pattern, then verify. The changes are local, so they are `inferred`; the mechanism is `source-reported`.
+## Why is an execution plan a snapshot, not a guarantee?
 
-## A worked example
+A plan is chosen under a particular data distribution, so the same query can get a different plan after the data changes. PostgreSQL's EXPLAIN documentation shows how to inspect the chosen path and its costs. A recorded plan is evidence about one moment, not a promise about the next.
 
-*Illustrative.* A query slows after the table grows, and the planner chooses a sequential scan.
+This is where a file of saved plans becomes misleading. A plan captured after a table grew is the planner's response to that table at that size; copy it into a runbook and it reads like a permanent answer. The [EXPLAIN documentation](https://www.postgresql.org/docs/current/using-explain.html) is explicit that the output is the plan for the current statistics and data. Revisiting it after substantial growth or a change in query patterns is maintenance, not paranoia. The same applies to caches and build artifacts on a static site: a decision about where to assemble a file is tied to the build process that existed when the decision was made.
 
-Three checks decide. First, are the statistics current enough for the planner to know the table grew? Second, does an index exist that matches the filter in the query? Third, does the plan improve after refreshing statistics or changing the index, measured on the same query?
+## What does an EXPLAIN answer actually tell you?
 
-The outcome is a change with evidence rather than a guess. The scenario is hypothetical; the workflow is the contribution.
+EXPLAIN reports the plan and estimated costs without running the query; EXPLAIN ANALYZE runs it and reports actual rows and timing. The gap between estimated and actual rows is the useful signal: it tells you whether the planner's inputs describe your data. Read the plan before rewriting the query.
 
-## Why estimates drive the plan
+The distinction matters because a query can return the correct result through an expensive path, and an index can exist without being used. Only the plan shows which happened. Read literally, the PostgreSQL docs describe estimated costs in EXPLAIN and measured values in ANALYZE, so comparing the two is how you test the estimate rather than argue about preferences. No such measurement exists on this site — there is no query to explain. If you run one, record the query and the data size together, because a plan judged without its conditions is not evidence you can reuse. What you do with the gap between estimates and actuals determines the next step. A large gap points at statistics first: refresh them and re-read the plan before touching indexes. A small gap with a slow plan points at the path itself, which is when an index matching the predicate becomes worth testing. Treating those two cases the same is how teams add indexes that change nothing. The [database index and query plan guide](/articles/database-indexes-and-query-plans) covers the access-path side in more depth.
 
-A planner chooses based on estimates of row counts and selectivity. When those estimates are wrong, a reasonable strategy becomes a bad one. Keeping statistics current is therefore not housekeeping; it is the input that the planner uses to make decisions.
+## What did this site decide about work at request time?
 
-## Why the plan should be observed
+The /articles index once called connection() and shuffled the list on every request, leaving "Arranging articles…" in the first HTML until the list streamed in. It now serves a stable list built from the filesystem, with article links and Blog JSON-LD present in the raw response. That is a first-hand scheduling decision, not a query-plan fix.
 
-A query can return the correct result through an expensive path, and an index can exist without being used. Reading the execution plan is the only way to see which happened. It turns an optimisation discussion from an argument about preferences into <Mark>a comparison of observed behaviour</Mark>.
+The tempting diagnosis was a browser-rendering bug, because a list that appears late looks like hydration doing its work after paint. That theory was never tested, because a cheaper observation settled it first: the fallback text was in the initial HTML where the links should have been, and the article URLs were not. The fix therefore belonged at build time, in the bytes served at first response. This is the same discipline a planner question demands — inspect the actual work before choosing a fix — applied to a static site with no planner. No INP or traffic measurement was collected; the change was about which bytes exist at first response, not a measured score. The full reasoning is in [how checking initial HTML beat assuming a rendering bug](/articles/how-to-get-problem-solving-right), and the boundary between source and rendered DOM is in [what a crawler can actually read](/articles/raw-html-vs-rendered-dom-what-can-a-crawler-read).
 
-## Evidence status
+## Is a hint a substitute for evidence?
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| Planners choose among execution strategies | `source-reported` | Wikipedia, Query optimization | 2026-11-18 | Method changes |
-| Indexes support particular access paths | `source-reported` | PostgreSQL index docs | 2026-11-18 | Version changes |
-| Verify plan changes with evidence | `inferred` | Derived from planner behaviour | 2026-11-18 | Data shifts |
+A hint forces a path that may be right today and wrong after the data changes. SQLite's planner documentation is cost-based: it estimates each path's time and picks the cheapest, and it notes that without ANALYZE the index choice is arbitrary. Fixing the planner's inputs — statistics and indexes — is more durable than pinning one plan.
 
-## Why a hint is not a fix
+Hints are not forbidden; the SQLite page explicitly allows them for the rare case where the planner chooses badly. That is a fallback after evidence, not a default before it. The same document says indexes normally have to be added by programmers, and it presents understanding the planner as a way to build better indexes and to add hints only when needed. There is a boundary here too: no planner can rescue a query that asks for far more data than the application needs, and adding indexes to such a query may move the cost rather than remove it. Read the query first. An index that helps one read can slow writes, so the decision belongs at workload level, not at the level of a single statement.
 
-A hint forces a plan that may be right today and wrong after the data changes.
+## How do I decide honestly with the evidence available?
 
-<KeyPoint>
-Fixing the information available to the planner — statistics and indexes — is usually more durable because it lets the planner adapt.
-</KeyPoint>
+Decide by inspecting the actual work before choosing a fix: read the plan, check the statistics, match the index to the predicate, then verify on the same query. Label each claim source-reported, ASSUMED or measured, and record the trigger for revisiting. This site has no planner, so none of those measurements exist here.
 
-A plan that is optimal on one data distribution can be poor on another, which is why a recorded plan is a snapshot rather than a guarantee. Revisiting the plan after significant growth or a change in query patterns is part of maintenance.
+A short sequence keeps the roles clear:
 
-<Trap>
-A system that never revisits it will slowly degrade without an obvious cause.
-</Trap>
+1. Inspect the plan and record the data size alongside it.
+2. Check whether statistics are current enough for the planner to know the table grew.
+3. Confirm an index matches the predicate the query actually uses.
+4. Change one input, then verify on the same query under the same conditions.
+5. Review after significant growth or a shift in query patterns.
+6. Record the decision and the condition that would make it wrong.
 
-The practice also has a limit when the schema itself is wrong. <Mark>No planner can rescue a query that asks for far more data than the application needs</Mark>, and adding indexes to such a query often moves the cost rather than removing it. Reading the query is the first step, not the plan.
+Two of those steps are often skipped: recording the data size and writing the recheck condition. Both are cheap, and both are what make a later review possible. A plan without its size is an anecdote; a decision without a trigger is a habit.
 
-The measurement should record the query and the data size together, since a plan cannot be judged without knowing the conditions it was chosen under.
-
-The index should match the predicate the query actually uses, not the one the reader expects it to use.
-
-A hint that fixes today's plan should be reviewed when the data changes, because tomorrow's best plan may be different.
-
-A plan should also be read against the workload, not a single query in isolation. An index that helps one query may slow down writes, and a planner tuned for reads can make the overall system worse. The decision belongs at the workload level, which is why measuring the whole application matters.
-
-The planner's estimates should be checked before the query is rewritten to compensate for them.
-
-## What it cannot do
-
-It cannot make a poorly designed query efficient. It does not guarantee the same plan under different data. And it cannot remove the need to monitor performance.
-
-<PullQuote>
-The counterargument that forcing a known-good plan is safest is fair for a stable workload and incomplete when the data changes.
-</PullQuote>
-
-## A decision test
-
-1. Inspect the execution plan.
-2. Check statistics.
-3. Match indexes to access patterns.
-4. Verify on the same query.
-5. Monitor after data changes.
-6. Record the decision and recheck condition.
-
-For the access path, see [Database Indexes](/articles/database-indexes-and-query-plans).
+Two first-hand decisions on this site follow that shape without pretending to be database work: the [articles index's stable list](/articles/javascript-seo-ssr-csr-ssg-isr) and the [build-time full-content artifact](/articles/ai-search-costs-explained). Both changed where work happens, and both left the outcome unmeasured. The honest output is the sequence above plus a note on which rows are still ASSUMED — not a borrowed benchmark presented as a local result.
 
 ## References & Further Reading
 
-- Wikipedia contributors, 2026. [Query optimization - Wikipedia](https://en.wikipedia.org/wiki/Query_optimizer) — How a planner chooses an execution strategy.
-- PostgreSQL Global Development Group, 2026. [PostgreSQL: Documentation: 18: 11.1. Introduction](https://www.postgresql.org/docs/current/indexes-intro.html) — How indexes work, why the planner may prefer a sequential scan, the ANALYZE/statistics requirement, and the write overhead of indexes.
+- Wikipedia contributors. [Query optimization](https://en.wikipedia.org/wiki/Query_optimizer) — Source-reported overview of how a planner selects among execution strategies.
+- PostgreSQL Global Development Group. [Statistics Used by the Planner](https://www.postgresql.org/docs/current/planner-stats.html) — The per-column data ANALYZE collects and how the planner uses it.
+- PostgreSQL Global Development Group. [Using EXPLAIN](https://www.postgresql.org/docs/current/using-explain.html) — Estimated costs from EXPLAIN versus measured rows and timing from EXPLAIN ANALYZE.
+- PostgreSQL Global Development Group. [Indexes — Introduction](https://www.postgresql.org/docs/current/indexes-intro.html) — Predicate matching, sequential-scan preference and index write overhead.
+- SQLite. [Query Planning](https://www.sqlite.org/queryplanner.html) — Cost-based choice, the role of indexes and ANALYZE, and the narrow case for hints.

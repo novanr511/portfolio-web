@@ -1,85 +1,81 @@
 ---
 title: "Getting Started with On-device Inference"
-description: "On-device inference pairs model compression with honest measurement. Read the benchmark and quantization mechanism, a hypothetical build, and the limits."
-date: 2026-11-18
+description: "On-device inference is a measurement decision, not a model download. Read the method from official docs, a first-hand offline fallback, and the limits."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - AI
-  - Explanation
-  - On-device inference
-  - Verified
+  - Machine Learning
+  - Evaluation
 ---
 
-<Lead>
-Getting started with on-device inference usually begins with a model that does not fit. Memory, power, and latency limits arrive before any accuracy target is agreed, and <Mark>a benchmark score rarely transfers cleanly to a real device</Mark>. The real problem is choosing what to compress and then measuring it in a way that means something.
-</Lead>
+Getting started with on-device inference is usually described as a model problem: pick a small model, compress it, deploy it. That framing skips the harder part. The decision is what evidence will count as good enough, and whether you have any from the device that will actually run the model. This article supplies a method from primary sources and one first-hand artifact, and is explicit about what was never measured.
 
-**Direct answer:** MLCommons maintains benchmark suites with defined workloads, rules, and metrics that make performance comparisons possible, while Jacob et al. describe integer-arithmetic-only quantization that maps weights and activations to integers to reduce compute and memory. On-device inference combines the two: shrink the model, then measure it under the target constraints. The sources supply the measurement method and the compression method; the build sequence is a synthesis.
+## What decision does on-device inference actually require?
 
-**Delta:** This article adds a compression-to-measurement map beyond the sources: it maps each model change to the check that validates it, with claim status explicit.
+On-device inference is a decision about where computation runs and what counts as acceptable evidence. You fix the task, the device, and a budget before touching a model. The choice is honest only when you can say which number would make you reject the model — and whether you measured it yourself or inherited it from a benchmark.
 
-## The mechanism
+On-device work reverses the usual server assumptions. Memory does not grow on demand, a thermal envelope caps sustained throughput, and the user feels every millisecond. The first artifact to produce is therefore not a model but a specification: the task, the hardware, and a threshold that would make you say no. Without that specification, any later number can be read as a success simply by choosing a favourable comparison. The decision comes before the tooling.
 
-On-device inference runs a model on the hardware in the user's hand or in installed equipment, without a round trip to a server. That changes the constraint set. Memory is fixed, thermal and power budgets are tight, and latency is felt directly by the user. The sources do not dwell on the product case, but the consequence is clear: a model that works in a data center may be unusable on the target device. The first practical decision is which device and which task define the budget.
+## What do the primary sources actually establish?
 
-<Figure src="/images/articles/inline/getting-started-with-on-device-inference-1.png" alt="A build sequence from a floating-point baseline through integer quantization, per-class accuracy, device latency and memory, to a product budget check." caption="Conceptual: a compression choice earns its place only on the target device." />
+Two sources carry the method. MLCommons defines benchmark suites with fixed workloads, datasets, and rules so results can be compared. Jacob et al. describe integer-arithmetic-only inference with scale and zero-point, co-designed with training to preserve accuracy. Neither source reports a result for your model on your device; both supply a procedure, not a forecast.
 
-The MLCommons benchmark page describes a portfolio of benchmarks with defined workloads, metrics, and rules, including inference-focused suites. The value of such a definition is comparability: the same task and the same reporting rules let results from different implementations be set side by side. The limit is equally important. A benchmark result measures the benchmark workload under the benchmark's conditions, not an arbitrary application on an arbitrary device. Using it as a product forecast is <Mark>a category error</Mark>.
+MLCommons describes its benchmark work as suites defined by working groups: a model, a dataset, rules on what may change, and a measurement of how fast hardware runs it. Its catalogue includes Edge, Mobile, and Tiny inference suites. The value is comparability under stated rules. Jacob et al., submitted in 2017, propose integer-only inference using scale and zero-point parameters and a co-designed training procedure, demonstrated on MobileNets for ImageNet classification and COCO detection. Google's LiteRT guidance adds the practical caution that accuracy changes depend on the individual model and are difficult to predict ahead of time.
 
-The Jacob et al. paper addresses the model side. It describes a quantization scheme in which weights and activations are represented as integers with scale and zero-point parameters, so inference can run with integer arithmetic only, and it describes training with simulated quantization to preserve accuracy. The consequence is a smaller, cheaper model, but accuracy is a measured result rather than a guarantee. The build sequence is therefore local: baseline, quantize, re-measure accuracy, then measure latency and memory on the target hardware. That order matters more than any single tool choice, because each step can invalidate the one before it.
+The two sources also differ in what they let you compare. A benchmark suite answers a narrow question — how fast does this workload run under these rules — and its result is reproducible only within those rules. The quantization scheme answers a different question — how can this network be represented so integer hardware can run it — and its accuracy claim is conditional on the co-designed training. Conflating the two produces the familiar slide where a benchmark throughput is presented as a product promise. Keeping them separate is the discipline the decision test enforces.
 
-## A worked example
+## What is the one first-hand artifact here?
 
-The following is hypothetical and illustrative. A team wants an image classifier on a low-power embedded device with a fixed latency budget. Three checks decide the release. First, workload fit: does the benchmark task match the input size and classes the product actually uses? Second, accuracy: after integer quantization, does the model stay within an agreed tolerance of the floating-point baseline on the classes that matter? Third, device fit: on the target hardware, do measured latency and peak memory fit the budget with headroom? The review shows that memory fits but one class loses accuracy. The team retrains with simulated quantization for that class and repeats the measurement, recording the device firmware and runtime version alongside the result so another reviewer can reproduce it. The outcome is a validated compression decision, not a benchmark score copied from a report.
+The author built a local research agent with an offline fallback and SQLite checkpoints. That is the only first-hand artifact in this article. It is a real decision under uncertainty — keep working when the remote service is unreachable, and persist state so a restart does not lose progress. It is not an on-device model benchmark.
 
-## Evidence status
+The fallback had three parts worth copying. A trigger: the remote service could not be reached. A local path: the agent continued with reduced capability rather than stopping. And a durable record: SQLite checkpoints let a later run resume instead of restarting. That is a decision with an observable failure mode and a recovery mechanism, which is more than most model notes contain. But it says nothing about how fast a local model runs, how accurate it is, or whether quantization would help. Those questions were not part of the build, and no result for them is claimed here.
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| MLCommons maintains benchmarks with defined workloads, metrics and rules | `source-reported` | MLCommons Benchmarks | 2026-11-18 | A benchmark suite or its rules are updated |
-| Integer-only quantization uses scale and zero-point and can be trained with simulated quantization | `source-reported` | Jacob et al., 2018 | 2026-11-18 | New quantization guidance supersedes the method |
-| A benchmark result transfers to a product only when workload and device match | `inferred` | Derived from the sources | 2026-11-18 | Target hardware or workload changes |
+## What does the llms-full.txt decision add?
 
-The first two rows restate what the sources state directly and change when those sources are updated. The third row is an inference about transferability, not a claim made by either source. It deserves the most scrutiny, because a convenient benchmark number is easy to reuse in contexts the benchmark was never designed to represent.
+A separate, documented tradeoff sharpens the pattern: llms-full.txt was assembled on each request, and the decision was to move that assembly to build time. Per-request work costs bandwidth and time on every fetch; build-time work costs staleness between builds. Neither choice is free, and neither is a benchmark result.
 
-## What it cannot do
+The parallel is about where work happens, not about model quality. Assembling a large text file per request pays a cost on every fetch and makes availability depend on the request path; assembling it at build time pays once and leaves a static artifact that can be served predictably, at the price of staleness until the next build. On-device inference moves computation toward the user for similar reasons — availability and predictable cost — while giving up central control. The site's own analysis of [llms.txt and llms-full.txt](/articles/llms-txt-robots-txt-and-ietf-drafts-sorting-ai-file-formats-by-evidence) ranks the evidence behind that decision. The analogy is a decision aid only; it is not evidence that a model will fit or run fast.
 
-Neither source tells a team what accuracy is good enough for a product. Benchmarks define how to measure a workload; quantization defines how to shrink a model. Neither defines the tolerance an application can accept. That is a product decision, and it must be made before compression begins or the resulting model cannot be judged.
+## What can you honestly claim without a device benchmark?
 
-The hidden cost is validation work. Quantization often needs calibration or retraining, and both require data and compute. Accuracy must be checked class by class, because an average can hide <Mark>a serious loss on a small group</Mark>. Runtime versions, drivers, and device revisions all affect results, so the measurement has to be repeated when any of them changes. Calibration data also has to represent the cases the product will see, or the reported accuracy will be flattering in exactly the wrong way. The cost is recurring, not a one-time conversion.
+You can claim the method and the decision, not the outcome. This article reports no on-device latency, no accuracy measurement, and no quantization result measured by the author. The table below marks how each claim is known. The defensible claim is that a procedure exists for testing a model on the target device; the test has to be run.
 
-A score obtained under defined conditions can look excellent while the product misses its latency target on the actual device.
+| Claim | Status | Basis |
+| --- | --- | --- |
+| Benchmark suites define workloads, datasets, and rules | `source-reported` | MLCommons benchmark documentation |
+| Integer-only inference needs co-designed training to preserve accuracy | `source-reported` | Jacob et al., 2018 |
+| The author built an offline fallback with SQLite checkpoints | `first-hand` | The local research agent |
+| Moving llms-full.txt assembly to build time trades cost for staleness | `documented decision` | 22 Nov 2026 migration note (linked analysis above) |
+| A benchmark result predicts your product only if task and device match | `DERIVED` | Inference from the sources |
+| A plausible device budget is a planning input, not a measurement | `ASSUMED` | Illustrative only |
 
-<Trap>
-The main failure mode is chasing a benchmark number.
-</Trap>
+Here `source-reported` means the source states it; `first-hand` is the artifact built by the author; `documented decision` is a real change reported in the site's notes; `DERIVED` is this article's inference; `ASSUMED` is a planning input. None of the last three is a measurement of a model on a device. Read the table as a ledger of what is known and how it is known, not as a results section.
 
-Integer-only arithmetic also assumes support in the hardware and runtime, and not every operation maps cleanly to it. A model may need mixed precision or a rewritten operator, which changes the very thing that was measured.
+The labels matter because a confidence word can masquerade as a measurement. Saying a result is source-reported is not the same as saying it was reproduced here, and saying a budget is assumed is not the same as saying it was achieved. The offline fallback is the one row that comes from something the author actually built, and even that row is about continuity of service rather than model performance. A reader who keeps those categories distinct will not walk away with a number they believe they saw.
 
-The boundary is in what the sources cover. They do not specify how to measure sustained power, thermal throttling, or operating system scheduling on a phone, and they do not cover deployment, versioning, or rollback of an on-device model. A benchmark suite also defines its own categories; a workload outside those categories has no ready-made comparison. Neither source covers how a model is signed, distributed, or rolled back once it is on a user's device. Those gaps must be filled locally.
+## Where does this method stop?
 
-The build therefore needs review at each handoff. Record the hardware, runtime, model version, and quantization settings alongside every result, and name a recheck condition for each. Without that record a later change looks like an improvement when it is only a different setup, and a result without its setup is hard to challenge and just as hard to trust. Review is especially important after a device refresh, because the constraint set can move under a model that has not changed.
+The sources tell you how to measure a workload and how to shrink a model. They do not tell you what accuracy is good enough, how to handle sustained power or thermal throttling, or how to roll out a model update. Those gaps are product and operations decisions, and they stay local to the team shipping the feature.
 
-<PullQuote>
-The counterargument that quantization is fair for fitting a model on a device is incomplete when the accuracy loss falls on a class the benchmark barely represents.
-</PullQuote>
+A tolerance has to be agreed before compression begins. If a team cannot say which accuracy loss would block release, the quantized model cannot be judged. Per-class checks matter more than an average, because a small class can absorb damage that the headline number hides. Calibration data must resemble the cases the product sees. Runtime versions, drivers, and device revisions all move results, so a passing measurement is tied to a specific setup and must be repeated when any of them changes. The offline fallback illustrates the discipline: it recorded enough state to be resumable. A device measurement needs the same record.
 
-## A decision test
+## What is a defensible decision test?
 
-1. Define the on-device task, target device, and latency budget.
-2. Pick a benchmark workload that matches the task and input size.
-3. Record a floating-point accuracy baseline per class.
-4. Apply integer quantization and re-measure accuracy per class.
-5. Measure latency and peak memory on the target device.
-6. Compare against the product budget, not only the benchmark result.
-7. Record hardware, runtime, model version, and a recheck condition.
+Define the task, target device, and a rejection threshold before choosing a model. Match a benchmark workload to the task, record a baseline, compress, then re-measure on the device. Record hardware, runtime, firmware, and model version with every result, and name the condition that triggers a recheck.
 
-<KeyPoint>
-A compression choice earns its place only when it survives measurement on the device that will run it.
-</KeyPoint>
+1. Define the task, target device, and a rejection threshold before choosing a model.
+2. Pick a benchmark workload whose input and classes match the task.
+3. Record a floating-point baseline, per class where classes matter.
+4. Compress, then re-measure on the target device, not on the benchmark host.
+5. Record hardware, runtime, firmware, and model version with every result.
+6. Compare against the product budget and the rejection threshold, not only the benchmark.
+7. Name the recheck condition and revisit when hardware, runtime, or task changes.
 
-The test keeps benchmark results in their proper role as a comparison tool rather than a promise, and it leaves a record a reviewer can reproduce. For further reading, see [AI Risk Assessment: A Pre-Deployment Checklist](/articles/ai-risk-assessment-a-pre-deployment-checklist).
+This keeps benchmark results in their role as a comparison tool. For the failure modes that appear after a model is deployed, see [On-device Inference Mistakes to Avoid](/articles/on-device-inference-mistakes-to-avoid); for the broader pre-deployment check, see [AI Risk Assessment: A Pre-Deployment Checklist](/articles/ai-risk-assessment-a-pre-deployment-checklist). The honest outcome of this article is a test you can run, not a number you can quote.
 
 ## References & Further Reading
 
-- MLCommons, 2026. [Benchmark work | Benchmarks - MLCommons](https://mlcommons.org/benchmarks/) — Open, comparable hardware and software performance measurements.
-- Jacob et al., 2018. [Quantization and Training of Neural Networks for Efficient Integer-Arithmetic-Only Inference](https://arxiv.org/abs/1712.05877) — Integer-only inference and why it needs a quantisation-aware training procedure.
+- MLCommons, [Benchmark work | Benchmarks - MLCommons](https://mlcommons.org/benchmarks/) — Suites defined by workloads, datasets, rules, and metrics, including Edge, Mobile, and Tiny inference.
+- Benoit Jacob et al., 2018. [Quantization and Training of Neural Networks for Efficient Integer-Arithmetic-Only Inference](https://arxiv.org/abs/1712.05877) — Integer-only inference and the co-designed training procedure.
+- Google, [Model optimization | LiteRT](https://www.tensorflow.org/lite/performance/model_optimization) — Official guidance on size, latency, accelerator compatibility, and the unpredictability of accuracy changes.
+- Jeremy Howard, [The /llms.txt file, v2](https://llmstxt.org/) — The proposal and its stated expectation that llms.txt serves inference rather than training.

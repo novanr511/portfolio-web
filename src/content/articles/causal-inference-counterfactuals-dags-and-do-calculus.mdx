@@ -1,106 +1,83 @@
 ---
 title: "Causal Inference: Counterfactuals, DAGs, and Do-Calculus"
-description: "What would have happened if? Causal inference answers it, but only under assumptions you can state. Learn the design logic and where the methods stop."
-date: 2026-11-16
+description: "What would have happened if? Causal inference answers under stated assumptions. Learn the design logic, the graph, and where identification fails."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Causal Inference
-  - Statistics
-  - Experimental Design
-  - Data Science
+  - Evaluation
+  - Machine Learning
+  - Data Engineering
 ---
 
-<Lead>
-Correlation tells you that two things move together. It does not tell you that moving one would change the other, and in a business decision that difference is the whole question. Causal inference is the machinery for the counterfactual question — what would have happened to this outcome if we had done something else — and its most important property is that the answer is only as good as the assumptions you can state out loud.
-</Lead>
+A price change is followed by a churn spike. The chart is real, but "did the change cause the spike?" is a different question, and a regression line does not answer it. I have not run a causal experiment, and no effect estimate here came from one. My first-hand artifacts are a retrieval agent with a `number_audit` and a monthly Bitcoin study with a frozen holdout: evidence-discipline exercises from other domains, not causal findings. Every number below is ASSUMED, DERIVED, or source-reported from a named source.
 
-**Direct answer:** Causal inference asks the "what if" question by combining a causal model with an identification strategy that connects it to observable data. The design logic is to specify the intervention you want, write down the assumptions required to answer it from the data you have, and check whether those assumptions are defensible. The formal machinery — graphs, do-calculus, adjustment — is what makes those assumptions explicit and checkable. Where identification fails, no method rescues you; the honest output is "this question is not answerable with this data".
+## What is a counterfactual question?
 
-<Figure src="/images/articles/inline/causal-inference-counterfactuals-dags-and-do-calculus-1.png" alt="A four-step flow: specify the intervention, draw the causal graph, check identification, then state the assumption." caption="Conceptual: graphs and do-calculus make assumptions checkable. Many questions cannot be answered from observational data, no matter how sophisticated the method." />
+A counterfactual asks what would have happened to this outcome under an intervention different from the one observed. That differs from an average treatment effect across a population: Charpentier, Flachaire and Gallic note that an ATE is often uninformative when the question concerns a specific individual. A larger sample cannot fix a difference in the estimand.
 
-## The question, and why the average is often not enough
+The distinction is in the paper's own framing, source-reported from the abstract: many problems take the form "what would have happened if...?", illustrated there by a question about surgery and skin colour. The authors argue that a conditional average treatment effect is closer to what such a question asks, and they use optimal transport to handle covariates that the intervention itself changes. Their example is deliberately uncomfortable, which is the point: the estimand matters more than the sample size.
 
-Zhang et al. state the question in its general form: "many problems ask a question that can be formulated as a causal question: 'what would have happened if...?'" Their example is deliberately uncomfortable: "would the person have had surgery if he or she had been Black?"
+For a business, "what is the average lift of a discount?" is a population question; "what would this customer have done without the discount we sent?" is a question about one unit. More customers do not convert the second into the first. [Correlation vs Causation: The Most Common Mistake in Data Analysis](/articles/correlation-vs-causation-the-most-common-mistake-in-data-analysis) covers the error of treating the observed association as the answer.
 
-They then make a distinction that changes how you should frame a question. "To address this kind of questions, calculating an average treatment effect (ATE) is often uninformative, because one would like to know how much impact a variable (such as skin color) has on a specific individual."
+## How do you design the trial you wish you had run?
 
-This is the difference between two genuinely different requests. "What is the average effect of the intervention across the population?" is a well-posed statistical question with a well-known answer shape. "What would have happened to *this* customer if we had offered the discount?" is a counterfactual question about a single unit, and the answer is not the average. No amount of sample size fixes this: it is <Mark>a difference in estimand, not in precision</Mark>.
+Target trial emulation starts by specifying the randomized trial you would have run: eligibility, treatment strategies, time zero, follow-up, outcome, contrast and analysis plan. Only then do you ask whether observational data can approximate it. Writing the specification first forces confounding and selection to surface while you can still change the design.
 
-Most business questions are the second kind, which is why "run an A/B test" is the honest answer when you can and "model it from observational data" is the compromised one.
+Hernán and Robins frame this as a design problem rather than a statistical trick. Their published position, source-reported from the [Harvard Chan profile](https://www.hsph.harvard.edu/miguel-hernan/causal-inference-book/), is that observational data are combined with mostly untestable assumptions and statistical methods to emulate hypothetical randomized experiments, and that well-defined causal questions come first. They also state that when time-varying confounders affected by prior treatment are suspected, conventional regression is not an appropriate tool because its assumptions conflict with that knowledge.
 
-## The design logic: specify the trial you wish you had run
+The specification exposes two failure modes. Confounding means treatment and outcome share a cause, so the association mixes the effect with that cause. Selection and time mean that who is observed, and when, is not random — a treatment can change who survives to appear in the data. Time zero and follow-up definitions are chosen in the design, not after the dataset is inspected. That is how immortal-time bias enters: a period during which a person could not have experienced the outcome is accidentally counted as exposed time.
 
-Hernán and Robins' framing is the most useful available, because it turns causal inference into a design problem rather than a statistical trick. Their approach — <Mark>target trial emulation</Mark> — asks you to specify the hypothetical randomised trial you would have run, then to construct from observational data the closest analogue of it.
+## Where do the assumptions live?
 
-The specification has parts you already know from randomised trials: eligibility criteria, treatment assignment strategies, assignment date, follow-up start, outcome, causal contrast, and analysis plan. The contribution is the discipline of writing them down before you look at the data, because the specification forces you to confront the assumptions that an observational analysis otherwise hides.
+In the graph. Peters, Janzing and Schölkopf treat variables as nodes and causal relationships as directed edges in a DAG; confounders are common causes, mediators lie on the path, colliders are common effects. The graph determines which adjustment sets are valid and makes the do-calculus rules for intervention applicable. Changing one edge can change the answer.
 
-The value of the exercise is that it exposes the two failure modes that sink observational causal claims:
+The textbook treatment — [Elements of Causal Inference](https://mitpress.mit.edu/9780262037310/elements-of-causal-inference/), listed in the registry with its publisher's deep URL — is the standard reference for this machinery. Its value is not notation for its own sake. It converts a vague worry into a finite question: which variables must be adjusted for, and which must be left alone? Adjusting for a collider or a mediator can introduce bias rather than remove it, and no estimator protects a wrong graph.
 
-- **Confounding.** The treatment and the outcome share a common cause, so the observed association mixes the treatment's effect with the cause's effect.
-- **Selection and time.** Who is observed, and when, is rarely random, and the treatment changes who survives to be observed.
+The "do" operator earns its place here. Seeing that a variable took a value is not the same as setting it, and the graph makes the difference operational: an interventional distribution is computed on a modified graph. In practice the harder question is whether the assumed graph is defensible and whether the effect is identified under it. The calculus is mechanical once those judgements are made. A graph drawn by the analyst is still an assumption, and no test inside the framework certifies it.
 
-A target trial specification makes both visible at the point where you can still do something about them: by choosing eligibility criteria that make treatment groups comparable, by using time-zero and follow-up definitions that avoid <Mark>immortal-time bias</Mark>, and by stating explicitly which confounder adjustment you are relying on.
+## What happens when identification fails?
 
-## The graph is where the assumptions live
+When a confounder is unmeasured, methods that assume no hidden confounding bias are invalid for that data. Ying, Cui and Tchetgen Tchetgen write that unmeasured confounding may invalidate most commonly used methods, then use observed covariates as imperfect proxies to recover identification. The alternatives are proxy assumptions, bounds, sensitivity analysis, or the statement that the effect is not identified.
 
-Peters, Janzing and Schölkopf's textbook is the standard reference for the formal treatment, and its structure is what matters here. The graph is the object on which the analysis happens:
+Their [paper](https://arxiv.org/abs/2204.13144), source-reported from the abstract, targets marginal counterfactual survival curves under right-censoring and extends a proximal causal inference framework rather than assuming no unmeasured confounding. The authors also state their own caveat: their proximal inverse-probability-weighted estimator relies on a parametric model for a treatment confounding bridge function and may be sensitive to model misspecification. A method that relaxes one assumption can add another.
 
-- **Variables** are nodes; **causal relationships** are directed edges, forming a DAG.
-- **Confounders** are common causes; **mediators** lie on the path from cause to effect; **colliders** are common effects.
-- The graph determines which adjustment sets are valid, and it is what makes the do-calculus — the rules for answering "what if I intervened on X?" — possible.
+Read this as a design constraint. If a confounder is unmeasured, the options are to collect data that would measure it, to narrow the question until it is identified, or to decide under stated uncertainty. Choosing a more elaborate estimator is not one of the options, because its sophistication is invisible in the reported number while the assumption is not. The source-reported Bitcoin holdout shows the same habit: 91.7% accuracy with an edge of 0.0 led to no tradability claim, because execution evidence was missing. I ran no causal experiment.
 
-The single most valuable property of the graph is that it turns a vague worry ("there might be confounding") into a specific, checkable, and finite problem: which variables must I adjust for, and which must I *not* adjust for? Adjusting for a collider or a mediator introduces bias rather than removing it, and no amount of statistical technique protects you from a wrong graph.
+## How is a causal claim different from a leakage-free model?
 
-This is also where the "do" notation earns its keep. Intervening on a variable is not the same as observing it, and the graph makes the difference operationally explicit. In practice, the important question is rarely the calculus; it is whether the graph you assumed is defensible, and whether the question is identified given that graph.
+Leakage is a modelling error: information unavailable at prediction time entered the build. Confounding is a design problem: treatment and outcome share causes, and no pipeline audit removes them. Scikit-learn's [common pitfalls](https://scikit-learn.org/stable/common_pitfalls.html) calls leakage using information unavailable at prediction time. Splitting first fixes the first; the second may be unfixable with your data.
 
-## Where identification fails
+The scikit-learn page is specific about the mechanism: preprocessing that is fitted on the full dataset lets test information influence the model, and the fix is to split before fitting and to use a pipeline so that transformations learn only from training data. That is an engineering bug with a procedural remedy. Confounding has no equivalent command to run; the shared cause exists whether or not the pipeline is clean.
 
-<KeyPoint>
-The honest boundary of causal inference is that many questions cannot be answered from observational data, no matter how sophisticated the method.
-</KeyPoint>
+Confusing the two is expensive in both directions. Treating confounding as leakage leads to adding features and calling the result progress. Treating leakage as confounding leads to invoking identification assumptions when the actual problem is a contaminated split. [Model Monitoring: Detecting Drift, Bias, and Performance Degradation](/articles/model-monitoring-detecting-drift-bias-and-performance-degradation) treats the prediction-side checks; [Recommender Systems: Collaborative Filtering, Content-Based, and Hybrid Approaches](/articles/recommender-systems-collaborative-filtering-content-based-and-hybrid-approaches) shows how easily an offline score can reflect exposure rather than preference.
 
-Fan et al. make the point in the context of a specific method, and it generalises: "a key challenge to drawing such inferences in observational settings is the possible existence of unmeasured confounding, which may invalidate most commonly used methods that assume no hidden confounding bias."
+## What does a worked discount example show?
 
-Read that as a design constraint rather than a method complaint. If a confounder is unmeasured, then methods that assume no hidden confounding bias are simply invalid for your data. What remains is not a weaker version of the same estimate — it is a different kind of claim: an assumption-dependent sensitivity analysis, a partially identified bound, or an honest statement that the effect is not identified.
+A hypothetical discount offer shows why a raw gap is not an effect. ASSUMED: 600 of 1,000 customers take it; repurchase is 30% for takers and 20% for non-takers, a DERIVED 10-point gap. ASSUMED: prior-year purchase predicts both taking and repurchase. Adjusting for it gives DERIVED zero effect. No offer was made; these are invented inputs.
 
-The practical implication for planning is important. If a decision hinges on an effect that your data cannot identify, the options are to collect the data that would (a randomised trial, an instrument, a natural experiment), to narrow the question so it becomes identified, or to make the decision under explicit uncertainty.
+The arithmetic is the whole lesson. ASSUMED: repurchase of 180 takers and 80 non-takers, giving the DERIVED rates of 30% and 20%. ASSUMED: prior-year purchase appears in 480 of 600 takers, or 80%, and in 160 of 400 non-takers, or 40%. ASSUMED: repurchase is 35% for customers with a prior purchase and 10% for those without, regardless of the offer. DERIVED expected repurchase among takers is 0.8 × 35% + 0.2 × 10%, or 30%; among non-takers it is 0.4 × 35% + 0.6 × 10%, or 20%. The observed 10-point gap is reproduced exactly by the mix of prior purchasers, so the conditional difference is DERIVED 0 points.
 
-<Trap>
-Choosing a more elaborate method instead is the failure mode, because the sophistication of the method is invisible in the result while the assumption is not.
-</Trap>
+The graph tells you which variable to stratify by before the arithmetic does. If an unmeasured factor such as purchase intent also drives both taking and repurchase, even the DERIVED zero is not identified; that is where the proxy and sensitivity machinery from the survival-curve paper would be needed. A confidence interval around the raw 30% versus 20% comparison, of the kind discussed in [Confidence Intervals and P-Values](/articles/confidence-intervals-and-p-values), would quantify precision around the wrong estimand. Nothing here was measured.
 
-## The difference between a causal claim and a leakage-free model
+## What is the honest boundary before a causal claim ships?
 
-Two kinds of bias get confused constantly, and the confusion is expensive in both directions.
+State the estimand in one sentence with population, intervention, comparator and horizon. Write the target trial before looking at outcomes, draw the DAG and mark variables you will not adjust for, check immortal time and selection, name the identifying assumption and what breaks it. When the decision is important, prefer a randomized design.
 
-**Leakage** is a modelling error: information that would not be available at prediction time was used in building the model. The fix is procedural — split first, fit nothing on the future — and it is described exactly that way in scikit-learn's guidance: "Data leakage occurs when information that would not be available at prediction time is used when building the model."
+1. State the estimand in one sentence: population, intervention, comparator, time horizon.
+2. Write the target trial first, then list every way the observational data differs from it.
+3. Draw the DAG, mark the confounders you adjust for and the colliders or mediators you leave alone.
+4. Check time zero, follow-up and selection for immortal-time bias.
+5. Name the identifying assumption and state what happens to the conclusion if it is false; add a sensitivity analysis.
+6. Prefer a randomized design when the decision warrants it; observational identification is the fallback.
+7. Do not report a population average for a question about an individual, and say what the method cannot deliver.
 
-**Confounding** is a design problem about the world: the treatment and the outcome share causes, and no amount of clever modelling removes that from the data.
+The honest limitation can feel paralysing. A DAG is drawn by the analyst, target trial emulation remains an approximation, and the alternatives to a failed identification — bounds, sensitivity ranges, "not answerable with these data" — may give a decision-maker no single magnitude to act on. When a choice must be made now, a coarse estimate with its assumptions written down may be more useful than a refusal. That is a decision about risk tolerance, not a reason to call an unidentified effect identified. The distinction is between reporting an assumption-dependent range and reporting a number as if the data proved it.
 
-The practical difference: leakage is an engineering bug you can find by auditing the pipeline, and it is always fixable. Confounding may be unfixable with the data you have. Treating a confounding problem as if it were a leakage problem leads you to add features and call it progress; treating a leakage problem as confounding leads you to invoke assumptions instead of fixing the split.
-
-## A checklist for a causal claim before it ships
-
-1. **State the estimand in one sentence,** including the population, the intervention, the comparator, and the time horizon. If it takes a paragraph, it is not yet specified.
-2. **Write the target trial first.** Eligibility, assignment, time zero, outcome, contrast. Then say how your observational data differs from it — every difference is an assumption you must defend.
-3. **Draw the DAG,** even roughly, and mark the confounders you will adjust for and the ones you will deliberately leave alone. If the graph is impossible, the question is probably not identifiable.
-4. **Check for immortal time and selection,** the two biases that target trial specification is designed to surface.
-5. **State the identifying assumption explicitly** and say what happens to the conclusion if it is false. A sensitivity analysis is the minimum honest accompaniment.
-6. **Prefer the randomised design when the decision is important enough.** Causal inference from observational data is the fallback, not the first choice, and the target trial specification tells you what a randomised version would have to look like.
-7. **Do not report an average effect for a question about an individual.** If that is what is being asked, say what the method can and cannot deliver.
-
-For the evaluation-design counterpart — how to make a split that supports a causal or predictive claim — see [Model Monitoring](/articles/model-monitoring-detecting-drift-bias-and-performance-degradation) and [Recommender Systems](/articles/recommender-systems-collaborative-filtering-content-based-and-hybrid-approaches).
-
-## A counterargument
-
-There is a practical objection to this rigorous framing: its honesty can be paralysing. The article is right that a DAG makes assumptions explicit, but the graph is drawn by the analyst, and no test inside the framework validates it - Hernan and Robins' target trial emulation is still an observational approximation whose credibility rests on the very comparability assumptions it asks you to write down. Fan et al.'s warning about unmeasured confounding leads to the correct conclusion that the effect may be unidentified, yet the alternative the article offers - bounds, sensitivity analysis, "not answerable with this data" - gives a decision-maker no actionable magnitude. When a business must choose now, a coarse estimate with stated assumptions may dominate a principled refusal.
-
-<PullQuote>
-The discipline of stating assumptions is a real contribution, but treating identification failure as a hard stop conflates what the data can prove with what a decision requires.
-</PullQuote>
+The discipline is worth keeping precisely because it survives that objection. Say which quantity you want, which assumptions make it recoverable, and which ones you cannot defend. The answer may be a number, a range, or no answer at all — and the last of those is a result, not a failure.
 
 ## References & Further Reading
 
-- Miguel A. Hernán and James M. Robins, 2020. [Causal Inference: What If](https://www.hsph.harvard.edu/miguel-hernan/causal-inference-book/) — Hernan and Robins on target trial emulation, g-methods, and the design of observational studies.
-- Jonas Peters, Janzing, and Schölkopf, 2017. [Elements of Causal Inference](https://mitpress.mit.edu/9780262037310/elements-of-causal-inference/) — A textbook treatment of graphical causal models, identification, and the do-calculus.
-- Yingying Fan et al., 2022. [Proximal Causal Inference for Marginal Counterfactual Survival Curves](https://arxiv.org/abs/2204.13144) — Why unmeasured confounding invalidates methods that assume no hidden confounding bias.
-- Kun Zhang et al., 2023. [Optimal Transport for Counterfactual Estimation: A Method for Causal Inference](https://arxiv.org/abs/2301.07755) — Why an average treatment effect can be uninformative when the question is about an individual.
+- Miguel A. Hernán and James M. Robins, 2020. [Causal Inference: What If](https://www.hsph.harvard.edu/miguel-hernan/causal-inference-book/) — Hernán and Robins on target trial emulation, g-methods, and the design of observational studies.
+- Jonas Peters, Janzing, and Schölkopf, 2017. [Elements of Causal Inference](https://mitpress.mit.edu/9780262037310/elements-of-causal-inference/) — A textbook treatment of graphical causal models, identification, and the do-calculus; the publisher's deep URL from the source registry.
+- Andrew Ying, Yifan Cui, and Eric J. Tchetgen Tchetgen, 2022. [Proximal Causal Inference for Marginal Counterfactual Survival Curves](https://arxiv.org/abs/2204.13144) — Unmeasured confounding, proxy-based identification, and the sensitivity of a bridge-function model.
+- Arthur Charpentier, Emmanuel Flachaire, and Ewen Gallic, 2023. [Optimal Transport for Counterfactual Estimation: A Method for Causal Inference](https://arxiv.org/abs/2301.07755) — Why an average treatment effect can be uninformative for an individual counterfactual, and how transport is used instead.

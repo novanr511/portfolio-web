@@ -1,89 +1,68 @@
 ---
 title: "How to Get Lazy Loading Right"
-description: "Lazy loading defers resources until needed. See the mechanism, its link to Core Web Vitals, a worked example, and the limits that decide when it helps or hurts."
-date: 2026-11-18
+description: "A decision framework for deferring images: what verified next/image attributes and the Maison WebP change show, and why no LCP, CLS, latency or bandwidth result was measured."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Technology
   - Web Performance
-  - Lazy Loading
-  - Verified
+  - Technical SEO
+  - Evaluation
 ---
 
-<Lead>
-Lazy loading is often described as a free performance win: defer an image or a script until it is needed, and the page gets faster. In practice the technique moves work in time rather than removing it, and badly timed deferral can make the metrics it is meant to improve worse. The real problem is deciding which resources to defer, when to load them, and how to prove the change helped.
-</Lead>
+Lazy loading is usually sold as a free win: defer an image, and the page gets faster. The honest version is narrower. Deferral moves when a request happens; it does not remove the request, and it can push the metric you care about in the wrong direction. This site is a useful test case because it ships several concrete image choices — explicit sizes and fetch priority on the home portrait, and a WordPress theme whose artwork was converted to WebP. Those are facts about source and files. This article captured no Largest Contentful Paint value, no Cumulative Layout Shift score, no latency trace and no bandwidth measurement, so none of those results are claimed here.
 
-**Direct answer:**
+## What does lazy loading actually change?
 
-<KeyPoint>
-Lazy loading is a design pattern that postpones loading a resource until the moment it is needed, commonly applied to below-the-fold images and iframes.
-</KeyPoint>
+It changes when a resource is requested, not whether it is eventually needed. MDN describes it as loading non-critical resources only when required, usually near a viewport intersection. A visitor who scrolls the whole page still downloads the same bytes. The decision is therefore about early traffic and metric timing, not about a permanent reduction in page weight.
 
-It reduces initial payload and bandwidth, but it must be reconciled with Core Web Vitals, because deferring the largest contentful paint or shifting layout to insert a deferred image can damage LCP and CLS.
+The native mechanism is the `loading="lazy"` attribute on images and iframes; a JavaScript Intersection Observer can implement the same idea for other resources and for older browsers. Deferring a script or stylesheet is a different lever from deferring a below-the-fold image, because the former can shorten the critical rendering path while the latter mostly reorders network traffic. Either way, the browser still has to fetch the bytes when the element comes into view.
 
-**Delta:** This article adds a decision framing beyond the sources: it maps lazy-loading placement to Core Web Vitals risk, with claim status explicit.
+That distinction decides how you judge the technique. A smaller initial request is a real observation, but it is not the same as a faster experience, and it is not the same as less bandwidth over a full visit. Without field or lab metrics you can say what the markup instructs; you cannot say what a visitor felt. A JavaScript observer adds a script and logic that run on the main thread, so native deferral is preferable where it covers the case. Browsers also revise their native loading heuristics, which is another reason to recheck the decision rather than inherit it. The framing for that kind of ranking under uncertainty is set out in [Core Web Vitals: A Decision Framework](/articles/core-web-vitals-a-decision-framework).
 
-## The mechanism
+## What image choices are actually present on this site?
 
-Lazy loading is a design pattern that delays initialization of a resource until the point at which it is actually needed. In web pages the usual targets are images, iframes, and scripts that sit below the fold or behind an interaction. The native loading="lazy" attribute on image and iframe elements gives the browser the signal to defer, while JavaScript observers can implement the same idea for other resources. The practical consequence is that the browser <Mark>spends its early bandwidth on what the user can see first</Mark>, which is why the pattern is associated with smaller initial page weight and lower data use.
+The home portrait uses next/image with `loading="eager"` and `fetchPriority="high"`; article figures set explicit width, height and their own `sizes`. In the Maison theme, seven PNGs were converted to WebP, taking the asset folder from roughly 29 MB to about 500 KB, with explicit dimensions, below-fold lazy loading and `decoding="async"`.
 
-<Figure src="/images/articles/inline/how-to-get-lazy-loading-right-1.png" alt="A five-step flow: find deferral candidates, exclude a likely LCP element, reserve image dimensions, measure LCP and CLS, then keep deferral where it helps." caption="Conceptual: deferral is a hypothesis validated against LCP and CLS, not a free win." />
+Separate the layers. The portrait attributes are source-level facts, verified in the component: eager loading disables deferral, a high fetch priority is a hint, and `sizes` tells the browser the rendered width. Its exact value is `sizes="(max-width: 640px) 150px, 250px"`, while the figure component sets intrinsic width and height and `sizes="(max-width: 672px) 100vw, 672px"`. The Maison change is a file-level fact: the same seven images stored as WebP occupy far less disk space than the PNG originals, and the theme marks below-fold images lazy while giving the hero a high priority.
 
-Web Vitals define what "faster" should mean for a page. Largest Contentful Paint measures when the main content appears, Interaction to Next Paint measures responsiveness to input, and Cumulative Layout Shift measures visual stability. These three outcomes bound the benefit: a deferral is only a win if it improves or leaves intact the metric the user actually feels. Lazy loading interacts most directly with LCP and CLS, so those are the two that deserve scrutiny before a change ships.
+Neither layer is a performance result. The MB-to-KB comparison is a file-size change, not a measured transfer saving — no bandwidth measurement was taken. No LCP or CLS figure is attached to the portrait or the theme. It is tempting to read those numbers as a speed improvement, but the honest statement is that the bytes on disk are smaller and the markup carries certain hints. [How to Evaluate Image Optimization](/articles/how-to-evaluate-image-optimization) makes the same separation between an implementation choice and a measured effect.
 
-The interaction with LCP is the central trade-off. If the element that becomes the largest contentful paint is itself deferred, the browser waits for the scroll or the observer before fetching it, and LCP is pushed later. That is the failure mode most often seen when teams lazy load a hero image. The practical rule that follows is to <Mark>exclude above-the-fold and likely-LCP candidates from deferral</Mark>, even when a generic rule would otherwise catch them. A blanket rule is simpler to write but harder to defend once LCP is measured.
+## Why does the LCP element decide the deferral?
 
-The interaction with CLS is quieter but equally real. An image that loads late without reserved dimensions collapses the space it occupies, then expands it when the bytes arrive, producing a layout shift. Reserving intrinsic size with width and height attributes prevents that shift. The broader consequence is measurement: because deferral changes when bytes are requested, the only reliable way to know whether a change helped is to <Mark>measure field or lab Core Web Vitals before and after</Mark>, rather than assuming that a smaller initial request is always better.
+Largest Contentful Paint measures when the largest visible element renders. If that element is lazy-loaded, the browser waits for the intersection before fetching it, pushing the metric later. Google's optimization guide says never to lazy-load the LCP image, and suggests a high fetch priority instead. This site's portrait is marked eager and high priority, but no LCP value was captured.
 
-## A worked example
+That is a rule about which element, not a blanket rule against deferral. Web Vitals defines LCP, INP and CLS as field-measurable outcomes, with LCP describing loading; a lazy hero adds a wait before the resource is even discovered, which lands in the resource-load-delay phase. The portrait's eager setting removes that particular wait, and its priority hint asks the browser to schedule the request early. Neither fact tells you the resulting LCP on a real connection.
 
-The following is hypothetical and illustrative. A product listing page had a hero banner and a grid of twenty thumbnails, and the team deferred every image with a single rule. Three checks were applied. First, the hero was checked against the likely-LCP rule and found to be deferred, so it was excluded from lazy loading. Second, the thumbnail grid was checked for reserved dimensions and found that width and height were absent, so placeholders with a fixed aspect ratio were added. Third, Core Web Vitals were measured in the lab before and after, with LCP and CLS as the decision metrics. The outcome was a lower CLS and an earlier LCP once the hero was eagerly loaded, while the deferred thumbnails still cut initial bandwidth. The team kept the deferral for thumbnails and removed it for the hero.
+Note also that a priority hint is a request to a scheduler, not an instruction. Next.js documents that `fetchPriority` alone does not disable lazy loading; `loading="eager"` is what does. So the portrait carries both, for two different reasons. Whether the hint changes anything observable would need a wire trace and real-user data, neither of which was captured here; [HTTP Priority Headers: What Priority Signals Actually Do](/articles/http-priority-header-what-priority-signals-actually-do) examines that boundary.
 
-## Evidence status
+## How do explicit dimensions reduce layout shift?
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| Lazy loading defers a resource until it is needed | `source-reported` | Wikipedia | 2026-11-18 | Definition or native behavior changes |
-| Core Web Vitals include LCP, INP and CLS | `source-reported` | web.dev | 2026-11-18 | The Vitals set or thresholds change |
-| Deferring the LCP element can delay LCP | `inferred` | Derived from the sources | 2026-11-18 | Browser loading heuristics change |
+Width and height let the browser infer an aspect ratio and reserve space before bytes arrive, reducing layout shift when the image renders. Next.js states this purpose for those attributes. The Maison conversion kept explicit dimensions on every image, as do the home portrait and inline figures. No CLS score was recorded here, so no measured effect is claimed.
 
-The first two rows rest directly on the sources: the definition of the pattern and the composition of Core Web Vitals. The third row is an inference drawn by combining them, not a claim stated verbatim. Treat the inferred row as a hypothesis to confirm with measurement on a real page, and revisit each row when browser behavior or the Vitals set changes.
+The mechanism is separate from deferral. A lazy image without reserved dimensions collapses its box, then expands when the bytes land, producing a shift that degrades the visual-stability metric. Reserving the ratio before the scroll happens closes that gap. It is a structural choice you can verify by reading the markup, which is why it is worth making even before any measurement exists.
 
-## What it cannot do
+But a structural choice is still a hypothesis about experience. CLS is one of the Core Web Vitals and is measured in the field; the absence of a score here means the effect is argued from the documented mechanism, not observed on this site. The diagnosis workflow in [Core Web Vitals: Diagnose LCP, INP and CLS](/articles/core-web-vitals-diagnose-lcp-inp-cls) shows where a real trace would be needed to confirm it.
 
-Lazy loading cannot reduce the total amount of data a page eventually needs. It reorders requests, so a user who scrolls the entire page downloads the same images they would have downloaded eagerly. The benefit is concentrated on visitors who leave early, and it largely disappears for visitors who consume the whole page. Treating deferral as a universal data-saving measure overstates what the pattern actually does, and it sets an expectation that measurement will not support on engaged traffic.
+## What does `sizes` do that deferral cannot?
 
-The hidden cost is complexity and observer overhead. Implementing deferral with JavaScript adds a script, an IntersectionObserver or equivalent, and logic for thresholds and fallbacks where native lazy loading is unavailable. That code runs on the main thread and must be maintained as the page evolves. A page that defers too aggressively can also feel fragmented, with images appearing in visible bursts as the user scrolls, trading a bandwidth saving for a perception of incompleteness that no metric captures cleanly.
+The `sizes` value tells the browser how wide an image renders so it can pick a width from a srcset. Next.js warns that without it the browser assumes the viewport width and can download a larger file than needed. Deferral shifts timing; it cannot fix that choice. The portrait and figure `sizes` are width decisions, not deferral ones.
 
-<Trap>
-A specific failure mode is deferring the element that becomes the largest contentful paint.
-</Trap>
+The WebP conversion is a third lever again. It changes the format of the bytes, reducing file size, while `sizes` changes which width is requested and `loading` changes when. Conflating them produces bad advice: converting to WebP does not make lazy loading safer for a hero image, and lazy loading does not compensate for a wrong `sizes` value. Each lever acts at a different point in the request.
 
-Because LCP is driven by the largest visible element, a lazy-loaded hero delays the metric rather than improving it. A related failure is inserting deferred media without reserved space, which produces layout shift as the image arrives. Both failures are invisible in a synthetic test that only checks initial request size, which is why metric-level verification matters more than the pattern itself. A green build tells you nothing about the experience.
+Only one of those points was observed directly here — the file-size change, which is a disk fact. The width decisions are visible in source but were not checked against a network waterfall, and no bandwidth or latency figure was captured. The decision framework for evaluating those levers, without pretending they were measured, is the subject of [How to Evaluate Image Optimization](/articles/how-to-evaluate-image-optimization).
 
-The boundary of the technique is that it is a loading strategy, not a substitute for correct sizing, compression, or caching. A large image served in the wrong format is still large when it finally loads, and it still costs the user bandwidth. Lazy loading also cannot rescue a page whose server is slow, because it does not change time to first byte. The decision to defer belongs alongside responsive images and modern formats, not in place of them, and it should be credited only for the effect it can actually produce.
+## When should you keep deferral and when drop it?
 
-Finally, the choice needs periodic review. Browsers change their native loading heuristics, the thresholds behind Core Web Vitals are maintained by the vendor, and page layouts change as content evolves. A rule that was correct when it was introduced can quietly become wrong when a new hero is added or a template is reflowed. The discipline is to recheck the decision metrics whenever the page structure changes, not once at launch, so that deferral remains a deliberate choice rather than an inherited assumption.
+Keep deferral for below-the-fold media with reserved dimensions and a native loading attribute; drop it for the likely LCP element. Then verify rather than assume. That order — classify, reserve, hint, measure — treats deferral as a hypothesis. On this site the choices are visible in source; the confirming metrics were not captured, so the decision stays provisional.
 
-<PullQuote>
-The counterargument that lazy loading is a pure win is fair for off-screen media and incomplete for above-the-fold content, because it ignores the timing of the largest paint and the layout stability that the sources treat as user-facing.
-</PullQuote>
+A short test makes the order concrete. Identify which images sit above the fold and which could become the largest paint. Exclude the likely LCP candidate from deferral. Give every deferred image intrinsic width and height. Prefer the native attribute before adding an observer. Then measure LCP and CLS in the lab and in the field, and keep deferral only where the metrics hold up — revisiting the rule whenever the template or hero content changes.
 
-## A decision test
-
-1. Identify every candidate resource and whether it sits above or below the fold.
-2. Exclude any element likely to become the largest contentful paint from deferral.
-3. Reserve intrinsic dimensions on every deferred image to prevent layout shift.
-4. Prefer the native loading attribute before adding a JavaScript observer.
-5. Measure LCP and CLS in the lab and in the field before the change.
-6. Re-measure after the change and keep deferral only where the metrics improve.
-7. Recheck the rule whenever the page template or hero content changes.
-
-The test is ordered so that the cheap structural checks come before measurement, and measurement comes before a final decision. It treats lazy loading as a hypothesis about user experience rather than a default, which is the only posture that keeps the Core Web Vitals honest over time.
-
-For further reading, see [What AI Search Actually Measures](/articles/what-ai-search-actually-measures).
+None of the measurement steps were carried out for the numbers in this article, so no speedup, bandwidth saving or latency improvement is claimed. What is claimed is narrower and defensible: the site carries specific, verifiable image decisions, and the framework above says what evidence would be required to call them successful. Making that distinction is the difference between copying a pattern and deciding whether it worked.
 
 ## References & Further Reading
 
-- Wikipedia contributors, 2026. [Lazy loading - Wikipedia](https://en.wikipedia.org/wiki/Lazy_loading) — Deferring resource loading until it is needed.
-- web.dev, 2026. [Web Vitals](https://web.dev/articles/vitals) — The Core Web Vitals thresholds and what each metric measures.
+- MDN Web Docs, [Lazy loading](https://developer.mozilla.org/en-US/docs/Web/Performance/Guides/Lazy_loading) — the definition, the `loading` attribute, and the Intersection Observer alternative.
+- Next.js, [Image component](https://nextjs.org/docs/app/api-reference/components/image) — `sizes`, `loading`, `fetchPriority` and the aspect-ratio role of `width` and `height`.
+- web.dev, [Web Vitals](https://web.dev/articles/vitals) — LCP, INP and CLS definitions and the emphasis on field measurement.
+- web.dev, [Optimize LCP](https://web.dev/articles/optimize-lcp) — why the LCP image should never be lazy-loaded and where fetch priority fits.
+- web.dev, [Fetch Priority](https://web.dev/articles/fetch-priority) — how priority hints influence request scheduling and their limits.

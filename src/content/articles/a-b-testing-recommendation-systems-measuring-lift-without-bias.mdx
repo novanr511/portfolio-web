@@ -1,90 +1,75 @@
 ---
 title: "A/B Testing Recommendation Systems: Measuring Lift Without Bias"
-description: "Recommender experiments are unusually easy to get wrong. Read the biases, the interference, and the design choices that make lift measurable."
-date: 2026-11-16
+description: "Recommender tests break ordinary A/B assumptions. A bounded look at position bias, interference, delayed feedback and the limits of variance reduction."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Recommender Systems
-  - Experimentation
+  - Evaluation
   - Machine Learning
-  - A/B Testing
 ---
 
-<Lead>
-Testing a recommender is not like testing a button colour, and treating it as such is how teams end up with a metric that improved while users were worse off. The system chooses what people see, which means the experiment changes the thing being measured, and the customers in the two groups are not independent of each other in the usual way.
-</Lead>
+I do not run A/B tests on recommendation systems, and this article reports no experiment, no lift and no metric from one. There is no shop, no catalogue and no treatment group I have measured. The first-hand evidence I can point to comes from an unrelated forecasting study: a frozen holdout that refused to claim an edge and a retrieval agent whose `number_audit` checked generated prose against retrieved text. Both are artifacts of evidence discipline, not recommender results. They are the standard applied below to a design question. Every illustrative figure is labelled ASSUMED or DERIVED, and the numbers attributed to sources are reported with their origin, not presented as measurements of mine.
 
-**Direct answer:** Three properties make this hard: <Mark>position bias</Mark> — users click what is shown near the top regardless of relevance; interference — one user's behaviour helps train the model that serves another; and delayed feedback — a good recommendation today changes what a user buys next month. The practical answer combines user-level randomisation, delayed measurement, and variance reduction such as CUPED.
+## Why does position bias corrupt a naive recommender test?
 
-<KeyPoint>
-The lift from a recommender change has to be measured against an unbiased assignment, over a horizon long enough to include <Mark>the feedback loop</Mark>, with a metric tied to value rather than to clicks.
-</KeyPoint>
+A recommender ranks items, and rank itself drives clicks. Users scan from the top, so an item in position one draws more clicks than the same item in position ten. If a new model changes the ordering, a click-through lift may reflect only a different distribution of positions. The bias sits in the metric, not its variance.
 
-<Figure src="/images/articles/inline/a-b-testing-recommendation-systems-measuring-lift-without-bias-1.png" alt="A flow: assign variants, system chooses exposure, users respond, then feedback loops back." caption="Conceptual: bias and feedback loops distort lift. A short test sees the first step and misses the loop." />
+That distinction matters because a larger sample does not remove a bias baked into the metric. Two designs address it, and both must be chosen before the test runs. The first is interleaving: two ranking systems are blended into one list and compared at the item level, so position exposure is shared. The second is to log the position and candidate set explicitly, then adjust for position in the analysis. Neither can be rebuilt afterwards from a click log that omitted the position. The objective the ranking model was trained on matters too — the [DeepFM work on click-through prediction](https://arxiv.org/abs/1703.04247) describes an end-to-end model emphasizing low- and high-order feature interactions, with CTR as the stated target. Richer interaction modelling can genuinely improve ranking, but a metric the model optimises is not an independent check on it.
 
-## Why position bias poisons a naive test
+## How does interference break user-level randomisation?
 
-A recommender ranks items, and rank itself drives clicks. Users scan from the top, so an item in position one gets more clicks than the same item in position ten even when their preferences are unchanged.
+An ordinary A/B test assumes one user's treatment cannot affect another's outcome. A recommender breaks that assumption twice: it trains on everyone's behaviour, so control clicks shape what treatment users see, and items compete, so promoting one suppresses another. The suppressed item's loss is real but absent from the treated session.
 
-The consequence for experimentation is that if the new model changes the ordering, a click-through-rate improvement may reflect nothing more than a different distribution of positions. This is not a nuisance that a larger sample removes — the bias is in the metric, not in its variance.
+The first mechanism ties the arms together through the training data. Because the model learns from the whole population, the control group's behaviour is an input to the treatment group's experience, which violates the separation user-level assignment is meant to buy. The second mechanism is about supply: a recommendation that promotes one product suppresses another, and the effect on the suppressed item is a business outcome that does not appear in the treated user's session. The unit of analysis therefore has to match the intervention. User randomisation is a start for interface changes; when the change operates at market level, geo designs are sometimes required. Google's published work notes that "one approach that Google has successfully employed to measure advertising effectiveness is geo experiments" and describes the approach as having "a systematic and effective design process" — the same motivation applies to a catalogue-wide recommender change. See [A/B Testing: Making Decisions with Experiments](/articles/ab-testing-making-decisions-with-experiments) for the general design frame.
 
-The two standard responses are to randomise the position of items being evaluated — interleaving, where two ranking systems are blended into one list and compared at the item level — or to log the position explicitly and adjust for it in the analysis. Both are designs you have to choose before the test; neither can be reconstructed afterwards from a click log that omitted the position.
+## What metric survives the feedback loop?
 
-## Interference and the feedback loop
+What you show a user changes what they click, which changes what you show them next. A short test reads the first step and misses the loop, so the primary metric should be one that survives the horizon — retained usage, repeat purchase or total value over a window. Click-through is a diagnostic, not an objective.
 
-In an ordinary A/B test, we assume one user's treatment does not affect another's outcome. A recommender breaks that assumption in two ways.
+Choosing a longer horizon is not the same as choosing a better metric. CTR can be gamed by surfacing sensational items that are clicked once and never returned to, so a model can win the test while degrading the experience. The safeguard is a second metric the ranking model was not trained to optimise. That is why the [DeepFM paper's CTR objective](https://arxiv.org/abs/1703.04247) is relevant as a warning as much as a method: improving a model's fit to clicks says nothing about repeat value. A primary metric tied to value over a defined window, with CTR kept as a diagnostic beside it, is the only arrangement here that can detect a win that is really a displacement. Both arms must be read over the same horizon, or the comparison inherits a new bias.
 
-First, the model is trained on the behaviour of everyone, so the control group's clicks influence what the treatment group is shown. Second, the items themselves compete: a recommendation that promotes one product suppresses another, and the effect on the suppressed item is a real business outcome that does not appear in the treated user's session.
+## Does variance reduction still help when treatment reshapes behaviour?
 
-The implication is that the unit of analysis matters. User-level randomisation is a start; geo-level or time-based designs are sometimes required when the intervention changes the catalogue, the ranking policy, or the supply of recommendations. Google's published work on geo experiments notes that "one approach that Google has successfully employed to measure advertising effectiveness is geo experiments" and that the approach has "a systematic and effective design process" — the same motivation applies when a recommender change operates at market level.
+CUPED uses pre-experiment data to reduce metric variability, with a reported Bing result of about a 50% reduction in variance — the same power with half the users. For a recommender that is valuable, because pre-period behaviour predicts post-period behaviour. The caveat is that a recommender deliberately reshapes that behaviour.
 
-## The metric has to survive the feedback loop
+The reported figure is source-reported from Kohavi, Tang and Xu, not measured in any recommender test here. The method leans on a covariate that a recommender is specifically designed to change, so the predictor and the treatment are entangled in a way they were not in the original setting. That does not make the technique useless; it means the assumption has to be checked rather than assumed, and the analysis fixed before launch. The first-hand lesson holds without a recommender experiment: the forecasting study defined its frozen holdout before evaluation, with comparisons carrying adjusted p-values of 1.0. Fixing the comparison in advance is what keeps a variance-reduction trick from becoming a way to search for a flattering result. The statistics behind that adjustment are in [Confidence Intervals and p-values](/articles/confidence-intervals-and-p-values).
 
-Recommenders operate over time: what you show a user changes what they click, which changes what you show them next.
+## What does a first-hand holdout actually establish?
 
-<Trap>
-A short test measures the first step and misses the loop.
-</Trap>
+A frozen holdout establishes whether a claim survives a comparison you did not choose to flatter you. In the forecasting study it returned 91.7% accuracy with an edge of 0.0 against a zero-parameter rule, and the study declined to claim tradability. That refusal — not the accuracy figure — is the transferable artifact.
 
-This is why the primary metric in a recommender test should be something that survives the horizon — retained usage, repeat purchase, total value over a defined window — rather than immediate click-through. CTR is a diagnostic, not an objective. A model that optimises for it can win the test and degrade the experience by surfacing sensational items that are clicked once and never returned to.
+The source-reported results, read on 18 November 2026 from the [public reproduction package](https://github.com/novanr511/btc-monthly-close-prediction), include a model that reached 92.5% accuracy across out-of-sample months against 94.0% for the zero-parameter rule, with every model-versus-rule comparison carrying a Holm-adjusted p-value of 1.0. The `number_audit` separately recorded 193 checks with no failures, comparing prose to retrieved files rather than files to the world. No PnL, slippage or cost was computed, so no tradable edge was claimed. What transfers to a recommender test is the habit: name the baseline before seeing the result, keep the holdout out of every tuning decision, and report what the check does not establish. A green audit is a provenance signal, not a verdict on whether the method was sound — the distinction drawn in [Agent Evaluation Examples](/articles/agent-evaluation-examples).
 
-The ranking objective itself matters here. DeepFM's work on click-through prediction argues that "learning sophisticated feature interactions behind user behaviours is critical in maximizing CTR" and describes an end-to-end model that "emphasizes both low- and high-order feature interactions". Richer interaction modelling can genuinely improve ranking — but note the objective in that sentence is CTR, which is exactly why a test needs a second metric that the ranking model was not trained to optimise.
+## What does a test design that holds up look like?
 
-## Sensitivity is still the constraint
+Decide the objective before the model, log position and candidate set, and use interleaving for ranking changes. Match the randomisation unit to the intervention, keep the horizon long enough to include the feedback loop, fix the analysis before launch, and track suppressed items. Each rule closes a specific way a lift can be fabricated.
 
-Recommender metrics are noisy, and user-level variance is high. CUPED is described as using "data from the pre-experiment period to reduce metric variability and hence achieve better sensitivity", and the reported Bing result is about a 50% reduction in variance — "the same statistical power with only half of the users, or half the duration".
+The sequence is a checklist, not a guarantee:
 
-For a recommender test, this is unusually valuable, because the pre-period behaviour is a strong predictor of the post-period behaviour, and the same users are typically available. The practical consequence is that a recommender team should treat the pre-period data as a first-class asset and design the logging to support it, rather than treat <Mark>variance reduction</Mark> as an analysis-time trick.
+1. **ASSUMED:** the business objective is repeat purchase, chosen before any model is trained.
+2. Log position and candidate set, not just what was clicked, so a rank shift can be diagnosed.
+3. Use interleaving or another position-controlled design when the change affects ranking.
+4. Randomise at a unit that matches the intervention — user for interface changes, geo or time for catalogue-wide changes.
+5. Keep the same horizon for both arms, long enough to include the feedback loop.
+6. Use pre-period covariates for variance reduction where the data exists, with the analysis fixed before launch.
+7. Track suppressed items and segments, because a recommender's gains are often a transfer between items rather than a net gain.
 
-<KeyFigures items={[
-  { value: "50%", label: "reported reduction in variance with CUPED (Bing)", source: "Kohavi, Tang, and Xu, 2013 (CUPED)" },
-]} />
+No result follows from this list. It only makes a reported result interpretable if one appears. For the mechanics being tested, see [Recommender Systems: Collaborative Filtering, Content-Based and Hybrid Approaches](/articles/recommender-systems-collaborative-filtering-content-based-and-hybrid-approaches).
 
-## A test design that holds up
+## What would a hypothetical shop test check?
 
-1. **Decide the objective before the model.** If the business wants repeat purchase, a CTR win is a diagnostic, not a result.
-2. **Log position and candidate set**, not just what was clicked. Without them, position bias cannot be diagnosed.
-3. **Use interleaving or another position-controlled design** when evaluating ranking changes.
-4. **Randomise at a unit that matches the intervention** — user for interface changes, geo or time for catalogue-wide changes.
-5. **Measure over a horizon long enough to include the feedback loop**, and keep the same horizon for control and treatment.
-6. **Use pre-period covariates for variance reduction** where the data exists, and fix the analysis before launch.
-7. **Track the suppressed items and segments**, because a recommender's gains are often a transfer between items rather than a net gain.
+**ASSUMED:** a shop with 20,000 weekly visitors tests a reshuffled product grid; the objective is repeat purchase over 30 days, not click-through. Three checks decide the test: was position logged, does the horizon include the feedback loop, and does the randomisation unit match the intervention. No figure here was measured.
 
-For the recommendation mechanics being tested, see [Recommender Systems](/articles/recommender-systems-collaborative-filtering-content-based-and-hybrid-approaches); for the general experiment design, see [A/B Testing](/articles/ab-testing-making-decisions-with-experiments).
+The worked example turns those checks into decisions. First, if position and the candidate set were not logged, a click lift from items moving to the top cannot be separated from a genuine preference shift, so the design uses interleaving. **ASSUMED:** the new model changes the exposure of the top ten positions. **DERIVED:** without position data, that shift is unmeasurable, regardless of sample size. Second, a one-week read would miss what a good recommendation changes next month, so both arms run for 30 days — **ASSUMED** horizon, **DERIVED** from it: the test cannot be read before day 30. Third, a catalogue-wide change raises interference, so a geo-level design is considered alongside user-level assignment, with CUPED applied to pre-period spend. The outcome is bounded: if repeat purchase does not rise and suppressed items lose share, the change is withheld. Any credit to a single touch is treated as model-dependent, a limit recorded in Google's own [attribution documentation](https://support.google.com/google-ads/answer/6259715?hl=en).
 
-## A worked example
+## What can this design not establish?
 
-The following is hypothetical and illustrative. A hypothetical online shop with 20,000 weekly visitors tests a new ranking model that reshuffles its product grid. The team picks repeat purchase over 30 days as the objective, not click-through. Three checks decide the test. First, was position and the candidate set logged? Without them, a click lift from items moving to the top cannot be separated from a genuine preference shift, so the design uses interleaving. Second, is the horizon long enough to include the feedback loop? A one-week read would miss what a good recommendation changes next month, so both arms run for 30 days. Third, is the randomisation unit matched to the intervention? A catalogue-wide change raises interference, so a geo-level design (Vaver and Koehler) is considered alongside user-level assignment, with CUPED applied to pre-period spend. The outcome is bounded: if repeat purchase does not rise and suppressed items lose share, the change is withheld, and any credit to a single touch is treated as model-dependent (Google Ads Help).
+Instrumentation cannot make attribution causal. The 50% CUPED cut rests on pre-period behaviour predicting post-period behaviour, yet the treatment changes that behaviour; the result came from Bing, not a ranking system with this loop. Even a long-horizon value metric is model-dependent, only slower to read.
 
-## A counterargument
-
-For all its design discipline, the argument overstates how far instrumentation can stabilise a recommender test. CUPED's reported 50 percent cut rests on pre-period behaviour predicting post-period behaviour, yet a recommender deliberately reshapes that behaviour, so the covariate the method leans on may be the very thing the treatment changes - and the result was demonstrated on Bing, not on a ranking system with this feedback structure. The article also treats user-level randomisation as a default while conceding that the model retrains on everyone's clicks; when the intervention changes the catalogue, the geo designs of Vaver and Koehler buy feasibility at the cost of the precision the article wants. Calling CTR a diagnostic rather than an objective sidesteps the attribution limits the Google Ads help documentation itself records: the long-horizon value metric is no less model-dependent, only slower to read.
-
-<PullQuote>
-The framing presents a stabilising design as a neutral one.
-</PullQuote>
+That is the strongest counterargument, and it holds. Treating user-level randomisation as a default while conceding that the model retrains on everyone's clicks is a real tension: the arms are not as independent as the design assumes. Geo designs buy feasibility when the intervention spans a catalogue, but they cost the precision the same design wants. Calling CTR a diagnostic rather than an objective does not escape the attribution limits in the [Google Ads help documentation](https://support.google.com/google-ads/answer/6259715?hl=en). The output is still a bounded statement about what was measured, under which assignment and over which window, rather than proof that a recommendation caused a sale. The frozen holdout in the forecasting study is the model here: rigorous about what the numbers do not establish.
 
 ## References & Further Reading
 
-- Kohavi, Tang, and Xu, 2013. [CUPED — ExP Platform](https://exp-platform.com/cuped/) — Using pre-experiment data to reduce metric variability; the Bing result cut variance by about 50 percent, giving the same power with half the users or half the duration.
-- Brian Vaver and Koehler, 2011. [Measuring Ad Effectiveness Using Geo Experiments](https://research.google/pubs/measuring-ad-effectiveness-using-geo-experiments/) — Geo experiments for incrementality, the cleanest way to attribute marketing spend.
-- Google Ads Help, 2026. [About attribution models - Google Ads Help](https://support.google.com/google-ads/answer/6259715?hl=en) — First-party documentation of attribution models and their limits.
+- Kohavi, Tang, and Xu, 2013. [CUPED — ExP Platform](https://exp-platform.com/cuped/) — using pre-experiment data to reduce metric variability; the Bing result cut variance by about 50 percent.
+- Vaver and Koehler, 2011. [Measuring Ad Effectiveness Using Geo Experiments](https://research.google/pubs/measuring-ad-effectiveness-using-geo-experiments/) — geo experiments for incrementality when an intervention operates at market level.
+- Google Ads Help, 2026. [About attribution models - Google Ads Help](https://support.google.com/google-ads/answer/6259715?hl=en) — first-party documentation of attribution models and their limits.

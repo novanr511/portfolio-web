@@ -1,106 +1,73 @@
 ---
 title: "Recommender Systems: Collaborative Filtering, Content-Based, and Hybrid Approaches"
-description: "The family of recommendation methods, what each one encodes, and why offline metrics routinely fail to predict online outcomes."
-date: 2026-11-16
+description: "A decision guide to recommender signals, interaction models and offline tests, with the limits of the evidence stated plainly."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Recommender Systems
   - Machine Learning
-  - Personalization
-  - Search
+  - Evaluation
+  - AI Search
 ---
 
-<Lead>
-Recommender systems are usually introduced as two approaches — collaborative filtering and content-based filtering — and then a hybrid is mentioned to cover the cases where neither works. That framing is tidy and slightly wrong, because it describes how the features are computed rather than what the system is trying to learn, and it hides the fact that <Mark>the hard part is rarely the model</Mark>.
-</Lead>
+Recommender families differ in which signal they trust: collaborative filtering learns from behaviour, content-based filtering from item attributes, and hybrids combine both. The first works where interaction logs are rich but fails for a user with no history; the second works on the first session but recommends more of the same. [DeepFM](https://arxiv.org/abs/1905.08108) and the graph interaction work are attributed to their authors' published experiments. The discipline for reading those numbers comes from the BTC monthly study, where a 92.5% model lost to a zero-parameter rule at 94.0% with Holm-adjusted p-values of 1.0 and no tradability claim ([study record](/projects/btc-monthly-ml)), and from the RAG research agent's 193-check `number_audit`, which established consistency with retrieved files rather than validity ([build log](/projects/rag-research-agent)). Every figure below is either source-reported and attributed or explicitly hypothetical.
 
-**Direct answer:** Recommenders learn a relationship between a user and an item, and they differ in where that relationship comes from. Collaborative methods learn it from what users did with each other; content-based methods learn it from the attributes of the items; hybrid methods combine both. The published work on modern recommenders is largely about encoding the interaction structure explicitly and about feature interactions in ranking models. The hard part in practice is not the architecture — it is that offline metrics and online outcomes disagree, and that most of the apparent accuracy comes from the split you chose.
+## What does each recommender family actually learn?
 
-<Figure src="/images/articles/inline/recommender-systems-collaborative-filtering-content-based-and-hybrid-approaches-1.png" alt="A four-step flow: choose the signal source, model the interaction, rank candidates, then match evaluation to deployment." caption="Conceptual: the signal source and the evaluation decide. The hard part is fixed by an evaluation design that matches the deployment." />
+Collaborative filtering learns from behaviour: users who consumed the same items are treated as similar. Content-based filtering learns from item attributes and works on the first session. Hybrid systems combine both, usually by merging scores or feeding both feature families into one model. The choice is about which signal you can trust, not which algorithm is fashionable.
 
-## Where the signal comes from
+Collaborative filtering needs no product metadata, which is why it remains useful where interaction logs are rich and descriptions are thin. Its failure is structural: a user with no history has nothing to compare. Content-based filtering works from the first interaction because it reads the item itself, but it recommends more of the same and can only use attributes it knows how to describe. A genre string that carries no information produces confident, useless recommendations.
 
-**Collaborative filtering** learns from behaviour alone. Users who consumed the same items are treated as similar, and an item is recommended because similar users consumed it. Its strength is that it requires no product metadata at all, which is why it still dominates in domains with rich interaction logs and sparse product descriptions. Its weakness is that it cannot recommend anything to a user with no history — the cold-start problem.
+DeepFM (Guo et al., 2017) is a different kind of combination — it mixes interaction orders in a CTR ranker, not collaborative and content signals. The paper says "Learning sophisticated feature interactions behind user behaviors is critical in maximizing CTR for recommender systems" and argues that "it is possible to derive an end-to-end learning model that emphasizes both low- and high-order feature interactions". The reported experiments cover "both benchmark data and commercial data" — source-reported from the paper, not a result I reproduced. The instinct is right: a model that only memorises common combinations or only generalises from them misses part of the problem.
 
-**Content-based filtering** learns from the item itself. A product's attributes, a document's text, a video's metadata are turned into a representation, and the recommendation is for items similar to what the user liked. Its strength is that it works on the first session, when collaborative filtering has nothing to say. Its weakness is that it recommends more of the same, and it can only recommend from the catalogue it knows how to describe.
+## What problem were the deep interaction models solving?
 
-**Hybrid** systems use both, usually by combining scores or by feeding both feature families into one model. Guo et al. describe the rationale in terms of feature interactions: "Learning sophisticated feature interactions behind user behaviors is critical in maximizing CTR", and their model is built so that "it is possible to derive an end-to-end learning model that emphasizes both low- and high-order feature interactions". Their evaluation covers "both benchmark data and commercial data", which is the right instinct and rarely done.
+Matrix factorisation represented users and items as vectors and predicted missing entries, using interactions only as a reconstruction target. Wang et al. argue the resulting embeddings omit the collaborative signal latent in the user-item graph, and propose propagating over that bipartite graph so the representation itself carries the interaction structure.
 
-## The problem the deep models were solving
+Their NGCF abstract is precise about the gap: existing methods obtain an embedding "by mapping from pre-existing features that describe the user (or the item), such as ID and attributes", with the drawback that "the collaborative signal, which is latent in user-item interactions, is not encoded in the embedding process". The proposal is to "integrate the user-item interactions -- more specifically the bipartite graph structure -- into the embedding process". Read as a design claim, this moves collaborative signal from the loss into the representation. It is a reason to expect graph methods to help; it is not, on its own, evidence about your catalogue. The mechanism and the graph machinery are covered in [Graph Neural Networks](/articles/graph-neural-networks-graph-convolutional-networks-and-applications).
 
-Matrix factorisation was the dominant approach for years: represent users and items as vectors in a shared space, and predict the missing entries. It works well, and it fails in a specific, identifiable way.
+## Why is ranking a different problem from recommendation?
 
-Wang et al. state the failure precisely. The existing approach, "ranging from early matrix factorization to recently emerged deep learning based methods", obtains a user's or item's embedding "by mapping from pre-existing features that describe the user (or the item), such as ID and attributes". The drawback they identify is that "the collaborative signal, which is latent in user-item interactions, is not encoded in the embedding process" — so "the resultant embeddings may not be sufficient to capture the collaborative filtering effect".
+Recommendation asks which items a user should see, often from the whole catalogue, and returns a set. Ranking orders a candidate set that retrieval has already narrowed. They fail differently: a strong ranker cannot rescue retrieval that dropped the right item, so excellent offline CTR numbers can coexist with a disappointing live system.
 
-That is a precise statement of what was missing. A matrix factorisation model *does* use interactions, but only as the reconstruction target; the embedding function itself is blind to the graph. NGCF's proposal is to change that: "integrate the user-item interactions -- more specifically the bipartite graph structure -- into the embedding process", so that the representation itself is shaped by the interaction structure rather than only by the fit.
+The business metric usually sits at the ranking stage, and click-through rate is the common objective. That makes it easy to treat the two levels as one. They are not. Retrieval decides what is eligible; ranking decides the order. A system with excellent ranking and mediocre retrieval will look strong in an offline test that evaluates only the ranked candidates, because the test never asks whether the correct item reached them.
 
-The practical significance is that it moves collaborative signal from the loss into the representation, and it is the step that made graph-based recommenders competitive with well-tuned matrix factorisation rather than a curiosity.
+Wide & Deep (Cheng et al., 2016) is useful here because it is a named system with an online result, not only an offline score. The authors describe jointly trained wide linear and deep neural components for recommender systems and report that online experiments on Google Play increased app acquisitions over wide-only and deep-only models. That is source-reported from the paper. It shows an online check was possible and performed; it does not establish that any offline proxy predicts online outcomes in general.
 
-## Ranking is a different problem from recommendation
+## What does the published evidence actually establish?
 
-The two problems get conflated, and they have different failure modes.
+The papers support specific mechanisms: feature interactions help CTR models, graph propagation changes embeddings, and one deployed system reported a gain in an online experiment. None of these sources measures the broader claim that a correct split predicts production behaviour. That part of the argument is reasoning from the mechanics, not a measured result here.
 
-**Recommendation** asks: which items should this user see? The candidate set may be the whole catalogue, and the answer is a set.
+I want that limitation visible, because the tempting reading of the model literature is that a better architecture removes evaluation risk. It does not. Each cited source answers its own question. DeepFM compares models on datasets; NGCF compares embeddings on public benchmarks; Wide & Deep reports its own production setting. Transferring any of those conclusions to a different catalogue, split or objective is an inference you make, and it needs its own evidence. The measurement side is covered in [A/B Testing Recommendation Systems](/articles/a-b-testing-recommendation-systems-measuring-lift-without-bias).
 
-**Ranking** asks: given a candidate set, in what order? The candidate set has already been narrowed — usually by a retrieval stage — and the answer is an ordering.
+## Where does offline evaluation break?
 
-The second is where modern models operate, and it is where the business metric lives. Click-through rate is the objective, and the modelling problem in CTR prediction is the interaction between features: a user's history, the item's attributes, the context, and the combinations of all three.
+Metrics are computed over a split you chose, and the metric is not the business objective. With time-ordered data a random split lets the model learn from the future. scikit-learn's `TimeSeriesSplit` uses expanding training windows and exposes a `gap` parameter to exclude samples between train and test. None of this is fixable by a better model.
 
-The two-level architecture has a consequence worth stating plainly. Retrieval and ranking optimise different objectives, and the properties of the final list are decided by both. A system with excellent ranking and mediocre retrieval shows excellent numbers in an offline CTR test and disappointing results in production, because <Mark>the ranked items are the wrong items</Mark>.
+The scikit-learn API reference shows the mechanics with a small example (source-reported): with `test_size=2`, fold 0 trains on indices 0 through 5 and tests on 6 and 7; fold 1 trains on 0 through 7 and tests on 8 and 9. Every training window ends before its test window begins. The same page adds a "2 period gap" example where the gap removes the immediately preceding samples from training, so the test period does not start at the moment training stops. Whether a two-period gap is the right delay for your labels is an ASSUMED design choice, not a number the documentation prescribes for recommenders.
 
-## Where the evaluation breaks
+Three habits distort the result beyond the split. Splitting by user measures generalisation to new users while production mostly serves existing ones. Reporting one aggregate metric hides the segment where the model fails. Evaluating on items the live retrieval stage already selected measures the ranker, not the system. A cleaner split reduces one source of optimism; it does not supply the business objective, fix a mismatched segment, or evaluate retrieval.
 
-Offline evaluation for recommenders is notoriously fragile, and the reason is worth being precise about: the metrics are computed over a split you chose, and the metrics are not the business objective.
+## Why does cold start change the evaluation design?
 
-<Trap>
-The most common mistake is a random split.
-</Trap>
+New users and new items break collaborative methods by construction, and a catalogue is a stream rather than a set. A model evaluated on a static snapshot is being tested on a condition production will not hold. That is why a time-ordered split is a design constraint, not an optional refinement.
 
-If your data has a time dimension — and it does, because users accumulate interactions — a random split lets the model learn from the future. scikit-learn's `TimeSeriesSplit` exists for exactly this reason, and its documented behaviour shows why the ordering matters: the default folds are expanding, with fold 0 training on index `[0 1 2 3 4 5]` and testing on `[6 7]`, fold 1 training on `[0 1 2 3 4 5 6 7]` and testing on `[8 9]`. Every training fold is strictly in the past relative to its test fold.
+The strategies, their costs and a worked onboarding example are treated in [Cold Start in Recommender Systems](/articles/cold-start-problem-in-recommender-systems-strategies-for-new-users-and-items). For this decision the relevant consequence is simpler: if new items arrive continuously, an evaluation that never sees a new item cannot tell you how the system behaves on one. Add new-item latency and index freshness to the same measurement plan. Instrument new users and the long tail before trusting the aggregate.
 
-The `gap` parameter is <Mark>the detail most teams skip</Mark>. It inserts a period between the end of the training window and the start of the test window, and the documented example "add[s] a 2 period gap". Without a gap, you are evaluating on a test period that starts immediately after training, which flatters any model that benefits from recency in a way that will not survive deployment.
+## What decision sequence is defensible?
 
-<KeyFigures items={[
-  { value: "2", label: "period gap in the documented TimeSeriesSplit example", source: "scikit-learn" },
-]} />
+Write down the business metric and an honest offline proxy; build the time-ordered split before the model; start with a simple strong baseline; separate retrieval from ranking; check that content metadata is descriptive; instrument the segments; and plan for the catalogue to move. Each step narrows a different way to be wrong.
 
-Beyond the split, three habits produce misleading evaluations. Splitting by user rather than by time measures generalisation to new users while your production system mostly serves existing ones — a mismatch in the wrong direction. Reporting a single aggregate metric hides the segment where the model is actually failing. And evaluating on the items the production retrieval stage already selected measures the ranker, not the system.
+In order: name the objective and state the proxy's limits rather than calling it the metric. Write the split code first, with expanding or rolling windows and a gap sized to the delay between interaction and label, chosen as an assumption to be tested. Beat a matrix factorisation or well-tuned collaborative baseline on that split before moving to a graph architecture. Measure retrieval and ranking separately, because no ranker recovers a dropped item. Verify that item attributes actually distinguish items. Track new users, new items and the long tail. Set a new-item latency target and measure whether the index meets it. The same ranking-level convergence of search and recommendation is treated in [Search Recommender Engines](/articles/search-recommender-engines-how-search-and-recommendation-converge).
 
-None of this is fixable by a better model.
+## What is the strongest counterargument?
 
-<KeyPoint>
-It is fixed by an evaluation design that matches the deployment, which is why the evaluation step usually deserves more attention than the architecture step.
-</KeyPoint>
+A time-ordered split with a gap can be executed perfectly and still miss the feedback loop the system creates: recommendations change the interactions that train the next model. The cited papers describe feature interactions, graph propagation and online results, not a general proof that a clean split closes the offline-to-online gap.
 
-## Cold start is a standing constraint
-
-New users and new items break collaborative methods by construction, and the problem never fully disappears because a catalogue is a stream rather than a set. The strategies, their costs, and a worked onboarding example are covered in [Cold Start in Recommender Systems](/articles/cold-start-problem-in-recommender-systems-strategies-for-new-users-and-items), which treats that question in depth. For the present purpose, the point is that a recommender evaluated on a static snapshot is being evaluated on a condition that will not hold in production — so the time-ordered split below is not optional.
-
-## A decision sequence that works
-
-1. **Pick the metric you will be judged on, and find an offline proxy for it.** If the business metric is revenue or retention, say so; if you use CTR as a proxy, write down the proxy's limits rather than pretending it is the metric.
-2. **Build the time-ordered split before the model.** Expanding or rolling windows, with a gap for the delay between an interaction and its label. If you cannot write the split code today, your offline numbers will be wrong in a way you will not detect.
-3. **Start with the simplest strong baseline** — matrix factorisation or a well-tuned collaborative model — and only move to a graph or deep architecture when it beats that baseline on a split you trust.
-4. **Separate retrieval from ranking,** and measure each. If the retrieval stage is dropping the answer, no ranker will fix it.
-5. **For content-based components, check the metadata is actually descriptive.** The most common failure is a genre string that says nothing, which produces confident, useless recommendations.
-6. **Instrument the segments** — new users, new items, and the tail of long-tail items — before you trust the aggregate.
-7. **Plan for the catalogue to move.** New-item latency, index freshness, and how quickly a new item can accumulate enough signal to be recommended fairly.
-
-For the ranking objective in a search or ads context, see [Search Recommender Engines](/articles/search-recommender-engines-how-search-and-recommendation-converge); for the graph machinery behind interaction-aware embeddings, see [Graph Neural Networks](/articles/graph-neural-networks-graph-convolutional-networks-and-applications).
-
-## A worked example
-
-The following is hypothetical and illustrative. Consider a hypothetical catalogue with six months of interaction logs and a ranker to be shipped. Three checks follow from the evaluation advice. First, build a time-ordered split before the model: using the scikit-learn TimeSeriesSplit pattern, assume expanding folds train on the first eight weeks and test on the next week, with the documented gap inserted to stand in for the delay between an interaction and its label; a random split would let the model learn from the future. Second, separate retrieval from ranking and measure each; suppose the retrieval stage keeps only a top-50 candidate set, so a ranker tested on those same 50 items can look strong offline while the right item never reaches it in production. Third, instrument segments - new users, new items, and the long tail - because a single aggregate CTR hides the failing group. The bounded outcome: the offline number drops once the split is honest and the gap included, and the team ships the simpler baseline until the gain survives the time-ordered test. No real catalogue or product is implied.
-
-## A counterargument
-
-A reasonable critic would note that the article blames offline evaluation for the gap to online outcomes, while its cited scikit-learn source describes only cross-validation mechanics, not evidence that a correct split predicts production behaviour. A time-ordered split with a gap can be executed flawlessly and still miss the feedback loop the article itself implies: recommendations change the interactions that train the next model, and neither the feature-interaction nor the graph-embedding sources address that. By saying most apparent accuracy comes from the split chosen, the article risks implying that a clean split closes the disagreement, when its own framing treats offline and online as different problems.
-
-<PullQuote>
-The evaluation advice is sound; its status as the usual bottleneck is asserted rather than shown.
-</PullQuote>
+There is a second weakness. An honest split is a necessary condition for a useful offline number, not a sufficient one. If the proxy metric is wrong, or the served distribution differs from the logged one, a careful backtest can be precisely wrong. Saying that most apparent accuracy comes from the split chosen risks implying that a clean split closes the disagreement, when the framing here treats offline and online as different problems. The defensible claim is narrower: a bad split reliably produces a misleading number, while a good split only removes that particular failure. I have no deployment result to add, so I leave the stronger claim unmade.
 
 ## References & Further Reading
 
-- Steffen Rendle et al., 2012. [Neural Graph Collaborative Filtering](https://arxiv.org/abs/1905.08108) — Graph collaborative filtering that propagates over the user-item graph.
-- Ruibin Gai et al., 2017. [DeepFM: A Factorization-Machine based Neural Network for CTR Prediction](https://arxiv.org/abs/1703.04247) — Feature interactions in click-through-rate models, the shared core of search and recommendation ranking.
-- scikit-learn developers, 2026. [Cross-validation: evaluating estimator performance (scikit-learn)](https://scikit-learn.org/stable/modules/cross_validation.html) — Time-series splits and the validation design that keeps a backtest honest.
+- Heng-Tze Cheng et al., 2016. [Wide & Deep Learning for Recommender Systems](https://arxiv.org/abs/1606.07792) — jointly trained wide and deep components, with the paper's reported online experiment.
+- Huifeng Guo et al., 2017. [DeepFM: A Factorization-Machine based Neural Network for CTR Prediction](https://arxiv.org/abs/1703.04247) — low- and high-order feature interactions in CTR ranking.
+- Xiang Wang et al., 2019. [Neural Graph Collaborative Filtering](https://arxiv.org/abs/1905.08108) — propagating embeddings over the user-item bipartite graph.
+- scikit-learn developers, 2026. [TimeSeriesSplit API reference](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html) — expanding folds, `test_size` and the documented two-period gap example.

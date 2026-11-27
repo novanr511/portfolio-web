@@ -1,83 +1,96 @@
 ---
 title: "Distributed Tracing in Practice"
-description: "A trace follows one request across services. Read what a span contains, a worked investigation, and why sampling can hide the failure."
-date: 2026-11-18
+description: "Decide whether tracing earns its cost using OpenTelemetry's model, the gap between spans, and this site's real curl captures — with no trace data measured."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Observability
-  - Engineering
-  - Distributed Systems
-  - Debugging
+  - Web Performance
+  - Data Engineering
 ---
 
-<Lead>
-A log tells you what one component did; a trace tells you what happened to one request as it moved through the system. In a microservices architecture, that difference is decisive: a slow response may be fast in every service but slow in the waits between them. Tracing is the instrument that reveals those gaps.
-</Lead>
+Distributed tracing promises that following one request across every service will reveal the slow hop. The promise is conditional on a system with services to cross and instrumentation that participates. This site is a static Next.js application deployed on Vercel: no distributed services, no tracing backend, and no trace data collected for this article. The only first-hand artifacts are wire-level curl captures — a real 404 with its matched path, a 200 on robots.txt with cache directives, a 304 on revalidation, and a held draft returning 308. The method below comes from published OpenTelemetry documentation and the W3C Trace Context specification, not from the author's operations. The decision is narrow: when does tracing change what you can decide, and what does it leave you guessing?
 
-**Direct answer:** A distributed trace is a tree of spans, each representing a unit of work with a parent, timing, attributes, and a shared trace context propagated across service boundaries. OpenTelemetry's tracing documentation is the primary source for the model, and the specification defines how context is propagated. The boundary: a trace is useful only if the services participate and the sampling strategy retains the requests you need to investigate, as [Observability: Logging, Metrics, Tracing, Alerting](/articles/observability-logging-metrics-tracing-alerting) argues for signals that support a decision.
+## What does a distributed trace add that logs cannot?
 
-<Figure src="/images/articles/inline/distributed-tracing-in-practice-1.png" alt="A three-layer stack: a shared trace context, spans with timing, and sampling that keeps the evidence." caption="Conceptual: the trace reveals the waits between. The bottleneck was between services, not inside one, which the trace revealed and logs could not." />
+A trace follows one logical request across components and presents it as a tree of timed units called spans. Logs describe what each component did alone; a trace shows the sequence, nesting, and waiting between calls. The addition is relational: which slow parent was delayed by which child, and where time passed with no work recorded.
 
-## The sampling decision
+The W3C Trace Context specification describes a distributed trace as a set of events triggered by a single logical operation, consolidated across an application's components. OpenTelemetry models the same idea as a tree of spans: each span is a unit of work, and parent-child edges let a backend rebuild the path one request took. A response can be slow in every service yet slower in the waits between them, which per-service logs will not show.
 
-Tracing every request in a high-volume system is expensive, which is why nearly every implementation samples. <Mark>Head-based sampling</Mark> decides at the start of a request, which is cheap and simple but cannot know that a request will later fail or become slow, as the tracing documentation explains.
+That view depends on context propagation. The W3C Trace Context specification standardises `traceparent` and `tracestate` headers so a request carries the same identifiers across boundaries. If one component drops them, the tree fragments and the relational advantage disappears.
 
-<PullQuote>
-A failure that occurs deep in a call chain can therefore be invisible because the request was not selected at the edge, which is the exact event most worth retaining.
-</PullQuote>
+On this site there is one deployment unit. The edge-to-asset path has no service hops the author controls, so a trace would mostly describe the platform, not an architecture under test. That limit is stated rather than dressed up as an investigation.
 
-Tail-based sampling waits until the trace is complete and then decides whether to keep it, which allows a policy that retains errors and slow traces, as the OpenTelemetry guidance recommends. The cost is that all spans must be held briefly and the decision logic must be operated, which the cloud-cost article treats as a workload with its own expense. For most teams, a hybrid is practical: a low baseline rate with a rule that always keeps failures and high-latency traces, which the observability article argues for signals that support an investigation.
+## What does a span actually contain?
 
-Sampling should be reviewed after an incident.
+A span records an operation's name, its parent and trace identifiers, a start time and duration, a status, and attributes or events describing what happened. Those fields let a backend rebuild the tree and measure each unit. The diagnostic value usually lies less in any single span than in the gap between a child's end and its parent's next action.
 
-<Trap>
-If the team could not find the trace that explained the failure, the policy kept the wrong evidence, which the incident-response article treats as a failure of the control.
-</Trap>
+Identifiers connect spans: a shared trace ID plus a parent ID place the unit in the tree. Timing gives start and duration; status says whether the operation succeeded; attributes and events add detail useful for diagnosis without becoming a store of sensitive data. The W3C specification is explicit that trace context fields must not carry personally identifiable information.
 
-A dated record of that review, with the change made, is the discipline the decision-memo article recommends for consequential choices.
+The gap between spans is often where time hides. A child ending before its parent resumes can indicate queuing, a slow dependency, or an asynchronous handoff — and reading it requires the whole tree, which a single log line cannot provide.
 
-## What a span contains
+The artifacts here are response fields — status line, `cache-control`, etag, `x-vercel-cache`, `x-matched-path` — describing what the edge returned at one moment. They carry no per-stage timing and are not spans. Treating them as such would invent a measurement.
 
-**A parent and a trace ID.** These connect the span to the request, which is how a system reconstructs a path across services, as the tracing documentation explains for context propagation.
+## What do this site's captures actually show?
 
-**Timing.** Start and duration, which show where time was spent. The gap between a child span ending and its parent continuing is often <Mark>the signal of queuing or a slow dependency</Mark>, which the batching-economics article treats as waiting time that local speed cannot remove.
+On 22 November 2026, curl showed this site's robots.txt returning HTTP/2 200 with cache-control and an etag, a missing URL returning HTTP/2 404 with a dedicated matched path, an etag revalidation returning 304, and a held draft returning 308. These are point-in-time response observations. They are not traces, not uptime figures, and not latency measurements.
 
-**Attributes and events.** A name, a status, and key fields such as an operation or error code. These should be useful for diagnosis without embedding sensitive data, as the data-governance article requires for relied-upon records.
+The 200 on robots.txt carried `cache-control: public, max-age=0, must-revalidate`, an etag, `server: Vercel` and `x-vercel-cache: HIT`: a deliverable permission signal with revalidation metadata. The missing URL returned a genuine 404 with `x-matched-path: /404`, so the error layout was served with an error status rather than a friendly page wearing a 200.
 
-Three consequences follow. Instrumentation must cover <Mark>the boundaries between services</Mark>, not only their internals, which the microservices article treats as where failures appear. Context must propagate through queues and async calls, which the message-queue article explains for decoupled work. And the volume of spans makes sampling necessary, which is where many implementations lose the events they most need.
+A follow-up request with the etag returned HTTP/2 304 with no body, the expected shape of conditional revalidation. The held draft's 308 is a publishing control — an unpublished page redirecting to `/articles` — not a fault. None of these exposes how long a stage took, which is what a trace would add in a system with stages to separate.
 
-## A worked investigation
+These captures are the ceiling of first-hand evidence here. They answer delivery questions: was the status correct, was the route cacheable, did the permission file stay reachable. They cannot answer uptime, latency-distribution, or incident-history questions, because those data were not collected. The habit of classifying a response before interpreting it is developed in [Website Uptime, 5xx Errors, and Crawl Reliability](/articles/website-uptime-5xx-errors-and-crawl-reliability).
 
-The following is hypothetical and illustrative. A checkout request takes 4 seconds in a system whose services each log sub-200 millisecond operations.
+## Why does sampling decide what you can investigate?
 
-The trace shows the API gateway span lasting 4 seconds, with a child call to the payment service that starts after a 2-second gap. The payment service span itself is 150 milliseconds. Three checks decide the cause. First, is the gap between spans a queue or a network delay, as the tracing documentation recommends reading timing across the tree? Second, does the same gap appear in other traces, which the observability article treats as a pattern worth an alert? Third, is the affected request retained by sampling, as the tracing guidance warns that head-based sampling can drop the slow tail?
+Sampling decides which traces are kept, and therefore which failures you can examine later. Head sampling chooses at the start and is cheap but cannot know a request will fail. Tail sampling waits for the completed trace and keeps errors and slow ones, at the cost of buffering. The policy is a decision about evidence, not a performance setting.
 
-Three conclusions follow.
+OpenTelemetry's sampling documentation describes the trade-off directly. Head sampling is easy to configure and can run anywhere in the pipeline, but it cannot guarantee that every error-containing trace is retained — a poor fit for a request that fails deep in a call chain after passing the edge as healthy.
 
-<KeyPoint>
-The bottleneck was between services, not inside one, which the trace revealed and logs could not.
-</KeyPoint>
+Tail sampling decides after the spans are complete, so rules can always keep traces with errors, select on latency, or favour traffic from a newly deployed service. The sampler is stateful, can be difficult to operate at volume, and is often tied to a vendor. A common compromise is a low head-sampled baseline protecting the pipeline, then tail rules refining what is exported.
 
-A targeted alert on the gap is more useful than a generic latency threshold, as the SLO article argues for symptoms that matter. And sampling should be reviewed to retain slow requests, as the tracing documentation advises for error-heavy and latency-heavy paths.
+The same documentation lists when not to sample: very low volume, aggregate-only analysis, or rules forbidding data loss. No traces are generated here, so none of this describes a measured workload — it is guidance for a reader whose services do produce them.
 
-## What tracing cannot do
+## How would you investigate a slow request with a trace?
 
-It cannot explain business causes; it shows where time went, not why a dependency was slow, which the causal-inference article treats as a separate question. It cannot replace metrics and logs, which the observability article treats as complementary signals. And it cannot work if services do not propagate context, which the specification makes a shared responsibility.
+The following is hypothetical, not an observation from this site. A checkout request takes four seconds while every service logs sub-200-millisecond operations. The trace would show a long root span with a two-second gap before a child call, the child itself lasting 150 milliseconds. Three checks — gap type, repetition, and retention — decide what the evidence means.
 
-The counterargument that tracing is too heavy for a small system is fair. The response is proportionality: instrument the boundaries that matter, which the microservices article recommends for distributed failure modes, and expand when the system grows.
+The numbers are invented to make the method concrete; no checkout was traced here. Check one asks whether the gap is queuing or network delay by reading timing across the tree. Check two asks whether the same gap recurs in other traces — a pattern is different evidence from a single occurrence.
 
-## A decision test
+Check three asks whether the slow request was retained at all. Head-based sampling may have dropped the slow tail before any rule saw it, which is why retention must be designed before the incident. Only if the trace exists can the first two checks run.
 
-1. Instrument service boundaries, not only internals.
-2. Propagate context across synchronous and async calls, as the tracing documentation requires.
-3. Keep attributes useful and free of sensitive data, as the data-governance article advises.
-4. Read the gaps between spans, as the worked investigation shows.
-5. Review sampling to retain slow and failed requests, as the tracing guidance recommends.
-6. Alert on a pattern in the gaps, as [Observability: Logging, Metrics, Tracing, Alerting](/articles/observability-logging-metrics-tracing-alerting) advises.
-7. Review instrumentation after architecture changes, as the monitoring article requires.
+The conclusion is bounded. A trace localises where delay accumulated — at the boundary — but not why the dependency was slow or what it cost the business. Claiming more turns a timing diagram into a story it does not support.
 
-For the broader practice, see [Observability](/articles/observability-logging-metrics-tracing-alerting); for the async boundary, see [Message Queues Explained](/articles/message-queues-explained).
+## What can tracing not tell you?
+
+A trace shows where time went, not why a dependency was slow. It does not replace logs or metrics, and it fails when components do not propagate context. It also cannot describe a system that has no service boundaries to cross. On a static site like this one, tracing would mostly observe the platform rather than code the author controls.
+
+Business causes need different evidence. A trace can show that a payment call stalled; whether the cause was a provider incident, a rate limit, or bad configuration is not encoded in span timing. Treating the diagram as the explanation repeats the error of reading a 200 as proof of indexing.
+
+Propagation is shared work. The W3C specification requires a vendor receiving `traceparent` to forward it, and warns that trace context must not carry sensitive information. One component that drops or restarts context turns one trace into unrelated fragments.
+
+Proportionality is sensible: instrument the boundaries that matter, expand as the system grows, and accept that a single-unit application may never need tracing. Here the curl captures already answer the delivery questions tracing would be bought to answer; the remaining unknowns would need availability or latency collection.
+
+## When is tracing worth its cost?
+
+Adopt tracing when requests cross boundaries you own, when anomalous traffic is worth isolating, and when retaining those traces is affordable. On this site none of those conditions holds, so keep the wire checks and say plainly that no trace evidence exists. For a distributed system, the test is whether a trace would change a decision you face.
+
+A usable decision test follows from that:
+
+1. Name the boundaries you own; a static deployment has none to instrument.
+2. Confirm the participating components actually propagate `traceparent` and `tracestate`.
+3. Decide which anomalies must be retained before volume forces a sampling policy.
+4. Prefer a hybrid: a cheap baseline rate plus rules that keep errors and slow traces.
+5. Read the gaps between spans, not only the spans themselves.
+6. Review retention after an incident or a change in architecture.
+7. If a trace would not change a decision, do not buy one — use the wire captures you already have.
+
+That last step is the lens this article applies. The available evidence is a handful of dated response captures, and it supports a decision about delivery and evidence limits. It does not support a trace investigation, an uptime claim, or a latency distribution. Naming that boundary is what makes the decision honest.
+
+For the broader signal model, see [Observability: Logging, Metrics, Tracing, Alerting](/articles/observability-logging-metrics-tracing-alerting); for the asynchronous boundary that breaks context, see [Message Queues Explained](/articles/message-queues-explained).
 
 ## References & Further Reading
 
-- OpenTelemetry, 2026. [Traces | OpenTelemetry](https://opentelemetry.io/docs/concepts/signals/traces/) — Primary documentation on distributed traces, spans and context propagation.
-- OpenTelemetry, 2026. [OpenTelemetry Specification](https://opentelemetry.io/docs/specs/otel/) — The normative specification behind the SDKs.
+- OpenTelemetry, 2026. [Traces | OpenTelemetry](https://opentelemetry.io/docs/concepts/signals/traces/) — traces, spans, parent-child structure and context propagation.
+- OpenTelemetry, 2026. [Sampling | OpenTelemetry](https://opentelemetry.io/docs/concepts/sampling/) — head, tail and combined sampling, and when not to sample.
+- OpenTelemetry, 2026. [OpenTelemetry Specification](https://opentelemetry.io/docs/specs/otel/) — the normative definitions behind the SDKs.
+- W3C, 2021. [Trace Context](https://www.w3.org/TR/trace-context/) — the `traceparent` and `tracestate` format and the sampled flag.

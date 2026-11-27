@@ -1,75 +1,84 @@
 ---
 title: "Security Headers Explained"
-description: "Response headers set browser rules that reduce whole classes of attacks. Read the important ones, a worked config, and what they cannot protect."
-date: 2026-11-18
+description: "Security headers change browser behaviour rather than repair server flaws. What HSTS, CSP and framing rules enforce, how to verify them, and what stays unproven."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Security
-  - Web
-  - HTTP
-  - Engineering
+  - Technical SEO
+  - Crawlability
+  - Evaluation
 ---
 
-<Lead>
-Security headers are response headers that tell a browser how to behave — whether to allow a page in a frame, which sources of scripts are permitted, whether to use HTTPS exclusively. They are cheap to set and easy to misconfigure, which is why a copied set can give <Mark>a false sense of protection</Mark>, as the OWASP ASVS material treats controls as something to verify, as [Cybersecurity Fundamentals: Threat Modeling, Zero Trust, Incident Response](/articles/cybersecurity-fundamentals-threat-modeling-zero-trust-incident-response) argues for a defined boundary.
-</Lead>
+A security header is a response rule that changes what a browser will do; it does not repair the application that sent the response. The decision is which browser behaviours to hand to the browser and how to confirm the rule reached a client. On 22 November 2026 a header-only request to `https://www.novandri.com/` stopped at curl (60) with a name-mismatch error: the certificate's SAN listed only the apex. After a certificate covering `www` was issued, `curl -I` returned HTTP/2 200, and only then did a middleware rule produce HTTP/2 308 with `location: https://novandri.com/` ([TLS diagnosis](/articles/https-tls-and-seo-diagnose-certificates-and-redirects), [redirect capture](/articles/redirect-chains-and-what-they-hide)). Ordering mattered: an upgrade rule could not be checked while the handshake failed. The [curation case study](/projects/seo-content-curation) of the same date reduced 1,004 templated articles to a curated, restorable set behind an allowlist and recorded that the traffic outcome was not measured. The [RAG agent's `number_audit`](/projects/rag-research-agent) ran 193 checks on 18 November 2026 confirming that prose matched retrieved artifacts, which is consistency rather than validity. The [BTC study](/projects/btc-monthly-ml) reported 92.5% accuracy against a zero-parameter rule at 94.0% with Holm-adjusted p = 1.0, figures read on 18 November 2026, and declined a tradability claim. A headline count of headers has the same weakness as a headline accuracy figure. MDN's [Strict-Transport-Security reference](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Strict-Transport-Security) states what that header does; it does not certify any particular deployment. Every illustrative figure below is labelled ASSUMED or DERIVED.
 
-**Direct answer:**
+## Which security headers change browser behaviour?
 
-<KeyPoint>
-Use security headers to enforce behaviour the browser can control — HTTPS upgrade, MIME handling, framing, and content policy — with a deployment that tests for breakage.
-</KeyPoint>
+Security headers that change browser behaviour include HSTS for HTTPS upgrade, Content-Security-Policy for resource origins, X-Content-Type-Options for MIME handling, frame-ancestors or X-Frame-Options for embedding, and Referrer-Policy for referrer data. Each delegates one decision to the browser; none repairs a server-side flaw. Verify each header in the response, not in a configuration file.
 
-MDN documents HSTS, and OWASP ASVS provides the verification standard. The boundary: headers cannot fix server-side vulnerabilities, which the security fundamentals article treats as a separate domain, and a strict content policy can break a site if deployed without testing, as the rollout guidance in the incident article recommends for staged changes.
+The useful way to read a header is as an instruction with an owner. HSTS is the browser's promise to prefer HTTPS for a host. CSP is a list of sources the page is allowed to load from. X-Content-Type-Options tells the browser to trust the declared media type. Frame-ancestors says which parents may embed the page. Those are different instructions to different parts of the browser, so a set of five headers is not one control repeated five times. It is five separate claims that each need their own check. OWASP's [Application Security Verification Standard](https://owasp.org/www-project-application-security-verification-standard/) treats controls as things to verify rather than lines to copy. The [Content Security Policy Best Practices](/articles/content-security-policy-best-practices) article covers that header's directive syntax in detail; the focus here is what each header changes and when to trust it.
 
-<Figure src="/images/articles/inline/security-headers-explained-1.png" alt="A four-step flow: upgrade to HTTPS, set framing rules, set content policy, then verify in production." caption="Conceptual: enforce behaviour the browser controls. Security headers are cheap to set and easy to misconfigure." />
+## What does HSTS enforce before and after the handshake?
 
-## The headers
+HSTS instructs a browser to use HTTPS for a host for a stated `max-age`; the browser applies the rule after a successful connection. It does not issue a certificate, renew one, or make an expired name valid. The 22 November 2026 `www` failure was a SAN mismatch, so the fix came before any header could be tested.
 
-**Strict-Transport-Security (HSTS)** tells browsers to use HTTPS for the host, which MDN describes for the header's effect. It reduces downgrade risk, which the HTTPS-and-SEO article covers for certificate and redirect diagnosis, as the TLS discussion explains for the underlying protocol.
+MDN describes the header as a way for a site to tell browsers that they should only connect using HTTPS, with `max-age` giving the duration in seconds. An ASSUMED value of `max-age=31536000` is DERIVED as about 365 days. The `includeSubDomains` parameter widens the rule to every subdomain, which is a scope decision rather than a strength setting: a single subdomain still on HTTP becomes a problem for all of them. That is why the ordering in the local capture matters. The failing certificate named only `novandri.com`; reissuing it with `DNS:www.novandri.com` restored a 200 response, and the 308 host rule was added afterwards. Checking an upgrade header while curl still returns error (60) tests the wrong layer. The [TLS diagnosis](/articles/https-tls-and-seo-diagnose-certificates-and-redirects) records the sequence, and [RFC 9110's 308 definition](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.9) defines the status line that followed.
 
-**Content-Security-Policy (CSP)** restricts which sources may load scripts and other resources, which the XSS discussion in the OWASP material treats as a defence, as the output-handling article explains for untrusted content. A policy in <Mark>report-only mode</Mark> is a way to learn before enforcing, which the rollout guidance recommends.
+## How does CSP change what a page can load?
 
-**X-Content-Type-Options** prevents MIME sniffing, which MDN documents for the header, as the file-upload discussion in the threat-modeling article treats content type as a boundary.
+CSP names the origins from which a page may load scripts and other resources; anything outside the list is blocked when the policy is enforced. In report-only mode the same policy reports would-be violations without blocking. A permissive directive can leave the header present but the page effectively unrestricted.
 
-**Frame-ancestors or X-Frame-Options** limits embedding, which the clickjacking material in OWASP covers, as the trust-boundary article explains for what a browser can enforce.
+The [MDN Content-Security-Policy reference](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy) describes the directives that govern script, style, image and other resource types. A narrow policy such as `default-src 'self'` with explicit exceptions is a real constraint; adding `'unsafe-inline'` or a wildcard source to silence a report removes much of that constraint while keeping the header in place. That gap between presence and effect is the reason to treat a policy as a deployment, not a string. Report-only mode is the staging mechanism: the browser sends violation reports against the proposed policy, so you can find legitimate resources before enforcement starts. The reports are evidence about your own page, not proof that a cross-site scripting flaw was fixed. [OWASP ASVS](https://owasp.org/www-project-application-security-verification-standard/) supplies the verification framing; the application still has to handle untrusted input correctly.
 
-Three consequences follow. Headers are <Mark>defence in depth</Mark>, which the zero-trust article treats as a principle, as the security checklist requires per-tool controls. They should be tested in staging, as the deployment guidance recommends for staged changes, as the error-handling article covers diagnosis. And they should be verified after deployment, which the diagnostics article advises for checking the actual response, as the observability article treats signals as evidence.
+## What do MIME sniffing and framing rules stop?
 
-## A worked config
+X-Content-Type-Options with `nosniff` stops a browser from reinterpreting a file as a different type than the server declared. Frame-ancestors limits which parent pages may embed the document; X-Frame-Options is the older, coarser version. Both are browser decisions about content already served, not input validation.
 
-The following is hypothetical and illustrative. A site enables HSTS, a report-only CSP, MIME sniffing protection, and frame restrictions.
+[MDN documents `nosniff`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Content-Type-Options) as a refusal to sniff away from the declared MIME type. That matters when a site serves user-uploaded files: a file declared as text that the browser decides to treat as HTML has crossed a boundary the server thought it controlled. The older [X-Frame-Options header](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Frame-Options) offers a small set of framing choices, while the CSP `frame-ancestors` directive expresses allowed parents more precisely. Where both are present, the newer directive is the one to reason about. Neither header inspects the upload or the parent page for malice; they narrow what the browser will do after receiving a response. That distinction is the same one [Cybersecurity Fundamentals](/articles/cybersecurity-fundamentals-threat-modeling-zero-trust-incident-response) draws when separating a defined browser-enforceable boundary from server-side controls.
 
-Three checks decide the rollout. First, does the site work correctly over HTTPS with valid certificates, which the HTTPS-and-SEO article requires for diagnosis, as MDN's HSTS reference advises before enabling the header? Second, does the report-only CSP reveal legitimate resources that would be blocked, as the OWASP ASVS material treats as verification, as the staged rollout guidance recommends? Third, do the headers appear in the actual response, which the diagnostics article advises checking, as the server-logs article treats requests as evidence?
+## How do you verify a header on a live host?
 
-Three conclusions follow. Report-only prevents breakage, which the rollout guidance supports.
+Fetch the deployed URL with a header-only request, read the response headers, and compare them with the values you intended. Repeat after each deploy and from each hostname a reader uses. A configuration file is a claim about a rule; the response is evidence that the rule arrived.
 
-<Trap>
-A header set without verification is a claim, as the diagnostics article warns.
-</Trap>
+A recipe, not a captured result from this site:
 
-And the config should be reviewed after an application change, as the monitoring article advises.
+```bash
+curl -sS -I https://www.example.com/
+curl -sS -I https://example.com/
+```
 
-## What headers cannot do
+Both hostnames matter because the apex and `www` can traverse different rules. On 22 November 2026 the local sequence was a curl (60) transport error, then HTTP/2 200 after reissue, then HTTP/2 308 with a `location` header after the middleware rule. Three responses, three layers, one hostname. The RAG agent offers a useful analogy: its `number_audit` ran 193 checks on 18 November 2026 proving that a memo agreed with retrieved files, not that the files were right. A header check is likewise a comparison — deployed response against intended rule — not a security verdict. The [curation case study](/projects/seo-content-curation) makes the same separation between structural facts, which it reported, and a traffic outcome, which it explicitly did not measure.
 
-They cannot fix a server-side injection flaw, which the security fundamentals article treats as a separate domain, as the prompt-injection article explains for input trust. They do not replace a content policy that is actually correct, which the CSP discussion implies, as the output-handling article advises. And they cannot guarantee a security outcome, which the publication standard forbids claiming, as the risk-assessment article requires residual risk.
+## What can a copied header set not protect?
 
-<PullQuote>
-The counterargument that a framework sets them automatically is fair and incomplete, which the verification step in the worked config shows: a claim about a header is different from evidence of its response, as the diagnostics article advises.
-</PullQuote>
+A copied header set cannot fix server-side injection, broken authentication, vulnerable dependencies, or flawed business logic. Browsers enforce only the behaviours they control. No security outcome was measured for this site's headers, so the honest claim stops at which headers appeared in a response and in which order.
 
-## A decision test
+This is not a small qualification. A strict CSP can coexist with an endpoint that writes untrusted input straight into a database; HSTS can be set correctly on a site whose session handling is broken. The header layer sits after the server has produced a response and cannot reach back into the code that produced it. The BTC study is a useful model for how to state the limit. Its 92.5% accuracy figure lost to a zero-parameter rule at 94.0% with Holm-adjusted p = 1.0, and the study refused a tradability claim because accuracy at a late information set is not an executable edge. "We set five headers" has the same shape: a true statement about a configuration that does not establish the outcome people want from it. The leftover risks belong in a separate register, alongside the controls that do address them. See [Zero Trust Best Practices](/articles/zero-trust-best-practices) for the wider control model.
 
-1. Identify the browser behaviours you want to enforce, as [Cybersecurity Fundamentals: Threat Modeling, Zero Trust, Incident Response](/articles/cybersecurity-fundamentals-threat-modeling-zero-trust-incident-response) advises.
-2. Check HTTPS readiness before HSTS, as MDN's reference requires.
-3. Deploy CSP in report-only mode first, as the rollout guidance recommends.
-4. Verify the headers in an actual response, as the diagnostics article advises.
-5. Test embedded and upload flows for breakage, as [Cybersecurity Fundamentals: Threat Modeling, Zero Trust, Incident Response](/articles/cybersecurity-fundamentals-threat-modeling-zero-trust-incident-response) treats these as boundaries.
-6. Review after an application change, as the monitoring article advises.
-7. Record the config, as the decision-memo article requires.
+## When should a strict header be staged?
 
-For the protocol base, see [HTTPS, TLS, and SEO](/articles/https-tls-and-seo-diagnose-certificates-and-redirects); for the security discipline, see [Cybersecurity Fundamentals](/articles/cybersecurity-fundamentals-threat-modeling-zero-trust-incident-response).
+Stage a header when enforcing it could block legitimate traffic: run CSP in report-only mode first, confirm HTTPS works before HSTS, and test embedded and upload flows before setting framing rules. The 22 November 2026 sequence used the same order — certificate, then 200, then the 308 host rule.
+
+Staging is not caution for its own sake. A strict CSP that blocks a payment script or a framing rule that breaks an embedded dashboard causes immediate damage, and a rollback is a second change with its own risk. Report-only mode and a short verification pass reduce that risk without weakening the eventual policy. The local redirect sequence shows the payoff of ordering: treating the original curl (60) failure as a redirect problem would have changed the wrong file, and the rule could not be validated until the handshake worked. The same logic applies to an application change. Add a third-party script, change an upload endpoint, or move a page into an iframe, and the header set needs another look. [HTTPS, TLS and SEO](/articles/https-tls-and-seo-diagnose-certificates-and-redirects) shows the certificate half of the sequence in detail.
+
+## What decision do security headers support?
+
+They support a narrow decision: which browser behaviours to delegate, in what order, and what evidence will count as verification. Keep a response capture for each hostname, record what remains untested, and revisit after application changes. A security header is worth keeping only when you can show it arrived.
+
+The protocol follows the order above.
+
+1. Name the browser behaviour you want to constrain, and which header constrains it.
+2. Check HTTPS readiness on every intended hostname before setting HSTS.
+3. Deploy CSP in report-only mode and read the reports against known-good resources.
+4. Set MIME and framing rules, testing upload and embedding flows for breakage.
+5. Fetch each hostname after deployment and store the response headers with a date.
+6. Record the controls that remain unaddressed outside the browser layer.
+
+Six steps, one record per hostname, and no claim about a security outcome that was never measured. That is the boundary worth keeping in view: headers are cheap to add and easy to misconfigure, so the evidence has to be more specific than the configuration. The result is a smaller claim than a badge — a set of verified browser rules, each with a date and a name.
 
 ## References & Further Reading
 
-- MDN Web Docs, 2026. [Strict-Transport-Security header - HTTP | MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Strict-Transport-Security) — Reference for the HSTS response header and its security effect.
-- OWASP Foundation, 2026. [OWASP Application Security Verification Standard](https://owasp.org/www-project-application-security-verification-standard/) — A verification framework for web application security controls.
+- MDN Web Docs. [Strict-Transport-Security](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Strict-Transport-Security) — the `max-age` and `includeSubDomains` behaviour of the HTTPS upgrade header.
+- MDN Web Docs. [Content-Security-Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy) — directives, report-only mode and the effect of permissive sources.
+- MDN Web Docs. [X-Content-Type-Options](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Content-Type-Options) — how `nosniff` changes MIME handling in the browser.
+- OWASP Foundation. [Application Security Verification Standard](https://owasp.org/www-project-application-security-verification-standard/) — a verification framework for web application security controls, not a header list.
+- IETF, RFC 9110 (June 2022). [Section 15.4.9 — 308 Permanent Redirect](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.9) — the status captured on the `www`-to-apex hop on 22 November 2026.

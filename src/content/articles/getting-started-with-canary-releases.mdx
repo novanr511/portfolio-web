@@ -1,100 +1,73 @@
 ---
 title: "Getting Started with Canary Releases"
-description: "A canary limits the blast radius of a change. Read how to start, a worked release, and why a small rollout still needs a signal."
-date: 2026-11-18
+description: "A canary limits exposure, not uncertainty. Read the official release method, the signals it needs, and why this site's single-deploy workflow gives no canary evidence."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Technology
-  - Method
-  - Reliability
-  - Verified
+  - Evaluation
+  - Web Performance
 ---
 
-<Lead>
-A canary release sends a change to a small share of traffic before the rest. The GitHub Actions documentation describes automation for deployment workflows, and the SRE alerting workbook ties signals to objectives. The starting point is not the traffic split but the signal that decides whether to continue.
-</Lead>
+A canary release sends a change to a small share of traffic before the rest. That description is a method, and the method is documented in Google's SRE workbook. This site is a deliberate contrast: its release workflow is build, then `vercel deploy --prod`, then live verification of the deployed pages. There is no traffic splitting, no canary infrastructure, no staged rollout and no measured deployment metric here. So the question is not how to run a canary on this site, but what a canary would have to prove, and what a single-deploy workflow can and cannot tell you.
 
-**Direct answer:** Start with a small, reversible rollout and a defined signal for success or failure, then expand only when the signal supports it. The sources describe automation and objectives; the rollout rule is a synthesis.
+## What is a canary release, in the sources' terms?
 
-**Delta:** This article adds a claim-status table and a worked release, separating documented tooling from the local choice of threshold.
+Google's SRE workbook defines canarying as a partial, time-limited deployment of a change and its evaluation. Part of the service receives the change, the rest is the control, and the comparison decides whether to proceed. It is an A/B test on production traffic, not a testing phase.
 
-## The mechanism
+The chapter is explicit about the three capabilities the process requires: a way to deploy the change to a subset of the service, an evaluation that judges the change good or bad, and integration of that evaluation into the release process. Without all three you have a deployment pattern, not a canary. It also distinguishes the canary from related ideas such as blue/green deployment and artificial load generation, which answer different questions.
 
-Three points matter:
+The purpose is narrower than safety in general. Test environments are never identical to production, so some defects appear only under real traffic. A canary exposes a small fraction of that traffic first, which limits the cost of being wrong and gives the pipeline a chance to detect the defect. The method is described in [Canarying Releases](https://sre.google/workbook/canarying-releases/); the release-engineering context is in [Release Engineering](https://sre.google/sre-book/release-engineering/).
 
-- **Exposure is limited.** A canary reduces the number of users affected by a bad change. The tooling documentation describes how to automate the steps.
-- **A signal is required.** The SRE workbook argues for alerting tied to service objectives. Without a signal, a small rollout is <Mark>a delay rather than a test</Mark>.
-- **Reversibility still matters.** A canary does not undo a data change. The rollback path must exist independently.
+## Why does the signal come before the traffic split?
 
-The sequence is: define the signal, choose the first slice, watch, then expand or revert. Choosing the signal is local judgement, so it is `inferred`; the automation is `source-reported`.
+The signal is what turns a small rollout into a test. Define the success or failure condition before release so the threshold cannot be chosen after seeing the data. SRE guidance ties canary metrics to service-level indicators and warns against metrics that do not map to user-visible problems.
 
-<Figure src="/images/articles/inline/getting-started-with-canary-releases-1.png" alt="A flow from defining a signal and a representative slice, through confirming rollback and watching the signal, to expanding, holding, or reverting." caption="Conceptual: a small rollout is a test only when a signal decides it." />
+A rollout without a decision rule is an interval in which nobody knows what to do when something looks wrong. Writing the rule first converts that interval into an observation. It also blocks the tempting move of interpreting a result after the fact, when any threshold can be made to look acceptable. The workbook recommends starting from indicators that already drive service objectives, because they have strong attribution to service health.
 
-## A worked release
+Metric choice is a design decision, not a count. Too many metrics bring maintenance cost and false positives; too few can miss a regression that users feel. A failed request is an obvious signal, but latency and correctness matter too, and a metric that moves for reasons unrelated to the change will eventually be ignored. The SRE treatment of symptom-based alerting in [Alerting on SLOs](https://sre.google/workbook/alerting-on-slos/) is the natural companion to that choice.
 
-*Illustrative.* A team releases a checkout change to five percent of traffic.
+## What does this site's release workflow actually do?
 
-Three checks decide. First, which signal decides success — error rate, latency, or conversion? Second, is the slice representative, or does it exclude the users most likely to hit the change? Third, can the change be reverted quickly if the signal turns bad?
+This site has no canary or rollout infrastructure. Its release workflow is build, then `vercel deploy --prod`, then live verification of the deployed pages. That is a real single-deploy process, but it exposes every visitor to the change at once and produces no error-rate or latency series.
 
-The outcome is a decision to expand, hold, or revert. The scenario is hypothetical; the method is the contribution.
+The workflow has three visible steps. A build produces the artifact; a production deploy publishes it; a verification pass afterwards checks that the site responds and that expected routes and headers behave. That last step is a check on the deployed state, not a measurement of a rollout. It can catch a broken route or a wrong status line after the fact. It cannot compare two versions under traffic, because only one version is ever live.
 
-## Why the slice has to be representative
+Nothing here should be read as measured deployment evidence. No error rate, latency distribution, burn rate or success rate was recorded for a release, and no traffic was split. The honest description is a single deploy with post-deploy verification. For the kind of pre-release checking that does exist, the invariant checks in [SEO Regression Tests in CI/CD](/articles/seo-regression-tests-in-cicd-catch-errors-before-release) are a separate layer from canarying.
 
-A canary that excludes the users most likely to hit a change tells you little. If the first slice is drawn only from internal accounts or a quiet region, the result will look reassuring while the affected population remains untouched. Choosing a representative slice is <Mark>part of the design, not a detail of the rollout</Mark>.
+## What makes a canary slice representative?
 
-The duration matters for the same reason. A short window may miss a failure that appears only under normal load or at a particular time of day. Holding the canary long enough to cover ordinary conditions costs time, but it is the cost that makes the signal credible.
+A slice that excludes the users most likely to hit the change produces reassuring evidence. The SRE workbook notes that size, duration, traffic volume and time of day all affect representativeness; short windows at quiet hours can miss load-dependent failures. Representativeness is a design choice, not a traffic percentage.
 
-## Why reversibility is separate
+Five percent of traffic is not inherently a good canary. If that five percent is internal accounts, one region or a quiet period, the result says little about the population that will eventually receive the release. The workbook recommends a window long enough to cover ordinary load and warns that metrics computed over longer intervals than the canary itself can muddle the signal. A 30-minute canary read against an hourly error counter is the example it gives.
 
-A canary limits exposure; it does not undo the change. If the deployment includes a data migration that cannot be reversed, the safety of the rollout is an illusion. Separating code from data is often the most valuable preparation step, because it makes the canary meaningful.
+Isolation matters for the same reason. The canary and control often share backends, caches and networks, so a change in a shared component can move both metric sets, or a bad canary can affect the control. The method therefore asks for breakdowns by version, not just a service-wide aggregate. A small canary's errors can be invisible in a whole-service chart while glaring in a per-version one.
 
-## Evidence status
+## How would a canary work here, if it existed?
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| Deployment steps can be automated | `source-reported` | GitHub Actions docs | 2026-11-18 | Product changes |
-| Signals should relate to objectives | `source-reported` | Google SRE workbook | 2026-11-18 | Practice changes |
-| Define the signal before the rollout | `inferred` | Derived from the purpose of a canary | 2026-11-18 | Release process changes |
+A canary here is hypothetical, not a description of this site. It would require a way to serve two versions, a signal segmented by version, and a rollback path that exists independently of the rollout. Without those three pieces, a staged deployment would be a delay with no verdict.
 
-## Why the signal comes first
+The first missing piece is distribution. This site's static pages and single production deploy have no mechanism to send one visitor to a new build and another to the old one. The second is observation: even with two versions, a service-wide metric would hide the difference, so the signal would have to be attributable to each version. The third is reversal. A canary limits exposure; it does not undo a change, and a deployment that cannot be rolled back quickly gains little from being staged.
 
-A rollout without a decision rule is an interval during which nobody knows what to do. Defining the signal before release <Mark>turns the interval into a test</Mark>.
+Because none of those pieces exists, no canary outcome can be reported. The exercise is useful only as a specification of what would have to be built. That is the same discipline applied to release evaluation in [How to Evaluate Canary Releases](/articles/how-to-evaluate-canary-releases): name the signal, the slice and the decision before claiming the method protected anyone.
 
-<Trap>
-It also prevents the threshold from being chosen after seeing the data, which would make any result interpretable as success.
-</Trap>
+## What can a canary not tell you?
 
-A final constraint is that the canary only observes what it can measure. A failure that appears as a slow degradation in correctness may not trigger an alert tied to latency or errors. Choosing signals that cover both failure and quality is therefore part of the release design, not an improvement to be added later.
+A canary cannot catch a failure that appears only at full scale, replace testing, or undo a data change that was not designed for reversal. It observes a short window and a sample, so a clean result can mean a weak signal rather than a safe change. Absence of an alert is not proof.
 
-The rollout also needs a decision maker. A signal that turns bad at an hour when nobody is watching has no effect until someone responds. Assigning that responsibility before release is as important as choosing the threshold, because the two together determine whether the canary protects users.
+The workbook calls out before-and-after evaluation as risky because time is a large source of variation; a weekday release compared with a weekend baseline can look broken or fine for reasons unrelated to the change. The same time sensitivity means a failure emerging after extended use will not appear in a short window, which is why monitoring after full rollout remains necessary. A canary is one observation, not a guarantee.
 
-A canary that never fails tells you that the signal was not sensitive enough, not that the change was safe. Recording what level of problem the signal would have caught is part of interpreting the result.
+The same caution applies to the observer. A signal that turns bad when nobody is watching produces no decision, so an owner and a response path have to be named before release. A canary that never fires may say the threshold was too loose. Recording what the signal would have caught is part of interpreting a clean result, and skipping it turns the rollout into reassurance with no content.
 
-The same applies to the traffic share: a very small slice can miss a failure that only appears under ordinary load.
+## How do you decide whether a canary is worth adding?
 
-<KeyPoint>
-A representative slice and a defined signal together are what make a small rollout a test rather than a delay.
-</KeyPoint>
+Add a canary only when a change can affect many users and you can observe a metric tied to their experience. On this site the release workflow already verifies live pages after a single deploy, but records no deployment metric. The first honest step is instrumentation, not a traffic splitter.
 
-## What it cannot do
+That ordering is a cost argument. A canary needs distribution, per-version signals and a rollback path, and each of those is work that must be maintained. If the changes being shipped are small and the blast radius is low, a build and a post-deploy verification may be the proportionate choice. If a change could affect many visitors and a reliable signal exists, the same work starts to pay for itself. The decision depends on consequences, not on the method's reputation.
 
-It cannot protect against a change that only fails at full scale. It does not replace testing. And it cannot revert a data change that was not designed for reversal.
-
-<PullQuote>
-The counterargument that a canary is slow is fair for trivial changes and incomplete for ones that can affect many users.
-</PullQuote>
-
-## A decision test
-
-1. Define the signal.
-2. Choose a representative slice.
-3. Confirm the rollback path.
-4. Watch the signal.
-5. Expand, hold, or revert.
-6. Record the decision and recheck condition.
-
-For the trade-offs, see [Canary Releases](/articles/how-to-evaluate-canary-releases).
+For this site today, the evidence supports a narrower next step: record a deployment metric with its date and source, so a later release decision has something to read. Only then would a traffic split have a signal to act on. A canary without a signal is a slower deploy, and calling it a safety measure would be the kind of claim this article has no evidence to support.
 
 ## References & Further Reading
 
-- GitHub, 2026. [GitHub Actions Documentation](https://docs.github.com/en/actions) — The CI platform's own documentation, including required status checks.
-- Google, 2016. [Alerting on SLOs](https://sre.google/workbook/alerting-on-slos/) — How to alert on symptoms and burn rate rather than on causes.
+- Google, [Canarying Releases (SRE Workbook, Chapter 16)](https://sre.google/workbook/canarying-releases/) — the definition of a canary, its requirements, metric selection and the limits of the method.
+- Google, [Alerting on SLOs (SRE Workbook, Chapter 5)](https://sre.google/workbook/alerting-on-slos/) — symptom-based alerting and the relationship between signals and service objectives.
+- Google, [Release Engineering (SRE Book, Chapter 8)](https://sre.google/sre-book/release-engineering/) — reproducible builds, automation and small deployments that form the backdrop to staged releases.

@@ -1,100 +1,67 @@
 ---
 title: "How to Evaluate AI-assisted Code Review"
-description: "AI can find patterns in a diff, not judge intent. Read how to evaluate it, a worked example, and why found bugs are not the only measure."
-date: 2026-11-18
+description: "AI can flag patterns in a diff but cannot judge intent. A method for deciding whether it improves review, using the consistency-versus-validity discipline of a measured agent."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - AI
-  - Method
-  - Engineering
-  - Verified
+  - Evaluation
+  - Machine Learning
+  - Data Engineering
 ---
 
-<Lead>
-AI-assisted code review is often measured by the number of issues it finds, <Mark>which rewards noise</Mark>. Anthropic's use-case guides describe what models can do in production, and the engineering blog material covers code review practice. The evaluation question is whether the tool improves the review.
-</Lead>
+AI-assisted code review is easy to demo and hard to evaluate. I have not deployed an AI code reviewer, and there is no code-review deployment or production agent behind this article. The numbers quoted below come from a different system — a local retrieval agent built for a research study — and they are used only as a lesson about what a passing check can prove. What follows is a decision method, not a measured result from a review tool: how to decide whether the tool improves review on your own codebase.
 
-**Direct answer:**
+## What decision is the evaluation meant to support?
 
-<KeyPoint>
-Evaluate AI review by the precision of its findings, the issues it misses, and the time reviewers spend acting on it.
-</KeyPoint>
+The decision is whether to keep the tool on this codebase, not whether the model is impressive. Judge it by the precision of its findings, the defects it misses, and the time reviewers spend acting on it. A count of comments cannot answer that question.
 
-The sources describe capability and practice; the method is a synthesis.
+Define the decision before collecting any numbers. "Is the tool useful?" is too vague to settle; "does it reduce the defects that reach main without slowing reviewers down?" is a question that can be failed. That framing separates a capability claim, which a vendor can make about a model in general, from a local outcome, which only your changes and your reviewers can establish. The same caution applies to reading a [benchmark score](/articles/llm-benchmarks-explained-without-the-hype): a number under stated conditions is not a verdict about your work.
 
-**Delta:** This article adds a claim-status table and a worked example, separating documented capability from local choices about what counts as a useful finding.
+Write down what would count as a reason to remove the tool. If a reviewer dismisses most comments, if the comments cluster on style while logic errors slip through, or if time to merge rises, those are outcomes — not impressions to be argued away. An evaluation that cannot end in "turn it off" is not an evaluation. A written [evaluation rubric](/articles/how-to-write-an-ai-evaluation-rubric) forces the thresholds into the open before results arrive, which is the only point at which they are cheap to set.
 
-## The mechanism
+## Why is a count of findings the wrong measure?
 
-The first consideration is precision. The use-case guides describe what a model can identify, but a finding that is wrong costs reviewer time and teaches the team to ignore the tool. <Mark>Precision matters more than volume</Mark>, and it should be measured on the codebase in question.
+A finding that is wrong costs reviewer time and teaches the team to ignore the tool. Volume rewards comments that are easy to generate, not comments that improve code. Precision on your own changes is the measure that matters, and it has to be checked against known defects.
 
-<Figure src="/images/articles/inline/how-to-evaluate-ai-assisted-code-review-1.png" alt="A four-step evaluation: define a useful finding, test on past changes with known defects, measure precision and misses, then check time to merge." caption="Conceptual: judge AI review by precision, misses and time to merge, not finding count." />
+Counting output mistakes activity for improvement. A reviewer who sees twenty comments and dismisses eighteen has not received twenty useful signals; they have received a filter to maintain. Over time that conditioning is worse than no tool, because the reviewer learns to skim the source of noise along with the genuine warnings. Precision — the share of flagged issues that are real and worth acting on — captures the cost that a raw count hides.
 
-The second consideration is misses.
+There is a design implication. Anthropic's account of agentic patterns describes voting over several prompts to review code for vulnerabilities, and discusses vote thresholds as a way to balance false positives and negatives. Multiple passes can raise coverage, but they also multiply the comments a reviewer must triage unless the results are reconciled. More findings are not the goal; more accurate findings are. Recall without precision is a queue of work nobody trusts, and precision without recall is a comfort blanket.
 
-<Trap>
-A tool that finds many style issues while missing a logic error has not improved the review, and a count of findings will not reveal it.
-</Trap>
+## What counts as a useful finding on your codebase?
 
-Comparing against known defects in past changes is the way to measure what the tool misses.
+A useful finding is one a reviewer would act on and that changes the change for the better. Define severity and actionability locally before running the tool, because a correct style comment can crowd out a design concern the reviewer already spotted.
 
-The third consideration is reviewer time. The engineering material treats review as a practice with a purpose, and a tool that adds comments requiring investigation can slow it down. Measuring the total time to merge, not just the number of findings, captures the effect.
+"Useful" is a local definition, and pretending otherwise is where evaluations go soft. On one team, a naming nit is noise; on another, it is the convention that keeps a generated interface consistent. Write the categories down and decide which ones the tool is allowed to comment on at all. A narrow scope that produces trusted comments beats a broad scope that produces plausible ones. The review process itself has a purpose — GitHub's documentation of pull request reviews centres on feedback, suggested changes, and explicit approve or request-changes decisions — so a finding that does not help someone make one of those decisions is not doing review work.
 
-The sequence is: define what a useful finding is, test on known changes, measure precision and misses, then check the effect on review time. The definitions are local, so the conclusions are `inferred`; the context is `source-reported`.
+Crowd-out deserves explicit attention. A tool can be correct on every small issue it raises and still make the review worse by filling the page before the important concern is discussed. Prioritisation is part of the evaluation, not an afterthought. Check whether the highest-severity issues appear first, whether duplicate comments are collapsed, and whether a reviewer can see the design-level observations at all. A correct comment that displaces a more important one has a net negative value, however good its individual accuracy looks in a spreadsheet.
 
-## A worked example
+## How do you measure the issues the tool misses?
 
-*Illustrative.* A team adds an assistant that comments on every pull request.
+Compare against past changes with known defects. On a fixed set, count the real defects the tool flagged and the ones it did not. That gives a miss rate a finding count cannot show, and it keeps the measurement tied to your code rather than a public benchmark.
 
-Three checks decide. First, on a set of past changes with known defects, how many did it identify, and how many comments were false positives? Second, did reviewers act on the findings, or dismiss most of them? Third, did the time to merge fall, stay the same, or rise?
+A test set can be built from ordinary history: pull requests that were followed by a fix, a revert, or an incident, where the defect is now known. Run the tool on the earlier diff without telling it the outcome, then compare its comments with the defect that was actually found later. This measures the thing that matters — did it catch what your review missed — and it produces false negatives as well as false positives. Both are needed to judge a filter.
 
-The outcome is a decision about where the tool helps. The scenario is hypothetical; the method is the contribution.
+The set ages. A codebase changes, and a tool that performed well on last year's patterns may miss the mistakes that appear in new code, just as a classifier degrades when the input distribution moves. Re-run the evaluation after significant changes to the codebase or the tool, and keep the set fixed between runs so the comparison means something. I am not reporting a miss rate here because I did not run one; the point is the method. A vendor's demonstration on a public repository is not a substitute for a fixed set drawn from your own history.
 
-## Evidence status
+## How do reviewer behaviour and accountability fit in?
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| Models support defined production tasks | `source-reported` | Anthropic use-case guides | 2026-11-18 | Capabilities change |
-| Code review is a defined engineering practice | `source-reported` | Engineering guidance | 2026-11-18 | Practice changes |
-| Measure precision, misses and review time | `inferred` | Derived from the practice | 2026-11-18 | Codebase changes |
+Measure what reviewers do with the output: how many comments they dismiss, and whether time to merge falls, stays flat, or rises. The person who approves remains accountable. A tool that certifies nothing should not be allowed to imply it certified the change.
 
-## Why findings are not the result
+Behaviour is the check that catches a tool which looks good on paper. If reviewers override it consistently, the finding is not useful in practice even when a label says it was correct. Time to merge is an imperfect but honest outcome: it absorbs the cost of investigating false comments, the benefit of catching a defect early, and the friction of a longer review queue. Watch it alongside dismissal rate rather than alone, because a faster merge achieved by skimming is not an improvement.
 
-<Mark>A finding is useful only if it leads to a better change</Mark>. A tool that generates many comments which reviewers dismiss has produced activity, not improvement, and the distinction is visible in the time to merge.
+Accountability is not a soft concern. Google's study of modern code review, based on interviews, a survey, and review logs, treats review as an established social and technical practice with motivations and challenges — not a step that can be replaced by a score. GitHub's model keeps the decision explicitly human: a reviewer comments, approves, or requests changes, and a repository can require approval before merging. An AI assistant can occupy the comment role. It should not be described as having approved anything. Any dashboard that blurs that line is describing a different process from the one the team actually runs.
 
-A further issue is that the tool's findings can be correct and unhelpful. A comment that points to a real style violation may still be lower priority than a design concern the reviewer noticed, and a tool that surfaces many small issues can crowd out the important ones. Prioritisation is part of the evaluation, not an afterthought.
+## What can a green check not prove?
 
-The test set also ages. A codebase changes, and a tool that performed well on last year's patterns may miss the mistakes that appear in new code. Repeating the evaluation after significant changes is what keeps the result meaningful.
+Nothing about correctness. A retrieval agent I built passed 193 checks with no failures and 55 tests with one skipped (figures read 18 November 2026), proving its memos matched the artifacts it cited. That is consistency, not validity — and the same gap applies when a review tool reports clean results.
 
-Finally, a review tool cannot take responsibility for a change. The reviewer who approves remains accountable, and the design should make that clear rather than implying that the tool has certified the code.
+The agent's `number_audit` compared generated prose to retrieved files. It could not compare those files to reality, and it would have reported a wrong number just as faithfully as a right one. The study's central result makes the gap concrete: 92.5% accuracy at day 25 loses to a zero-parameter rule at 94.0%, with a Holm-adjusted p-value of 1.0. A registry could prove the comparison was reported faithfully; it could not prove the comparison was worth making. [Agent evaluation examples](/articles/agent-evaluation-examples) treat that as one trajectory signal — provenance — rather than a verdict.
 
-The tool's findings should be prioritised, since a correct comment can still crowd out a more important concern.
-
-The evaluation should be repeated after a significant change to the codebase, since the patterns it learned may no longer apply.
-
-A clean diff is not a correct change, and the reviewer remains the person who decides.
-
-Findings should be measured against known defects, not counted on their own.
-
-## What it cannot do
-
-It cannot judge whether a change fits the system's intent. It does not replace a reviewer. And it cannot guarantee that a bug-free diff is a correct one.
-
-<PullQuote>
-The counterargument that any automation helps is fair for routine checks and incomplete for the judgement that review requires.
-</PullQuote>
-
-## A decision test
-
-1. Define a useful finding.
-2. Test on changes with known defects.
-3. Measure precision and misses.
-4. Check reviewer behaviour.
-5. Measure time to merge.
-6. Record the evaluation and recheck date.
-
-For the broader use, see [AI Build Versus Buy](/articles/ai-build-versus-buy-explained).
+Carry the same discipline into review. A tool that consistently flags style violations has passed a consistency check; it has not shown that the change was correct, that the design was sound, or that the important defect was absent. A green panel is evidence that a check ran, not that the check was the right one. Decide first what outcome would change your mind, measure that outcome on your own changes, and keep the finding from the verdict separate. The honest conclusion may be that the tool helps with routine checks and adds nothing to judgement — which is a decision, not a failure to find one.
 
 ## References & Further Reading
 
-- Anthropic, 2026. [Guides to common use cases - Claude Platform Docs](https://docs.anthropic.com/en/docs/about-claude/use-case-guides) — Production use-case guides for ticket routing, customer support agents, content moderation, legal summarization and commerce agents.
-- GitHub, 2026. [GitHub Engineering Blog](https://github.blog/engineering/) — Primary engineering write-ups on developer tooling and productivity.
+- Erik Sanders and Barry Zhang, 2024. [Building effective AI agents](https://www.anthropic.com/research/building-effective-agents) — agentic patterns, including parallel review with voting to balance false positives and negatives, and the continued need for human review.
+- GitHub, 2026. [About pull request reviews](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/about-pull-request-reviews) — review decisions, required approvals, and the human role in merging changes.
+- Chowdhury Farhan Sadowski et al., 2018. [Modern Code Review: A Case Study at Google](https://research.google/pubs/modern-code-review-a-case-study-at-google/) — an exploratory study of review practice based on interviews, a survey, and review logs.
+- novanr511, [btc-monthly-close-prediction](https://github.com/novanr511/btc-monthly-close-prediction) — public reproduction package containing the retrieval agent and its 193-check consistency audit.

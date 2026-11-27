@@ -1,204 +1,114 @@
 ---
 title: "Raw HTML vs Rendered DOM: What Can a Crawler Read?"
-description: "Understand what search crawlers can read: comparing raw HTML byte streams with the rendered DOM, crawlable link standards, hydration gaps, and diagnostic diffing."
-date: 2026-11-13
+description: "Fetch a page with curl, check the H1 and links, then compare with the rendered DOM. The article list's earlier fallback string is the worked failure case."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
   - Technical SEO
-  - DOM
-  - JavaScript
-  - Rendering
+  - Crawlability
 ---
 
-<Lead>
-When auditing a modern web page, opening Google Chrome DevTools and right-clicking "Inspect" does not show you what arrived over the network. It shows you the **Rendered Document Object Model (DOM)**—a dynamic, in-memory tree that has already been executed, modified, and hydrated by your client-side JavaScript.
-</Lead>
+I fetched `https://novandri.com` with a plain HTTP client and searched the response for the homepage H1. It was there: "Web developer. SEO specialist. Learning AI in public." So were the section copy, the article links, the JSON-LD scripts, and the portrait preload. None of it needed JavaScript to exist. That is the raw HTML, and it is the first thing any crawler reads. The rendered DOM is a different artifact — the tree a browser builds after scripts run. On this site those two views used to diverge on the article index, and the difference was visible in a single fallback string.
 
-For search engine crawlers, the difference between the **Raw HTML byte stream** and the **Rendered DOM** is the difference between instant Wave 1 indexation and deferred, high-risk Wave 2 rendering.
+## What is the difference between raw HTML and the rendered DOM?
 
-**Direct Answer:** Raw HTML is the static text string returned directly by your web server on the initial HTTP response. The Rendered DOM is the live node tree produced after the browser engine parses HTML, executes JavaScript, queries APIs, and handles user scripts. Googlebot crawls and extracts links from Raw HTML immediately in Wave 1, while rendering the DOM in Wave 2 via headless Chromium. If critical text, anchor links (`<a href>`), or canonical tags exist only in the Rendered DOM, they risk being missed if scripts fail, time out, or hit execution resource limits.
+Raw HTML is the byte stream the server sends in the initial HTTP response, before any script executes. The rendered DOM is the node tree a browser builds after parsing that HTML, running JavaScript, and applying mutations. One is a text file you can grep; the other is a live structure in memory. Crawlers read both, at different stages.
 
-Understanding how to audit the gap between these two states is essential for diagnosing rendering defects.
+Right-clicking "Inspect" in Chrome shows the rendered DOM, not what arrived over the network. View-source, or `curl`, shows the raw response. Confusing the two is the most common mistake in a rendering audit, because an element can be visible in the browser and absent from the bytes a crawler parses first.
 
-```text
-[Network Response: Raw HTML Byte Stream] (Wave 1: Fast Path)
-             │
-             ├── Parsed as raw text string
-             ├── Extracts links: <a href="/target"> (Queued to crawl frontier immediately)
-             └── Checks server headers: X-Robots-Tag, Content-Type
-             │
-             ▼
-[Web Rendering Service (Chromium Headless)] (Wave 2: Deferred)
-             │
-             ├── Downloads JavaScript bundles and CSS
-             ├── Executes scripts & fetches asynchronous REST/GraphQL APIs
-             ├── Hydrates React/Vue/Svelte components
-             └── Produces Final Rendered DOM ──► Extracted for secondary indexing
-```
+## How do I capture the raw HTML a crawler first sees?
 
----
-
-<Figure src="/images/articles/inline/raw-html-vs-rendered-dom-what-can-a-crawler-read-1.png" alt="A four-step flow: inspect raw bytes, check crawlable links, watch the hydration gap, then diff HTML against DOM." caption="Conceptual: put primary content in the raw HTML. Put primary text, metadata and links in the raw byte stream before hydration." />
-
-## 1. The Architectural Divide: Byte Stream vs Live Object Model
-
-To understand crawler behavior, engineers must distinguish between a serialized document and a runtime object tree:
-
-* **Raw HTML (Serialized String):** The exact bytes delivered over the TCP socket. It is static, immutable, and readable by simple text parsers (`curl`, regex, or fast tokenizers). Crawlers can process thousands of raw HTML pages per second at near-zero compute cost.
-* **Rendered DOM (Memory Tree):** The live hierarchical tree of C++ objects inside the browser's rendering engine (e.g., Blink). It reflects all runtime DOM mutations—elements created via `document.createElement()`, innerHTML injections, and removed nodes. Rendering this tree requires executing a full browser environment with JavaScript compilation and layout calculations.
-
----
-
-## 2. Crawlable Links: Why `<a href>` is Irreplaceable
-
-The most common failure caused by the Raw HTML vs Rendered DOM divide occurs during **link discovery**. Googlebot’s link extraction engine is optimized to identify link relationships from raw markup.
-
-Google's documentation explicitly defines what constitutes a **crawlable link**:
-
-```html
-<!-- CRAWLABLE: Discovered in Wave 1 and followed reliably -->
-<a href="/products/shoes">Running Shoes</a>
-<a href="https://example.com/blog/article">Read Article</a>
-
-<!-- NOT CRAWLABLE: Ignored by Googlebot's link discovery engine -->
-<a onclick="navigateTo('/products/shoes')">Running Shoes</a>
-<span data-href="/products/shoes">Running Shoes</span>
-<button onClick={() => router.push('/products/shoes')}>Running Shoes</button>
-<a href="javascript:void(0)" onclick="goToPage()">Running Shoes</a>
-```
-
-### The Pitfalls of JavaScript Navigation:
-1. **Missing `href` Attribute:** If an anchor tag lacks a valid URL in its `href` attribute, Googlebot’s link parser will not extract the target into the crawl frontier.
-2. **Pseudo-Protocols (`javascript:...`):** Search engines do not execute inline JavaScript pseudo-protocols as navigational links.
-3. **Event Listeners:** Headless crawlers do not simulate mouse clicks, hover events, or focus changes to discover URLs hidden behind JavaScript event listeners.
-
-**Engineering Rule:** Always use semantic `<a href="/valid-path">` elements for internal navigation. You can enhance the link with client-side framework routers (`next/link`, `react-router`), but <Mark>the underlying serialized HTML must contain a valid anchor tag</Mark>.
-
----
-
-## 3. The Hydration Gap: When Content Disappears During Mount
-
-In Server-Side Rendered (SSR) frameworks (React, Next.js, Nuxt), the server compiles components into static HTML. When the browser downloads the page, the JavaScript bundle executes a process called **hydration** to attach event listeners and synchronize client-side state with the server-rendered DOM.
-
-A severe rendering failure occurs when there is a **Hydration Mismatch**:
-
-```text
-1. Server renders complete text: "Product is In Stock - $49"
-2. HTML delivered to crawler: Contains "Product is In Stock - $49"
-3. Client JavaScript hydrates: Checks client state (e.g., localStorage or geo-IP)
-4. Hydration mismatch triggers re-render: Client state is empty
-5. Rendered DOM clears text: <div class="price"></div> (Blank!)
-```
-
-<Trap>
-If client-side hydration fails or throws an unhandled runtime error, the framework may wipe the server-rendered DOM and replace it with a blank white screen.
-</Trap>
-
-If Googlebot's Web Rendering Service captures the DOM after a failed hydration pass, <Mark>it will index an empty page</Mark> despite the server having delivered complete HTML in Wave 1.
-
----
-
-## 4. Web Components and the Shadow DOM
-
-As modern applications adopt Web Components, understanding how search crawlers parse encapsulated DOM trees is critical:
-
-* **Open Shadow DOM (`mode: 'open'`):** Googlebot’s headless Chromium engine can pierce open shadow roots. Content and anchor links rendered inside open shadow DOM trees are discovered and indexed during Wave 2 rendering.
-* **Closed Shadow DOM (`mode: 'closed'`):** Blocks access to the underlying DOM tree from outside JavaScript. Googlebot cannot penetrate closed shadow roots; any content or links hidden inside a closed shadow root are invisible to search engines.
-* **Wave 1 Invisibility:** Regardless of whether a shadow root is open or closed, shadow DOM content **does not exist in the Raw HTML**. It is strictly a client-side construct that requires Wave 2 WRS execution.
-
----
-
-## 5. Practical Diagnostic Workflow: Comparing HTML to DOM
-
-To determine whether your site suffers from an HTML-vs-DOM gap, perform a three-step terminal and browser audit.
-
-### Step 1: Capture Raw HTML via Terminal
-Fetch the unprocessed byte stream exactly as search engine crawlers receive it:
+Use curl with a crawler user agent and save the body to a file. There is no browser in that path, so what you get is exactly the bytes the server returned. Run it against a live URL rather than a localhost dev server, since the production build and the response headers are what matter.
 
 ```bash
-curl -s -A "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)" \
-  https://example.com/my-page -o raw-html.html
+curl -sSL -A "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)" \
+  https://novandri.com -o home-raw.html
 ```
 
-Inspect the file for critical elements:
+The `-sSL` flags keep progress output away and follow redirects. I keep the saved file because the next step is a text search, and because comparing two captures over time is easier than re-fetching from memory. Check the status line too: a `308` on the `www` host is expected here, while a `200` with an empty body is not.
+
+## How do I check the H1 and primary links in that response?
+
+Search the saved file for the heading and the navigation anchors with grep. If the H1 text and the `/articles` links are present, discovery does not have to wait for a script. If they are missing, the crawler's first pass has no text or URLs to work with, regardless of what the browser later displays.
+
 ```bash
-grep -i "<h1" raw-html.html
-grep -i 'rel="canonical"' raw-html.html
-grep -o '<a [^>]*href="[^"]*"' raw-html.html | head -n 10
+grep -i "<h1" home-raw.html
+grep -o 'href="/articles[^"]*"' home-raw.html | sort -u | head
+grep -c 'application/ld+json' home-raw.html
 ```
 
-### Step 2: Extract the Rendered DOM via Headless Browser
-Using Node.js and a headless browser (Puppeteer or Playwright), capture the dynamic DOM after all scripts have finished executing:
+On the homepage those commands return the H1, the article destinations, and the JSON-LD script tags. The portrait preload is in the same response. That is what I mean by verified: a direct fetch and a text search, not an assumption borrowed from the framework's documentation.
+
+## How do I compare that with the rendered DOM?
+
+Capture the DOM after scripts settle with a headless browser, then diff the two link lists. Playwright's `page.content()` returns the serialized DOM after `networkidle`. Save it to a second file and extract the same `href` values, so the comparison is between two plain lists rather than two full documents.
 
 ```javascript
-// dump-dom.js
 const { chromium } = require('playwright');
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage();
-  await page.goto('https://example.com/my-page', { waitUntil: 'networkidle' });
-  console.log(await page.content());
+  await page.goto('https://novandri.com/articles', { waitUntil: 'networkidle' });
+  require('fs').writeFileSync('articles-rendered.html', await page.content());
   await browser.close();
 })();
 ```
 
-Run and save the output:
-```bash
-node dump-dom.js > rendered-dom.html
-```
-
-### Step 3: Diff the Two Documents
-Compare the raw network payload against the rendered DOM:
+Then compare the link sets from the raw and rendered captures:
 
 ```bash
-diff -u <(grep -o '<a [^>]*href="[^"]*"' raw-html.html | sort) \
-        <(grep -o '<a [^>]*href="[^"]*"' rendered-dom.html | sort)
+diff -u \
+  <(grep -o 'href="/articles/[^"]*"' articles-raw.html | sort -u) \
+  <(grep -o 'href="/articles/[^"]*"' articles-rendered.html | sort -u)
 ```
 
-#### Interpreting the Diff:
-* **Identical Links:** Perfect. All navigation links exist in Wave 1.
-* **Links only in `rendered-dom.html`:** These links are invisible to Wave 1 crawlers and depend entirely on deferred Wave 2 rendering.
-* **Links missing from `rendered-dom.html`:** Severe hydration failure. Client JavaScript is deleting links present in the initial server HTML.
+Identical lists mean the links exist in both states. Links that appear only in the rendered file depend on the render pass. Links that vanish in the rendered file point to a hydration failure, where client code removes something the server sent. That third case is rarer and more serious than the second.
 
----
+## What did the article list look like before the fix?
 
-## 6. The HTML vs DOM Audit Checklist
+The earlier `/articles` page called `connection()` and then shuffled the article list with Fisher-Yates on every request. Its initial HTML held only the fallback text "Arranging articles…". The real list streamed in later. A curl capture of that version would have found no article links and no Blog JSON-LD in the first response.
 
-Before releasing dynamic frontend features, verify:
-1. **Core Text Parity:** Does primary descriptive text exist in `view-source:`?
-2. **Anchor Link Semantics:** Are all internal navigation links formatted as `<a href="...">` in the raw HTML?
-3. **Metadata Alignment:** Do `<title>`, `<meta name="description">`, and `<link rel="canonical">` exist in the raw `<head>` without waiting for client-side mounting?
-4. **No Hydration Flashes:** Does the page load without throwing client-side hydration error warnings in the browser console?
-5. **No Blocked Resources:** Ensure `robots.txt` does not disallow the `.js` bundles or API endpoints required to render dynamic components.
+Two things were wrong, and they are worth separating. The list did not exist at build time, so link discovery had to come from a later render or from another surface such as the sitemap. And the order changed on every request, which made two captures of the same URL hard to compare. Shuffling is harmless for a canonical tag but pointless for a reader.
 
----
+## What changed when the list became static?
 
-## Summary & Next Steps
+The page now reads the inventory from the filesystem at build time and renders a stable list. The fallback string no longer appears in the initial HTML. The article links, the category links, and the Blog JSON-LD all come from that one build-time list, so a first-pass parse can read the same inventory a reader sees.
 
-Search engines have evolved to render modern JavaScript, but the Raw HTML stream remains the most reliable, cost-effective path to search indexation.
+This was a structural change, not a measured improvement. I did not compare rankings or traffic before and after, and none should be inferred from it. The concrete result is narrow: the bytes a crawler parses first now contain the links and the structured description of the list. The rendering models behind that choice are compared in [JavaScript SEO: SSR, CSR, SSG, ISR, and Cache Components](/articles/javascript-seo-ssr-csr-ssg-isr).
 
-<KeyPoint>
-By ensuring that primary text, metadata, and navigational links are present in the raw byte stream before hydration, developers eliminate indexing lag and insulate their sites against client-side script failures.
-</KeyPoint>
+## What does streaming change for a crawler?
 
-Continue exploring URL architecture and crawl discovery:
-* **[SEO URL Structure: Normalize Hostnames, Paths, and Parameters](/articles/seo-url-structure-normalize-hostnames-paths-parameters)** — Designing clean, deterministic URLs for crawler discovery.
-* **[JavaScript SEO: SSR, CSR, SSG, and ISR Explained](/articles/javascript-seo-ssr-csr-ssg-isr)** — Architectural rendering models for modern frameworks.
-* **[What Happens When a Crawler Requests a URL?](/articles/what-happens-when-a-crawler-requests-a-url)** — Tracing how crawlers ingest and queue raw HTML.
+Streaming sends the response in chunks: a shell first, then dynamic sections as they resolve. The early bytes can be a complete, useful document, or they can be a loading state. What matters is where the boundary sits. A heading inside the shell is first-pass content; one inside a later chunk is not.
 
-## A worked example
+The old fallback string was exactly that boundary: the shell arrived with "Arranging articles…" and the list followed as a separate chunk. When you inspect a streamed response with curl, check where the text you care about lands relative to that boundary. A page can be mostly prerendered and still hide one important block behind a stream.
 
-The following is hypothetical and illustrative. An online retailer ships a product page as a client-rendered app and wonders why its category pages appear late in search. The team runs the three-step audit from the article. First, it fetches the page with a crawler user agent and greps the raw HTML for the h1, the canonical tag, and anchor links, finding that the product description and every category link are injected only by JavaScript, so they are absent from the Wave 1 byte stream. Second, it captures the rendered DOM with a headless browser after scripts settle and diffs the two link lists, confirming that the links exist after rendering but depend entirely on the deferred pass. Third, it checks the browser console for a hydration mismatch and confirms the JavaScript bundles are not disallowed in robots.txt, since a failed mount could blank the server text. The bounded outcome is a rebuild that places primary text, metadata, and semantic anchor links in the initial HTML, with the app enhancing them on top. Rendering still works, but indexation no longer waits on it.
+## What does client-side rendering change?
 
-## A counterargument
+Client rendering moves assembly into the browser. The initial response is an application shell plus script bundles, and the headings, links, and metadata appear only after those scripts execute. That does not make them invisible, but it puts them behind a render step that the first-pass parse cannot see.
 
-A reasonable critic would note that the cited Google JavaScript SEO documentation treats rendering as a normal, supported stage of crawling, not the high-risk fallback the article implies. Its diagnostic labels links found only in the rendered DOM "invisible to Wave 1", but <Mark>invisibility to a first pass is not exclusion from the index</Mark>, and none of the cited sources establishes that stronger claim. The article also slides from "cheaper to crawl" to "necessary to index": the checklist asks teams to duplicate text, anchors, and metadata into raw HTML, something the HTML Living Standard permits but does not require.
+Crawlable links still matter here. A real `<a href="/articles/...">` element is discoverable whether it was in the first response or injected later, provided it uses a normal URL and is not a `javascript:` pseudo-link or a click handler on a `<span>`. A client-rendered page that emits semantic anchors is in a different position from one that navigates through events alone.
 
-<PullQuote>
-The byte-stream-versus-DOM distinction is sound; the verdict that rendered-only content is broadly at risk is the article's judgment, not a sourced finding.
-</PullQuote>
+## Will a crawler wait for JavaScript to run?
+
+Google does render JavaScript: a page that returns `200` enters a rendering queue and a headless browser produces the DOM used for indexing. But that pass is deferred and not instant, and Google says the wait can be seconds or longer. Other bots execute no JavaScript at all, so for them the raw response is the whole page.
+
+So "will it wait?" has two answers. For Google, usually yes, eventually, with a delay that is hard to predict from outside. For the long tail of crawlers that only parse the response, no. Putting primary text and links in the raw bytes removes the dependency on that timing. It buys predictability, not a ranking guarantee.
+
+## What can this method not tell me?
+
+A curl and diff audit shows what is in the two documents; it does not show what a search engine decided afterwards. I collected no Core Web Vitals measurements, no Search Console data, and no device-lab results for these pages. A clean diff is evidence about bytes, not about indexing, crawling frequency, or ranking.
+
+Robots directives, `noindex`, and a canonical pointing elsewhere all operate after the content is present. Structured data in the response is real markup, but valid markup is not a rich result, and the JSON-LD here should be read against the visible page. The relationship between markup and what readers actually see is covered in [Structured Data and Schema.org: What It Can and Cannot Do](/articles/structured-data-and-schema-org-what-it-can-and-cannot-do).
+
+## Where should I start on my own site?
+
+Pick one important page, fetch it with curl, and grep for the H1, the primary links, and the JSON-LD. If all three are present, stop there; the first pass is covered. If any are missing, capture the rendered DOM and diff the two. That tells you whether the gap is a timing problem or a missing element.
+
+Keep the captures. They are cheap artifacts, and they make the next audit a comparison rather than a fresh guess. For this site the homepage already passes that first check, and the article index was the one that needed the structural fix described above.
 
 ## References & Further Reading
 
-- Google, 2026. [Understand JavaScript and SEO](https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics?hl=en) — How the rendering process decides what is read.
-- WHATWG, 2026. [HTML Living Standard](https://html.spec.whatwg.org/multipage/) — The normative HTML and DOM specification browsers implement.
-- Chrome DevTools, 2026. [Inspect network activity | Chrome DevTools](https://developer.chrome.com/docs/devtools/network?hl=en) — The reference for the panel most of the diagnostic recipes use.
+- Google Search Central, [Understand JavaScript and SEO](https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics). The crawl, render, and index phases, link extraction from raw HTML, and the render-queue caveat.
+- MDN, [Introduction to the Document Object Model](https://developer.mozilla.org/en-US/docs/Web/API/Document_Object_Model/Introduction). What the DOM is and how it differs from the source markup.
+- web.dev, [Rendering on the Web](https://web.dev/articles/rendering-on-the-web). Server, client, and hybrid rendering trade-offs, and where content becomes visible.
+- Google Search Central, [Google crawlers](https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers). The crawler types and user agents, including those that do not run JavaScript.

@@ -1,69 +1,82 @@
 ---
-title: "CLS Diagnosis Pitfalls"
-description: "Cumulative layout shift looks like a layout bug, but the cause is often timing. Read the traps, a worked diagnosis, and what the metric cannot tell you."
-date: 2026-11-18
+title: "CLS Diagnosis Pitfalls: What a Layout-Shift Score Cannot Tell You"
+description: "Cumulative layout shift is a timing signal, not a CSS verdict. A trace-led diagnosis, a worked example, and the metric's honest limits."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Web
-  - Performance
-  - Core Web Vitals
-  - Debugging
+  - Web Performance
+  - Technical SEO
+  - Evaluation
 ---
 
-<Lead>
-Cumulative layout shift is a measure of how much visible content moves during a page's lifetime. It is often treated as a CSS problem, which is why teams rewrite layouts without fixing the cause: an image without reserved dimensions, a font that swaps late, or content injected after the first paint. The Core Web Vitals material defines the metric, and the font-loading article covers one common source.
-</Lead>
+A page that jumps under the cursor gets called a layout bug, so the first fix is often a stylesheet edit. That guess wastes time when the real cause is a resource arriving after first paint: an image with no reserved box, a font that swaps late, or an ad slot that grows. Cumulative layout shift records the movement, but it does not name the element that moved. Diagnosing it means reading a timeline, not a screenshot.
 
-**Direct answer:** Diagnose layout shift by finding which element moved and what changed its size or position, using a trace rather than a screenshot. The Core Web Vitals reference defines the score, and MDN's image guidance covers one frequent cause. The boundary: a low score does not guarantee a stable experience in conditions you did not measure, which the web-performance article warns about testing on realistic connections, as the publication standard forbids performance guarantees.
+## What does a layout-shift score actually measure?
 
-<Figure src="/images/articles/inline/cls-diagnosis-pitfalls-1.png" alt="A four-step flow: capture a trace, find the moved element, check reserved dimensions, then check late fonts." caption="Conceptual: the moment of the shift is the evidence. The moment of the shift is the evidence." />
+CLS is a field measure of visual stability: how much visible content moves during a page's life. Web.dev sets a "good" threshold at 0.1 or less, assessed at the 75th percentile of page loads across mobile and desktop. The number is a signal that movement happened; it is not a diagnosis of what moved or why.
 
-## The pitfalls
+The browser records unexpected movement of visible content and rolls those events into one score for the page view. The design is both useful and limiting. It makes the metric cheap to collect at scale and comparable across a site, which is why it sits in the Core Web Vitals set alongside loading and interactivity. It also collapses many separate moments into a single figure, so the score cannot tell you where to look.
 
-**Looking at a screenshot.** <Mark>A static screenshot cannot show movement</Mark>, which is why the diagnosis needs a recording or a trace, as the tracing article recommends for observing a system over time.
+Web.dev describes the three current Core Web Vitals as loading, interactivity and visual stability, measured with LCP, INP and CLS. It recommends judging them at the 75th percentile, segmented across mobile and desktop, rather than on one fast run. That percentile matters for diagnosis: a page can pass on a developer machine and still fail for users on connections and devices you never tested.
 
-<KeyPoint>
-The moment of the shift is the evidence.
-</KeyPoint>
+## Why does a screenshot hide the cause of a shift?
 
-**Blaming CSS first.** Layout changes are often caused by <Mark>late-arriving resources</Mark> — images, fonts, or ads — rather than by the stylesheet, as the image and font articles explain for reserved dimensions and display strategies, as [Web Performance from DNS to Browser: Find the Slow Layer](/articles/web-performance-from-dns-to-browser-find-the-slow-layer) advises for finding the slow layer.
+A still image captures the page after the movement, so it shows a distorted layout but never the transition that produced it. The evidence you need is the moment of the shift: which element changed box, at what time, and which resource finished loading just before. A trace preserves that sequence; a screenshot discards it.
 
-**Testing on a fast connection.** Resources that arrive instantly on a developer machine may arrive late for users, which the web-performance article requires you to account for, as the mobile-first article explains for device constraints.
+Open a performance recording and look at the layout-shift entries rather than the rendered frame. Each entry points to a time and, in the tooling, to the elements that moved. The useful question is not "is the score high" but "what happened in the half-second before this entry?" Usually a network response completed, a font swapped, or script inserted a node with no reserved height.
 
-**Optimising the aggregate score.**
+This is why the diagnosis is a timeline exercise. A screenshot is still worth keeping as evidence of the final, wrong-looking state, but it cannot answer the causal question. If you only have screenshots, you have a symptom and no mechanism, and any fix you pick is a guess dressed up as an inference.
 
-<Trap>
-A single score hides where the shift happened, which the evaluation-rubric article warns about for metrics without dimensions, as the dashboard article argues for signals tied to a decision.
-</Trap>
+## Which resources cause most late shifts?
 
-Three consequences follow. The diagnosis should identify <Mark>the element and the trigger</Mark>, which the tracing method supports. It should be performed on a realistic connection, as [Web Performance from DNS to Browser: Find the Slow Layer](/articles/web-performance-from-dns-to-browser-find-the-slow-layer) advises. And the fix should be measured again, as the monitoring article treats as a review of any maintained change.
+Three sources dominate: images whose final size is unknown until bytes arrive, fonts that swap after the fallback has painted, and injected content such as ad slots with no reserved space. Each arrives after the browser has laid out the page, so everything below it is pushed. The fix is to reserve the box before the resource lands.
 
-## A worked diagnosis
+The image case is the most common. Without intrinsic dimensions in the markup, the browser cannot know how much height to hold, so it lays out the surrounding text at zero image height and reflows when the file arrives. MDN's image format guide documents the trade-offs between formats: WebP and AVIF compress better than older JPEG and PNG, while AVIF does not support progressive rendering and must finish downloading before it can display. Those format facts help explain why a large hero image may paint late. They do not supply the layout fix, which is to give the image its final box in markup before the bytes arrive.
 
-The following is hypothetical and illustrative. A page shows a high layout-shift score when a hero image loads and a banner ad appears.
+Fonts are quieter. A fallback font occupies a different amount of space, so a late swap can reflow headings and pull the content below them. The remedy is to choose swap behaviour deliberately and, where possible, to match the fallback's metrics to the final face. Injected content is simpler still: an ad slot or a consent banner that grows from zero needs a fixed minimum height, even when it is empty.
 
-Three checks decide the fix. First, does the image have reserved dimensions, which MDN's image guidance requires for stability, as the image-optimization article advises? Second, does the font swap late, which the font-loading article covers as a source of shift? Third, does the ad slot have a fixed size before content arrives, which the layout-stability guidance recommends, as [Web Performance from DNS to Browser: Find the Slow Layer](/articles/web-performance-from-dns-to-browser-find-the-slow-layer) advises for resource timing?
+## What does a worked diagnosis look like?
 
-Three conclusions follow. The largest shift came from the image, which the trace revealed and a screenshot would not. The ad slot was a second contributor, as the diagnosis shows. And the result should be re-measured, as the monitoring article requires for a maintained change, as the decision-memo article requires for a recorded judgement.
+The following is hypothetical and illustrative, not a measurement from a site I audited. A page shows a high layout-shift score when a hero image loads and a banner ad appears. Three checks decide the fix: does the image have reserved dimensions, does the font swap late, and does the ad slot hold its size before content arrives.
 
-## What CLS diagnosis cannot do
+The sequence below is the order I would work in, with the evidence each step produces:
 
-It cannot identify the business consequence of a shift, which the value-proposition article treats as a separate question, as the evaluation-rubric article requires outcome measures. It does not guarantee a score after a template change, which the monitoring article treats as a review trigger. And it cannot replace a broader performance investigation, which the web-performance article explains for finding the slow layer, as the Core Web Vitals article treats the metrics as a set.
+1. Record a performance trace with network throttling enabled. A fast local load hides the timing you are trying to see.
+2. Click the largest layout-shift entry and note the element it names and the timestamp.
+3. Align that timestamp with the network waterfall. Identify which request completed immediately beforehand.
+4. Inspect the image markup for explicit dimensions or an aspect-ratio rule.
+5. Inspect the font loading strategy for a late swap on the affected heading.
+6. Check whether the ad slot has a fixed height while empty.
+7. Apply one fix, re-record under the same throttling, and compare the largest entry rather than only the total.
 
-<PullQuote>
-The counterargument that a single number is enough ignores the diagnosis problem, which the worked example shows: the score tells you there was movement, not what moved, as the tracing article argues for observing a system over time.
-</PullQuote>
+In this imagined trace the largest shift belongs to the hero image: its box grew from nothing when the file arrived and pushed the headline down. The ad slot is a smaller second contributor. A screenshot would have shown only the final, lower headline position and no hint of which resource caused it. These conclusions are illustrative; no score was measured for this example, and the numbers here are not evidence about any real page.
 
-## A decision test
+## Where does CLS diagnosis stop being useful?
 
-1. Record the shift with a trace rather than a screenshot, as the tracing article advises.
-2. Identify the element that moved and the resource that triggered it.
-3. Check reserved dimensions for images, as MDN's guidance requires.
-4. Check font swap behaviour, as the font-loading article advises.
-5. Test on a realistic connection, as [Web Performance from DNS to Browser: Find the Slow Layer](/articles/web-performance-from-dns-to-browser-find-the-slow-layer) requires.
-6. Re-measure after the fix, as the monitoring article advises.
-7. Record the decision, as the decision-memo article requires.
+A CLS score is a technical signal, not a business outcome and not a compliance determination. It cannot tell you whether a shift lost a sale, guarantee a score after a template change, or replace a broader investigation. The author has not run a legal or compliance function, and this article makes no regulatory claim.
 
-For the metric, see [Core Web Vitals](/articles/core-web-vitals-diagnose-lcp-inp-cls); for the method, see [Web Performance](/articles/web-performance-from-dns-to-browser-find-the-slow-layer).
+Web.dev is explicit that field measurement captures the complete picture better than lab tools, because device capability, network conditions and user interaction all move the score. A passing Lighthouse run is a useful development check, not a certificate about real visitors. A number collected on one set of page loads says nothing about conditions you did not sample.
+
+The score also has no denominator of consequence. It measures pixels moved, not revenue, trust or task completion. To learn what a shift costs, you need a separate outcome measure and a design that connects the two. To learn whether a fix holds, you need to measure again after the template changes. Neither question is answered by the original number, and neither becomes answerable by staring at it harder.
+
+The 0.1 threshold is a measurement recommendation from a documentation source, not a legal limit, a contractual standard or a compliance target. No legal instrument or regulatory body is being interpreted here. Reading a performance metric as a compliance verdict is a category error, and this article does not make it.
+
+## What decision test can you run on Monday?
+
+Run one trace, name one element, and reserve one box. If the largest shift comes from an image, fix its dimensions first; if it comes from a font, change the swap behaviour; if it comes from an injected slot, fix its height. Then re-measure on a throttled connection and record what changed.
+
+The test is deliberately narrow because a diagnosis that tries to explain everything explains nothing. Follow these steps in order:
+
+1. Reproduce the shift under a fixed, slow network profile so that two runs are comparable.
+2. Identify the single element responsible for the largest entry, not the sum of all entries.
+3. Match it to one trigger: image dimensions, font swap, or injected height.
+4. Apply the smallest change that reserves space for that element.
+5. Re-record under the same profile and compare the largest entry before deciding anything else.
+6. Write down what you changed and what the trace showed, so the next person can check your reasoning.
+
+That record matters more than the fix. It turns a one-time edit into a decision someone can audit, and it prevents the cycle where a template change reintroduces the same shift and nobody remembers why the original box was there.
+
+For the metric family and how the three Core Web Vitals fit together, see [Core Web Vitals: diagnose LCP, INP and CLS](/articles/core-web-vitals-diagnose-lcp-inp-cls). For where slow resources sit in the request path, see [Web Performance from DNS to Browser: Find the Slow Layer](/articles/web-performance-from-dns-to-browser-find-the-slow-layer).
 
 ## References & Further Reading
 

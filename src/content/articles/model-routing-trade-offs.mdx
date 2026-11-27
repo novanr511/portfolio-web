@@ -1,100 +1,77 @@
 ---
 title: "Model Routing Trade-Offs"
-description: "Routing sends each request to a model. Read the trade-offs, a worked example, and why a cheap route can be the expensive one."
-date: 2026-11-18
+description: "Routing is an adaptation decision, not just a cost lever. Use RouteLLM and a first-hand offline fallback in a RAG agent to see what a route must prove before you claim a saving."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - AI
-  - Method
-  - Engineering
-  - Verified
+  - Machine Learning
+  - RAG
+  - Evaluation
 ---
 
-<Lead>
-Model routing is often presented as a way to cut inference cost, which <Mark>hides the trade between price, quality, and latency</Mark>. The RouteLLM paper describes learned routing between models, and the PagedAttention paper covers the cost of serving them. The decision is what the router optimises.
-</Lead>
+Model routing is usually framed as a cost lever: send easy requests to a small model and save money. That framing hides the decision. A router chooses what happens when the cheap path fails, when the remote model is unreachable, and when traffic changes. This article uses published routing research and one first-hand adaptation decision from a local RAG agent. No production router was deployed here, and no saving on live traffic is claimed.
 
-**Direct answer:** Choose a routing objective, measure each route on real requests, and count escalations and tail cost before claiming a saving. The sources describe the mechanism; the rule is a synthesis.
+## What is the decision a router is actually making?
 
-**Delta:** This article adds a claim-status table and a worked example, separating documented routing methods from local judgements about cost.
+A router decides which path a request takes and what happens when that path fails. The objective has to be stated before the routes are compared: cost per successful answer, tail latency, or continuity of service are different targets. A route that is cheapest per call can be the most expensive once retries and fallbacks are counted.
 
-<KeyPoint>
-Cost per successful answer is the measure that includes retries and failures.
-</KeyPoint>
+Begin with the objective in writing, because it determines the design. A router measured on average price will send more work down the cheap path than one measured on successful answers; a router measured on tail latency will keep capacity in reserve that the price-minimising version would spend. Name the failure mode you are willing to tolerate. An interactive assistant has a different tolerance from a batch job that can retry overnight. Then fix the comparator: the route must beat a simple rule, not an imaginary alternative. Without that sequence, a reported saving is a property of the metric, not of the system.
 
-## The mechanism
+## What do the named sources establish about routing?
 
-The first trade is cost against quality. The routing paper describes selecting a model per request, which can save money when a smaller model suffices. The saving disappears when the smaller model fails and the request is retried on a larger one, so the measure is <Mark>cost per successful answer rather than cost per call</Mark>.
+RouteLLM describes routers trained on preference data that select between a stronger and a weaker model at inference, and reports lower cost without quality loss on its benchmarks. LangGraph documents graphs of shared state, nodes, and edges that mix deterministic steps with model-driven ones, with checkpointing for resumption. Neither source evaluates your traffic.
 
-<Figure src="/images/articles/inline/model-routing-trade-offs-1.png" alt="Two boxes compared: cost per call, which ignores retries, versus cost per successful answer, which includes escalations." caption="Conceptual: judge a route by cost per successful answer, not its sticker price per call." />
+The RouteLLM paper frames the choice as a performance-versus-cost trade and trains routers on human preference data with augmentation, then evaluates them on published benchmarks. Its claim is scoped to those benchmarks and to the strong and weak models it tested; the paper also reports that its routers transfer when those models change at test time. LangGraph is a different kind of source. Its official documentation describes an orchestration runtime with checkpoints, streaming, and interrupts, and explicitly does not prescribe prompts or agent architecture. One source supplies a routing method under study conditions; the other supplies the control-flow primitives a local implementation can use. Conflating their claims would turn a benchmark result into a product promise, which neither source supports.
 
-The second trade is latency. A router that inspects a request before choosing adds time, and a cheap route that is slow may be worse than a fast expensive one for interactive use. The acceptable latency is a product decision, not a property of the model.
+## What is the first-hand routing decision here?
 
-The third trade is complexity. A learned router needs training data and evaluation, while a simple rule is easier to understand. The extra complexity should be justified by a measurable improvement, which is a comparison that belongs in the design.
+The one first-hand artifact is a local RAG research agent built for a single corpus. Its drafting step uses an OpenAI-compatible model with an offline fallback: when no API key is available, the tool keeps running with reduced capability. That is an adaptation decision about continuity, not a benchmark of any model.
 
-The sequence is: define the objective, measure quality by route, count escalations, then inspect the cost tail. The choices are local, so the conclusions are `inferred`; the methods are `source-reported`.
+The fallback had three parts worth separating. A trigger: no API key was available for the remote model. A local path: the agent continued with reduced capability rather than stopping. And a durable record: SQLite checkpoints let a later run resume instead of starting over. That is a real decision under uncertainty with an observable failure mode and a recovery mechanism, which is more than most model notes contain. The surrounding system matters for reading it correctly. Retrieval was lexical — BM25 and TF-IDF merged with reciprocal rank fusion — because the corpus required exact tokens; the graph could route a failed audit back to drafting; a run registry recorded each attempt. None of that measures model quality. It says what the tool did when its preferred route was unavailable, and why the choice was defensible locally. The retrieval design and its limits are set out in [RAG Explained](/articles/rag-explained).
 
-<KeyFigures items={[
-  { value: "over 2x", label: "cost reductions reported in some cases without quality loss", source: "RouteLLM (Ong et al., 2024)" },
-]} />
+## How should each figure be labelled?
 
-## A worked example
+Labels keep a confidence word from becoming a measurement. Below, `source-reported` means the named source states the claim, `first-hand` means the artifact came from the local build, and `ASSUMED` or `DERIVED` marks a planning input or an inference. None of the last two is a measured cost or quality result for a production router.
 
-*Illustrative.* A team routes short questions to a small model and the rest to a large one.
+| Claim | Status | Basis |
+| --- | --- | --- |
+| Routers can select a model per request | `source-reported` | RouteLLM (Ong et al.) |
+| Graphs support checkpointing and mixed deterministic/model steps | `source-reported` | LangGraph official documentation |
+| The agent falls back to a local path when no API key is available | `first-hand` | The local RAG agent build log |
+| A 60/40 traffic split between two routes is a planning input | `ASSUMED` | Illustrative only |
+| Cost per successful answer beats cost per call as an objective | `DERIVED` | Inference from the sources and the build |
 
-Three checks decide. First, does the small model actually succeed on the short questions, measured on real requests? Second, what share of traffic escalates, and what does that cost? Third, are the most expensive requests routed correctly, or is the tail driven by a class the router misjudges?
+The point of the table is to show where a number would have to come from. The two source-reported rows describe what other work reports, not what runs here. The fallback row is something the author actually built, and even it is a statement about continuity of service rather than speed or accuracy. The 60/40 split is `ASSUMED` because no traffic mix was measured for this article. The last row is `DERIVED`: it follows from the sources and the build, but it is a design choice to test, not a documented result. A reader who keeps those categories apart will not walk away with a figure they believe was measured.
 
-The outcome is a routing adjustment with a recorded objective. The scenario is hypothetical; the method is the contribution.
+## Why can a cheap route be the expensive one?
 
-## Evidence status
+A route that fails and retries pays twice, and a route that returns a wrong answer shifts the cost to a human who has to catch it. Counting only the model's price hides both effects. The measure has to include the whole path: the call, the retry, the escalation, and the review that follows.
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| Models can be selected per request | `source-reported` | RouteLLM paper | 2026-11-18 | Methods change |
-| Serving has memory and compute cost | `source-reported` | PagedAttention paper | 2026-11-18 | Stack changes |
-| Optimise cost per successful answer | `inferred` | Derived from both | 2026-11-18 | Pricing changes |
+This is an inference from the sources and the local build, not a measured outcome. A route that misclassifies a request and escalates it to a stronger model pays for both calls; a route that produces a plausible wrong answer costs whatever a reviewer spends finding it. That is why cost per successful answer is a better objective than cost per call, and why the distribution deserves as much attention as the average: a few hard requests can dominate a bill that looks healthy in aggregate. Traffic is not stationary either. A router tuned for one mix of requests can misclassify a new mix, and the drift appears gradually, so sampling routes on a schedule is part of the practice. How to evaluate that behaviour without conflating it with model quality is the subject of [Agent Evaluation Examples](/articles/agent-evaluation-examples).
 
-## Why a cheap route can be expensive
+## Where does this stop?
 
-A route that fails and retries pays twice, and a route that produces a wrong answer shifts the cost to a human. <Mark>Counting only the model price hides both effects</Mark>, which is why the measure has to include the whole path.
+The sources describe routing methods and graph runtimes; the first-hand artifact is a local tool with a fallback. No production router was deployed here, and no latency, quality, or cost figure was measured on live traffic. Any claim that a route saves money on your workload requires a measurement that this article does not supply.
 
-## What it cannot do
+A local fallback demonstrates a trigger, a recovery path, and a durable record. It does not say how fast the local path is, how accurate it is, or whether a different model would change the trade. Those questions were outside the build, and no result for them is reported. The same restraint applies to the router concept more broadly. It cannot guarantee that a model suits a request, it does not remove the need for evaluation, and it cannot predict a provider's price change. A router also needs an owner: a configuration nobody reviews will outlive the conditions it was built for, and a rule that was sensible last quarter can send expensive work down a cheap path today. Recording the last review date is a small control with a useful effect. The recheck should be tied to a date or a change in traffic mix, not to a feeling that prices moved; otherwise the configuration quietly becomes standing policy, and the next reader inherits a decision nobody revisited.
 
-It cannot guarantee that a model suits a request. It does not remove the need for evaluation. And it cannot predict price changes.
+## What is a defensible decision test?
 
-A further consideration is that traffic changes. A router tuned for one mix of requests can misclassify a new mix, and the resulting cost appears gradually, which is why sampling the routes on a schedule is part of the practice. A chart of escalations by week is often more revealing than a single evaluation.
+Write the objective down, then measure quality by route on the requests you actually see. Count escalations and the tail, compute cost per successful answer, and record the last review date. Name the condition that triggers a recheck. The honest result may be that no route is justified yet.
 
-The router also needs an owner. A configuration that nobody reviews will outlive the conditions it was built for, and a rule that was sensible last quarter can send expensive work down an cheap path today. Recording the last review date is a small control with a large effect.
+1. Define the routing objective and the failure mode it tolerates.
+2. Record a simple comparator that the router must beat.
+3. Measure quality by route on real requests, not a benchmark alone.
+4. Count escalations, retries, and the expensive tail.
+5. Compute cost per successful answer from those counts.
+6. Record the decision, the owner, and the last review date.
+7. Name the recheck condition and revisit when traffic or pricing changes.
 
-The third limitation is that a router can optimise the wrong metric. A team measured on average cost will produce a router that looks good on average while a few requests dominate the bill, which is the reason to publish the distribution beside the headline figure.
-
-The objective should be written down, since a router measured on cost alone will produce a different design from one measured on successful answers.
-
-Escalations are part of the cost, and a route that fails often is more expensive than its price suggests.
-
-<Trap>
-A router that is never measured on real traffic will optimise the wrong metric.
-</Trap>
-
-## A decision test
-
-1. Define the routing objective.
-2. Measure quality by route.
-3. Count escalations.
-4. Compute cost per successful answer.
-5. Inspect the expensive tail.
-6. Record the decision and recheck date.
-
-For the method, see [Model Routing Metrics](/articles/model-routing-metrics-that-matter).
-
-## A counterargument
-
-A reasonable critic could argue that the article lets its own synthesis overshadow what the sources report. RouteLLM reports cost reductions of over 2x in some cases without quality loss, while the warnings about escalations and failure-driven retries are `inferred` judgements rather than documented outcomes from that work. The PagedAttention paper concerns serving memory and throughput, a different unit of analysis from per-request routing quality, so the two sources do not by themselves establish that a cost tail or retry path dominates the economics.
-
-<PullQuote>
-'Cost per successful answer' is a defensible design choice, but it is presented as the measure when the evidence supports it as a hypothesis to test.
-</PullQuote>
+This keeps a published benchmark in its role as a comparison tool rather than a forecast of your bill. The test is a procedure to run, not a number to quote, and abstaining from a router is a legitimate outcome when the evidence does not justify one.
 
 ## References & Further Reading
 
-- Isaac Ong et al., 2024. [RouteLLM: Learning to Route LLMs with Preference Data](https://arxiv.org/abs/2406.18665) — Routers that dynamically choose between a stronger and weaker LLM at inference, reporting cost reductions of over 2x in some cases without quality loss.
-- Woosuk Kwon et al., 2023. [Efficient Memory Management for Large Language Model Serving with PagedAttention](https://arxiv.org/abs/2309.06180) — Continuous batching and paged KV-cache memory that raise serving throughput.
+- Isaac Ong et al., 2024. [RouteLLM: Learning to Route LLMs with Preference Data](https://arxiv.org/abs/2406.18665) — routers trained on preference data that choose between a stronger and weaker model at inference, evaluated on published benchmarks.
+- LangChain, [LangGraph overview](https://docs.langchain.com/oss/python/langgraph/overview) — official documentation for stateful graphs, checkpointing, and the mix of deterministic and model-driven steps.
+- novanr511, 2026. [A RAG research agent that checks its own numbers: a build log](https://novandri.com/projects/rag-research-agent) — first-hand account of the offline fallback, the revision path, and what the agent could not establish.
+- novanr511, 2026. [Source repository: novanr511/btc-monthly-close-prediction](https://github.com/novanr511/btc-monthly-close-prediction) — the agent and audit code behind the first-hand claims above.

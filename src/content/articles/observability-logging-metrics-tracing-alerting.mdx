@@ -1,123 +1,82 @@
 ---
 title: "Observability: Logging, Metrics, Tracing, Alerting"
-description: "Observability is the ability to ask new questions of a running system. Read the three signals, the error-budget arithmetic behind good alerts, and what tooling cannot fix."
-date: 2026-11-16
+description: "The three signals, error-budget alerting, and the limits of tooling. A build-time case study, with source-reported claims and assumed numbers."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Observability
-  - SRE
-  - Monitoring
-  - DevOps
+  - Evaluation
+  - Data Engineering
 ---
 
-<Lead>
-Monitoring tells you when a known thing breaks. Observability is the stronger property: being able to investigate <Mark>a problem you did not predict</Mark>, using evidence the system emitted before anyone knew it mattered. The difference is not a product category. It is whether the data you kept is sufficient to reconstruct an unfamiliar failure.
-</Lead>
+Monitoring checks a list of failures someone thought to ask about in advance. Observability is the stronger claim: a team can investigate a failure nobody predicted, using evidence the system emitted before the question existed. This site does not operate a production observability stack, so there are no runtime findings here. Its first-hand artifacts are read-only build checks and a build-time `llms-full.txt` route. Signal definitions and alert guidance below are attributed to their sources; every worked number is assumed.
 
-**Direct answer:** OpenTelemetry organises telemetry into three signals — traces, metrics, and logs — each answering a different question. Alerting should be derived from service-level objectives rather than raw thresholds: the Google SRE workbook says the goal is "to be notified for a significant event: an event that consumes a large fraction of the error budget", so that teams "respond to problems before [they] consume too much of your error budget". The boundary is that signals and alerts only help if someone owns the response.
+## What does observability promise that monitoring does not?
 
-<Figure src="/images/articles/inline/observability-logging-metrics-tracing-alerting-1.png" alt="A four-step flow: collect logs and metrics, collect traces, alert on error budget, then correlate the signals." caption="Conceptual: three signals, one debugging loop. Alert on events that consume a large fraction of the error budget." />
+Observability is the ability to ask a new question of a running system and answer it from evidence already emitted. Monitoring checks a fixed list of known failures. The difference is a property of the data, not a product: if an attribute was never recorded, no backend can reconstruct it. That limit defines what the promise can cover.
 
-## The three signals
+OpenTelemetry is the source here for how telemetry is produced, not for whether a given system is observable. Its documentation defines a standard for traces, metrics and logs that any backend can consume, and its specification fixes the wire format and semantic conventions. Neither decides which attributes a team will need during an incident, how long to keep them, or which questions matter. Those are local design choices, and a specification cannot make them for you. Treating a vendor-neutral format as a guarantee of answerability is the first mistake this distinction prevents.
 
-**Traces** follow a request through the services it touches. They answer "where did the time go?" and "which call failed?" A trace is a tree of spans, and its value is the causal structure: a 2-second request is unhelpful until you see that 1.8 seconds were spent in one database call.
+## What do traces, metrics, and logs each answer?
 
-**Metrics** are numeric measurements over time — request rate, error rate, latency distributions. They are cheap to store and excellent for detecting that something changed. They are weaker at explaining why, because <Mark>aggregation discards the individual events that carried the cause</Mark>.
+Traces follow one request across services and show where time went and which call failed. Metrics are cheap numeric measurements that reveal change but discard individual events. Logs record discrete events with detail that is hard to query at scale. Their value depends on shared identifiers that let a responder move between them.
 
-**Logs** are discrete records of events. They carry the detail that metrics lack, but an unstructured log line is hard to query at scale. The practical discipline is to make logs structured and to include the identifiers that let them be correlated with traces.
+A trace is a tree of spans: units of work with names, timings, attributes and parents. OpenTelemetry's traces documentation describes context propagation across service boundaries — this is a source-reported definition, not a measurement made here. A two-second request is unhelpful until one 1.8-second database span is visible. Metrics aggregate that request into a percentile, which is why an average-latency panel cannot identify the one slow user. Logs hold the discrete record, but an unstructured line is expensive to query; structure and a request ID turn it into evidence that joins to the trace. The mechanism is correlation, not volume.
 
-OpenTelemetry's role is to standardise how these signals are produced and correlated, so that a service emits data in a form any backend can consume. The protocol is the easy part; deciding which attributes to attach — the ones you will wish you had during an incident — is the design work.
+## How does an error budget become an alert?
 
-## Why alerting is a budget problem
+An alert should correspond to a significant event, not every spike. Google's SRE workbook recommends alerting when an event consumes a large fraction of the error budget, derived from a service-level objective. A fast burn warrants a page; a slow burn warrants a ticket. That guidance is source-reported, not measured here.
 
-An alert that fires on every 5xx spike is easy to write and useless in practice. It produces noise during small, self-correcting blips and trains responders to ignore it. The SRE approach starts from a service-level objective (SLO) and the error budget it implies.
+The chain starts with a symptom a user notices, expressed as an indicator, then an objective over a window, then the complement: the error budget. The SRE book's chapter on service-level objectives sets out that chain, and the workbook applies it to paging. An alert on every 5xx spike fires during small self-correcting blips and trains responders to ignore it. Burn rate — how quickly the budget is spent — turns a fixed threshold into a question about remaining budget. Setting the threshold still requires a decision about what counts as significant for that service.
 
-**A worked example.** Suppose an API has an SLO of 99.9% successful requests per 30-day window. The error budget is 0.1% of requests. If the service handles 1 million requests in that window, the budget is 1,000 failed requests; in time terms at a steady rate, roughly 43 minutes of full outage per month.
+## What does a hypothetical burn-rate calculation show?
 
-Now design alerts from burn rate — how fast the budget is being consumed:
+Assume an API with a 99.9% success objective over thirty days and one million requests. ASSUMED: that leaves a 0.1% error budget, or 1,000 failed requests, roughly 43 minutes of full outage. DERIVED from the SRE workbook's table: 14.4× for one hour consumes about 2% of the budget; 6× for six hours about 5%. Nothing here was measured.
 
-- A **fast burn** alert: 14.4× the acceptable error rate sustained for 1 hour consumes about 2% of the monthly budget. That warrants a page, because at that rate the budget would be exhausted in about 50 hours.
-- A **slow burn** alert: 6× for 6 hours consumes about 5% of the budget. That warrants a ticket, not a page.
+The arithmetic is the point. A 30-second spike at 50× consumes less of the month's budget than six hours at 6×, even though the instantaneous error rate is higher, so the longer event deserves the stronger response. The workbook's warning that long detection times damage the error budget follows from the same calculation. These figures are an illustration with invented traffic; no API was observed, no alert fired, and the percentages describe the workbook's arithmetic rather than this site.
 
-The arithmetic is the point. A 30-second spike at 50× is less serious than 6 hours at 6×, even though the instantaneous error rate is higher, because the second event consumes more of the budget. The SRE workbook's warning that "long detection times can negatively impact the error budget" follows directly.
+## Where does that arithmetic stop being reliable?
 
-Three cautions apply:
+The arithmetic has limits. Low-traffic services turn a handful of failures into enormous percentages, a case the SRE workbook treats explicitly. Paging on CPU ignores whether users noticed. An alert without a named responder is a notification. Each limit narrows where budget alerts help.
 
-- **Low-traffic services break the arithmetic.** A few failures in a quiet period produce enormous error percentages. The SRE workbook explicitly discusses "low-traffic services and error budget alerting" as a sensitive case.
-- **Symptoms beat causes for paging.** Alert on what users experience — latency, errors, availability — not on CPU. A high CPU with healthy responses is not an incident.
-- **Every alert needs an action.** If the responder cannot do anything on receipt, it is a notification, not an alert.
+ASSUMED: a quiet service receives 100 requests a day. DERIVED: a 0.1% monthly budget is three failures across thirty days, which cannot support an hourly burn-rate page without extremely noisy percentages. Symptom-based paging also fails when the symptom is too coarse: aggregated availability can look healthy while one segment is broken, so the indicator needs the dimensions that separate segments. Finally, an alert whose recipient takes no action has no value regardless of its precision. Ownership is part of the design, not an afterthought.
 
-## Instrumentation is a design decision
+## What first-hand observability evidence does this site have?
 
-Teams often ask which tool to buy before deciding what to measure. The more useful question is: during a failure, what would you need to know?
+None from a running production stack. The author does not operate one. The available artifacts are build-time: `check-mdx.mjs` compiles every article, `check-articles.mjs` validates structure and links, and the `llms-full.txt` route is prerendered from curated sources at build time. Those are static, reproducible checks, not runtime telemetry.
 
-For a web service, a reasonable starting set includes:
+The two scripts print a report and an exit code without changing files; the first reports all MDX compile failures in one pass, and the second checks frontmatter, reading lists, internal links and length against a dated baseline of legacy debt. The route reads article bodies from MDX, filters them through a curated allowlist and emits plain markdown with canonical URLs — readable in the route source, and fixed once at build time. That is a first-hand example of leaving an artifact that can be queried later. It is not an incident signal: it says nothing about latency, error rate or user experience, and no health claim is made from it. The distinction is documented in [SEO Observability: Turn Logs and Checks into Useful Alerts](/articles/seo-observability-turn-logs-and-checks-into-useful-alerts).
 
-1. **The four golden signals** — latency, traffic, errors, and saturation — as metrics with labelled dimensions.
-2. **Trace context propagated across services**, so a single request can be followed end to end.
-3. **Structured logs** with request IDs and the key attributes needed to filter an incident.
-4. **SLOs derived from user experience**, with alerts from the error budget rather than fixed thresholds.
-5. **A retention policy** that keeps high-value data long enough to investigate slow-burn problems.
+## How do you design instrumentation for a question?
 
-The fifth item is where observability programmes usually fail. Detailed traces are expensive, so teams sample aggressively — and then cannot find the one request that explains an incident, because it was discarded. <Mark>Sampling should be decided with the failure modes in mind</Mark>, not only the storage bill.
+Start with the failure question, not a vendor. A reasonable baseline is four golden signals with labels, trace context propagated across services, structured logs with shared request identifiers, objectives derived from user experience, and retention long enough for slow-burn cases. Sampling is part of the design, not an afterthought.
 
-## The debugging loop
+Latency, traffic, errors and saturation come from Google SRE as the source-reported starting set. They are useful because they describe symptoms rather than internals. Trace context lets one request cross a service boundary without losing its identity, and the same identifier in a log line turns a vague "something failed" into a queryable event. Retention is where programmes fail: detailed traces are expensive, so teams sample aggressively, then cannot find the one request that explains an incident. Sampling should follow the failure modes you care about, not only the storage bill. For the architecture that creates these boundaries, see [Microservices Architecture](/articles/microservices-architecture-service-mesh-event-driven-and-saga-pattern).
 
-Observability pays off in a specific rhythm, and it is worth making that rhythm explicit rather than hoping it emerges during an incident.
+## Can you test the investigation path on Monday?
 
-**Notice the symptom.** A metric derived from an SLO fires: error rate above the burn-rate threshold, or latency above the user-experienced target. The alert should name the affected user journey, not an internal component.
+Yes, without production access. Write one incident question in its original wording, map it to a signal, then check that a build-time artifact answers an analogous question. For a real service, inject a fault in a staging game day and try to find the cause from emitted data. Record the gaps.
 
-**Form a hypothesis.** "If the new cache key is wrong, misses should rise in one segment and the extra calls should appear as a new downstream span." A hypothesis is useful because it tells you which data to query and what would disprove it.
+1. Define the symptom a user would notice and express it as an indicator.
+2. Derive the error budget from the objective and alert on its burn rate.
+3. Emit traces, metrics and logs with shared identifiers so they can be joined.
+4. Give every page a named responder and a defined action.
+5. Run a game day and check whether the emitted data answers the question.
+6. Review retention against the longest detection window you care about.
+7. Record unanswered questions as gaps with a recheck condition.
 
-**Test against the signals.** Check the metric for the segment, find a representative trace, and read the logs correlated with that trace ID. Each signal answers a different part of the hypothesis; using only one is how investigations stall.
+A question that cannot be answered today is the useful output; a dashboard count is not. The step that changes decisions is the game day, because it tests whether the attribute you needed was actually emitted. A method for grading answerability is set out in [How to Evaluate Observability](/articles/how-to-evaluate-observability).
 
-**Confirm and act.** If the data supports the hypothesis, mitigate first and investigate the root cause later. If it does not, discard the hypothesis and form another — but write down what was ruled out, so the next responder does not repeat the work.
+## What can tooling not fix?
 
-<KeyPoint>
-This loop is why the three signals must be correlated.
-</KeyPoint>
+A backend cannot reconstruct an attribute that was never emitted. Extra dashboards do not supply a model of the system. Alerts need an owner and an action. The counterargument that heavy instrumentation is expensive is fair for small systems, but the right amount tracks the cost of an undiagnosed incident.
 
-A trace without the relevant log line tells you where the time went but not why; a log without the trace context tells you something happened but not to which request. OpenTelemetry's common identifiers are the mechanism that makes the loop possible.
+Unobservable states stay unobservable: instrumentation has to anticipate the questions worth asking, which is partly humility about what can go wrong. More data is not more understanding — a team without hypotheses produces noise, while a team with a hypothesis knows which signal would confirm or refute it. The hardest part of alerting is organisational: deciding who is on call, what counts as significant, and when to escalate. None of that is a product feature. The response process is covered in [Site Reliability Engineering](/articles/site-reliability-engineering-slos-error-budgets-and-incident-response), and the limits of one signal in [Distributed Tracing in Practice](/articles/distributed-tracing-in-practice).
 
-A game day — deliberately injecting a fault and running this loop — is the only reliable way to find out whether your instrumentation is sufficient. An incident is a poor time to discover that the attribute you needed was never emitted.
-
-## What tooling cannot fix
-
-Three limitations are structural.
-
-**Unobservable states stay unobservable.** If the system never emits a particular attribute, no backend can reconstruct it after the fact. Instrumentation has to anticipate the questions you will want to ask, which is partly a matter of humility about what can go wrong.
-
-**More data is not more understanding.**
-
-<Trap>
-A team that adds dashboards without a model of the system will produce noise.
-</Trap>
-
-Observability requires hypotheses — "if the cache is cold, latency should rise in this segment" — that the data can confirm or refute.
-
-**Alerts require ownership.**
-
-<PullQuote>
-An alert with no named responder is an email.
-</PullQuote>
-
-The hardest part of alerting is organisational: deciding who is on call, what counts as significant, and when to escalate.
-
-The counterargument to a heavy observability investment — that it is expensive and most incidents are simple — is fair for small systems. But the cost is a function of scale and criticality, and a team should increase instrumentation as the cost of an undiagnosed incident rises, not when a vendor recommends it.
-
-## A decision test
-
-1. **Define the symptom** a user would notice and make it an SLI.
-2. **Derive the error budget** from the SLO and alert on its burn rate.
-3. **Emit traces, metrics, and logs** with shared identifiers so they can be correlated.
-4. **Alert on symptoms**, with a defined action for every page.
-5. **Test the investigation path** by running a game day: can you find the cause of an injected fault from the emitted data?
-6. **Review retention** against the longest detection window you care about.
-
-For the architecture that creates these problems, see [Microservices Architecture](/articles/microservices-architecture-service-mesh-event-driven-and-saga-pattern); for the response process, see [Site Reliability Engineering](/articles/site-reliability-engineering-slos-error-budgets-and-incident-response).
+Where the sources end, this article stops. OpenTelemetry describes signals; Google SRE describes objectives and alerting; neither was tested here. The build-time artifacts are the only first-hand evidence, and they demonstrate a narrower discipline: emit an artifact, keep it reproducible, and state what it cannot answer. That is the decision worth taking away — ask which question your evidence can answer before buying a tool to answer it.
 
 ## References & Further Reading
 
-- OpenTelemetry, 2026. [OpenTelemetry Documentation](https://opentelemetry.io/docs/) — The vendor-neutral standard for traces, metrics, and logs.
-- OpenTelemetry, 2026. [OpenTelemetry Specification](https://opentelemetry.io/docs/specs/otel/) — The normative specification behind the SDKs.
-- Google, 2016. [Alerting on SLOs](https://sre.google/workbook/alerting-on-slos/) — How to alert on symptoms and burn rate rather than on causes.
-- Charity Majors, 2019. [Alerting on SLOs](https://sre.google/workbook/alerting-on-slos/) — Symptom-based alerting and why paging on causes is usually wrong.
+- OpenTelemetry, 2026. [Traces](https://opentelemetry.io/docs/concepts/signals/traces/) — primary documentation on spans, timing, attributes and context propagation.
+- OpenTelemetry, 2026. [OpenTelemetry Specification](https://opentelemetry.io/docs/specs/otel/) — the normative specification behind the signals and SDKs.
+- Google SRE. [Service Level Objectives](https://sre.google/sre-book/service-level-objectives/) — defining user-centred indicators, objectives and error budgets.
+- Google SRE. [Alerting on SLOs](https://sre.google/workbook/alerting-on-slos/) — burn-rate alerting, multiwindow alerts and the low-traffic caveat.

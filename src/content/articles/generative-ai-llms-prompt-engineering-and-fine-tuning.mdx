@@ -1,100 +1,101 @@
 ---
 title: "Generative AI: LLMs, Prompt Engineering, and Fine-Tuning"
-description: "Pretraining, prompting, and fine-tuning solve different problems. Read how each one works, what it costs, and when you actually need it."
-date: 2026-11-16
+description: "Pretraining, prompting and fine-tuning solve different problems. Read what published figures support, when each is worth it, and what this decision cannot establish."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Generative AI
-  - LLM
-  - Fine-tuning
-  - Prompt Engineering
+  - Machine Learning
+  - Evaluation
+  - RAG
 ---
 
-<Lead>
-Three techniques get conflated because they all look like "making the model better at your task". They are not interchangeable, they cost very different amounts, and they fail in different ways. Pretraining creates the model's capability. Prompting steers it without changing its weights. Fine-tuning changes its weights — and, unless you need it for a specific reason, it is usually the most expensive answer to a problem that a better prompt would have solved.
-</Lead>
+Three techniques get conflated because they all look like "making the model better at your task". They cost different amounts and fail in different ways. My own limit comes first: I have run no training job, no fine-tuning job, and no benchmark of any model, and no figure below came from my own traffic. Figures below are source-reported from the named papers, re-read on 22 November 2026; the first-hand numbers are read from the linked case-study files.
 
-**Direct answer:** Pretraining produces a general model from raw text. Prompting specifies the task in the input and requires no training at all. Fine-tuning trains on examples so the behaviour generalises to unseen inputs of the same kind.
+## What problem does each technique solve?
 
-<KeyPoint>
-Choose prompting first, because it is free and instant; fine-tune when the behaviour must be reliable across a large volume of inputs, the task is narrow enough to be learnable from examples, or the model's default behaviour is unacceptable for your domain; and expect a caveat that cuts across all three — a bigger model is not automatically a more obedient one.
-</KeyPoint>
+Pretraining builds general capability from raw text. Prompting specifies the task in the input and changes no weights. Fine-tuning trains on examples so behaviour generalises to unseen inputs of the same kind. They solve different problems at different costs; the right order is usually prompting first, fine-tuning only when the failure is systematic and narrow.
 
-<Figure src="/images/articles/inline/generative-ai-llms-prompt-engineering-and-fine-tuning-1.png" alt="A four-step flow: pretraining for capability, prompting to steer, fine-tuning to change weights, then choose cheapest first." caption="Conceptual: choose in the right order, cheapest first. Choose prompting first, because it is free and instant." />
+Each acts at a different layer. Pretraining determines what the model can represent; prompting determines what you ask on a given call; fine-tuning changes default behaviour across calls. Treat them as substitutes and you will either pay for training you do not need or keep prompting a behaviour prompting cannot produce.
 
-## Pretraining: what the model becomes
+A fourth layer, retrieval, is not a training method at all. Supplying relevant context at inference changes what the model can draw on without touching weights. The RAG agent below is the first-hand example, included for evidence discipline rather than as a model-quality result.
 
-The base model is built by predicting text. That sounds trivial, and the scale of what it produces is the first surprise.
+## What did pretraining change about adaptation?
 
-Brown et al. trained GPT-3, "an autoregressive language model with 175 billion parameters, 10x more than any previous non-sparse language model". Their finding is not that the model was large, but that <Mark>scale changed what the model could do without being trained for it</Mark>: scaling "greatly improves task-agnostic, few-shot performance, sometimes even reaching competitiveness with prior state-of-state-of-the-art fine-tuning approaches".
+Brown and colleagues reported GPT-3 at 175 billion parameters and argued that scale greatly improves task-agnostic few-shot performance, sometimes competing with prior fine-tuning approaches. The contribution was a shift in adaptation cost: a new task could be specified from a few examples instead of thousands of labels. That made prompting an engineering practice.
 
-The comparison in their abstract is the one to hold onto. The dominant method before this was pretraining on a large corpus followed by fine-tuning on a specific task, and that method "still requires task-specific fine-tuning datasets of thousands or tens of thousands of examples". A few-shot model, by contrast, performs "a new language task from only a few examples or from simple instructions — something which current NLP systems still largely struggle to do".
+Before that shift, the dominant method was pretraining then fine-tuning on a specific task, which the paper says still needs task-specific datasets of thousands or tens of thousands of examples. A few-shot model performs a new task from a few examples or instructions. The claim is not that the model was trained for your task, but that describing it in the input became enough.
 
-So pretraining's contribution is a shift in the cost structure of adaptation. That shift is what made prompting a viable engineering practice rather than a demonstration trick.
+That is a cost-structure claim. It does not say few-shot results match a tuned system on every task; the paper's own comparisons show where they do. What it establishes is that the entry price for trying a task dropped, which changed the order of operations: try the cheap specification first, buy labels only if you must.
 
-## Prompting: the cheap path, and its failure mode
+The architecture underneath is [Attention Is All You Need](https://arxiv.org/abs/1706.03762): removing sequential dependency made training parallelisable, and parallelisability made scale affordable.
 
-Prompting specifies the task inside the input. It costs nothing to change, takes effect immediately, and requires no labels.
+## Why does prompting fail in a specific way?
 
-That makes it the first thing to try, and the correct default in most cases. But the failure mode is specific and worth naming: <Mark>a prompt steers the model; it does not change what the model is likely to do by default</Mark>. Where the base model's prior behaviour conflicts with what you need — a specific output format it does not naturally produce, a domain vocabulary it has not seen, a behaviour that must be consistent across thousands of calls — a prompt can sometimes be coaxed into it and sometimes cannot.
+A prompt steers the model; it does not change what the model is likely to do by default. Random variation across runs for the same input points to the instruction, output format or sampling settings. Consistent failure — always truncating, always ignoring a schema — points to a capability or alignment gap that prompting alone will not close.
 
-The diagnostic question is whether the inconsistency is random or systematic. If outputs vary run to run for the same input, the fix is usually the prompt's instruction, the output format, or a temperature change. If the failure is consistent — it always truncates, always ignores the schema, always answers the wrong question — that is a capability or alignment gap, and prompting alone will not close it.
+The diagnostic question is whether the inconsistency is random or systematic. If outputs vary run to run for identical input, the lever is the instruction, output format or temperature. If the failure repeats, more prompt wording may not help. Recognising that saves weeks of iteration.
 
-## Alignment: size does not produce obedience
+Prompting is still the correct default: it costs nothing to change, takes effect immediately, and needs no labels. The reason to leave it is a ceiling defined by the base model's priors. Where domain vocabulary is absent or behaviour must hold across thousands of calls, the question is whether you can change the model rather than the message.
 
-The single most useful sentence in the instruction-tuning literature comes from Ouyang et al.: "Making language models bigger does not inherently make them better at following a user's intent." Their examples of what a bigger model still does are "untruthful, toxic, or simply not helpful to the user", and they name the condition directly: "these models are not aligned with their users".
+A fluent answer can also be internally consistent but unsupported by the supplied context — a verification gap. The RAG agent's audit step was built to catch it, but only catches drift between answer and files, not errors in the files themselves.
 
-Their method, InstructGPT, is worth describing because the sequence is what most teams skip. It starts with "a set of labeler-written prompts and prompts submitted through the OpenAI API", from which they "collect a dataset of labeler demonstrations of the desired model behavior" and "fine-tune GPT-3 using supervised learning". Then they "collect a dataset of rankings of model outputs, which we use to further fine-tune this supervised model using reinforcement learning from human feedback".
+## Why does a bigger model not produce obedience?
 
-Note the ordering. Demonstrations first, then rankings, then reinforcement learning. The supervised stage teaches the *shape* of the desired behaviour and is cheap to produce; the ranking stage teaches the *preference* between outputs, and needs comparison rather than absolute judgement, which is a much cheaper thing to ask of a human. The result is that a 1.3B-parameter InstructGPT model was preferred by human raters over the 175B GPT-3, which is the clearest evidence in the literature that size and usefulness are separate axes.
+Ouyang and colleagues state that making language models bigger does not inherently make them better at following a user's intent. Their InstructGPT work showed a 1.3B model preferred by raters over 175B GPT-3, after demonstrations, rankings and reinforcement learning from human feedback. Size and usefulness are separate axes; alignment is a training problem, not an emergent property of scale.
 
-<Trap>
-This is also why "just use a bigger model" fails as a strategy for a specific application.
-</Trap>
+The method matters because the sequence is what teams skip. It starts with labeler-written prompts and prompts submitted through the API, from which the authors collect demonstrations of desired behaviour and fine-tune GPT-3 with supervised learning. Then they collect rankings of outputs and fine-tune the supervised model further with reinforcement learning from human feedback. Demonstrations first, then preferences.
 
-A bigger base model can be harder to steer, needs more alignment work, and costs more per call.
+The ordering is economical. The supervised stage teaches the shape of desired behaviour and is cheap to produce. The ranking stage teaches preference between outputs, which needs comparison rather than absolute judgement — a lighter ask of an annotator.
 
-## Fine-tuning: when it is the right answer
+That explains why "just use a bigger model" fails for a specific application. A larger base model can be harder to steer and costs more per call. If the behaviour you need is a preference rather than a capability, buying parameters is the wrong purchase.
 
-Fine-tuning trains the model's weights on your examples. Hu et al. frame the problem it solves: as you pretrain larger models, "full fine-tuning, which retrains all model parameters, becomes less feasible", because using GPT-3 175B as an example, "deploying independent instances of fine-tuned models, each with 175B parameters, is prohibitively expensive".
+## When is fine-tuning the right answer?
 
-Their method, LoRA, "freezes the pre-trained model weights and injects trainable rank decomposition matrices into each layer of the Transformer architecture, greatly reducing the number of trainable parameters for downstream tasks". The measured result is large: "Compared to GPT-3 175B fine-tuned with Adam, LoRA can reduce the number of trainable parameters by 10,000 times and the GPU memory requirement by 3 times", while "performs on-par or better than fine-tuning in model quality on RoBERTa" datasets.
+Fine-tuning trains weights on your examples, and it is right when behaviour must be reliable at volume, the task is narrow enough to learn from examples, or the default is unacceptable for your domain. Hu and colleagues reported LoRA reducing trainable parameters 10,000 times and GPU memory three times against full GPT-3 fine-tuning, with on-par or better quality on RoBERTa.
 
-<KeyFigures items={[
-  { value: "175 billion", label: "parameters in GPT-3", source: "Brown et al., 2020" },
-  { value: "10,000 times", label: "fewer trainable parameters with LoRA than full fine-tuning on GPT-3 175B", source: "Hu et al., 2021" },
-]} />
+Their framing is the part to keep. As models grow, full fine-tuning — retraining every parameter — becomes less feasible, and a separate 175B-parameter instance per customer is prohibitively expensive. LoRA freezes pretrained weights and injects trainable low-rank matrices into each transformer layer, so trainable parameters fall by orders of magnitude.
 
-That last clause matters more than the parameter count. <Mark>Parameter-efficient fine-tuning is not a compromise on quality</Mark>; it is a different allocation of the same budget, and in the reported comparisons it is at least as good. The practical benefit is operational: adapters are small enough to version, swap, and serve per customer, where a full checkpoint per customer is not.
+The reported quality result matters more than the parameter count. Parameter-efficient fine-tuning is not presented in that paper as a compromise on quality; in its comparisons it is at least as good. Adapters are small enough to version, swap and serve per customer, where a full checkpoint per customer is not.
 
-The cost that does not disappear is the training data. Fine-tuning requires examples, and their quality determines the result. A thousand examples of the behaviour you want, in the format you want, is the real input.
+The cost that does not disappear is data. Fine-tuning needs examples of the behaviour you want, in the format you want, and their quality determines the result.
 
-## Choosing, with the decision in the right order
+## What do the first-hand artifacts say about model quality?
 
-1. **Start with prompting.** It is free and instant, and a surprising share of "we need fine-tuning" requests are solved by a clearer instruction and a specified output format.
-2. **Diagnose whether the failure is systematic.** Random variation → prompt, sampling parameters, or retrieval. Consistent failure → capability gap, which fine-tuning may not fix either.
-3. **Fine-tune when the behaviour must be reliable at volume**, when the task is narrow and learnable from examples, or when the domain vocabulary is absent from the base model's priors.
-4. **If you fine-tune, use a parameter-efficient method.** LoRA's numbers say the full-checkpoint approach is a cost, not a requirement.
-5. **Keep the base model's caveat in view.** Ouyang et al. show that alignment is a separate training problem from scale, and a large model that is misaligned is a large, expensive, misaligned model.
-6. **Re-evaluate the baseline honestly.** Liu et al. found BERT "was significantly undertrained, and can match or exceed the performance of every model published after it", and they "raise questions about the source of recently reported improvements". Tune the simple option before you buy the complex one.
+My own artifacts — a RAG research agent and a Bitcoin walk-forward study — are exercises in evidence discipline, not measurements of model quality. I have run no training or fine-tuning benchmark. The agent checks a memo against its retrieved files; the study reports 92.5% losing to a zero-parameter rule. Both show how to hold a claim to evidence.
 
-For how these models behave once they are in production, see [Model Monitoring](/articles/model-monitoring-detecting-drift-bias-and-performance-degradation); for the limits that no amount of tuning removes, see [The Limits of AI](/articles/the-limits-of-ai-what-machines-cannot-do).
+The [RAG research agent build log](/projects/rag-research-agent) retrieves project artifacts, drafts from them, then checks every number in the draft against what was retrieved. Its `number_audit` step flags numeric claims that cannot be matched to retrieved context. The wider 193-check consistency audit reported zero failures on 18 November 2026, with 55 tests passed and one skipped. The log states plainly that this is consistency, not validity: an agent that cites sources can deliver a more persuasive wrong answer if the corpus is wrong.
 
-## A worked example
+The [BTC monthly study](/projects/btc-monthly-ml) is sharper. Across 133 out-of-sample months, a walk-forward model reached 92.5% accuracy and 0.980 ROC-AUC at day 25, while the zero-parameter rule `sign(mtd_ret)` reached 94.0%. Every model-versus-rule comparison carried a Holm-adjusted p-value of 1.0, and the frozen twelve-month holdout returned 91.7% accuracy with an edge of 0.0. No tradability was claimed: no PnL, slippage or costs were computed.
 
-The following is hypothetical and illustrative. A team wants generated records to follow a strict schema and first asks whether to fine-tune. Check one, start with prompting: following Brown et al., a few-shot instruction with an explicit output format is tried first, because scaling made task specification from a few examples viable and it costs nothing to change. Check two, diagnose the failure: outputs that vary run to run are treated as a prompt or temperature issue, while a schema that is always ignored is a systematic gap that prompting alone will not close, echoing the article's random-versus-systematic split and Ouyang et al.'s point that a larger model is not automatically more obedient. Check three, fine-tune efficiently if needed: with a narrow task and a thousand labelled examples, the team uses LoRA as Hu et al. describe, freezing base weights and training low-rank updates rather than deploying a full checkpoint per use. The bounded outcome is a reliable format on unseen inputs of the same kind, reached without paying for full fine-tuning; if the simple prompt already works, the fine-tuning cost is avoided.
+These artifacts contribute a protocol for evaluating evidence, not a verdict on any model. Fix the comparator before reading the result. Label a passing check as consistency rather than validity. Those habits apply directly to a prompting-versus-fine-tuning decision, where a smoother output is easily mistaken for proof that training helped. See [agent evaluation examples](/articles/agent-evaluation-examples).
 
-## A counterargument
+## How do you choose in the right order?
 
-A reasonable critic could argue that the article's "start with prompting" default understates what reliability actually costs. Prompt iteration is free per call but not free in engineering time, and the article itself concedes that when a failure is systematic - always ignoring the schema, always truncating - prompting alone will not close it. The clean split between prompting and fine-tuning also blurs on inspection: the alignment the article says is separate from scale comes from Ouyang et al.'s supervised and preference-based fine-tuning, so reliable behaviour often requires the very training the decision order defers.
+Start with prompting, because it is free and instant. Diagnose whether the failure is random or systematic before adding complexity. Fine-tune when reliability at volume is required and the task is learnable from examples, using a parameter-efficient method. Re-evaluate the simple baseline honestly; Liu and colleagues found BERT was significantly undertrained and could match later models. Then decide.
 
-<PullQuote>
-A critic could add that LoRA's "on-par or better" result is reported on RoBERTa and GPT-3 comparisons, which may not transfer to a team's narrow task.
-</PullQuote>
+1. **Start with prompting** — a clearer instruction and specified format resolve many "we need fine-tuning" requests.
+2. **Diagnose the failure** — random variation points to prompt, sampling or retrieval; consistent failure points to a capability gap.
+3. **Fine-tune when behaviour must hold at volume**, the task is learnable from examples, or domain vocabulary is absent.
+4. **Use a parameter-efficient method** — LoRA's reported figures make the full-checkpoint approach a cost, not a requirement.
+5. **Keep alignment in view** — Ouyang and colleagues show it is separate from scale.
+6. **Re-evaluate the baseline** — Liu and colleagues found BERT undertrained and able to match later models.
+
+For production behaviour, see [Model monitoring](/articles/model-monitoring-detecting-drift-bias-and-performance-degradation); for limits no tuning removes, see [The limits of AI](/articles/the-limits-of-ai-what-machines-cannot-do).
+
+## What can this framework not establish?
+
+This framework cannot establish that fine-tuning improved your product, because no such measurement was made here. Source-reported figures describe other people's comparisons under other conditions. LoRA's reported results come from RoBERTa and GPT-3 experiments and may not transfer to a narrow task. The order is a way to spend effort, not a guarantee of quality.
+
+A critic could argue that "start with prompting" understates what reliability costs. Prompt iteration is free per call but not free in engineering time. The alignment above is itself produced by supervised and preference-based fine-tuning, so reliable behaviour may need the very training the order defers. The clean separation is a simplification.
+
+Neither objection changes the order; both change the confidence. Each step earns its place only when a labelled comparison supports it. In the BTC study, comparing against a fixed, simpler alternative changed the conclusion from "the model works" to "it adds nothing over a line of code".
 
 ## References & Further Reading
 
-- Tom B. Brown et al., 2020. [Language Models are Few-Shot Learners](https://arxiv.org/abs/2005.14165) — The GPT-3 scaling study behind the decoder-only foundation-model family.
-- Long Ouyang et al., 2022. [Training language models to follow instructions with human feedback](https://arxiv.org/abs/2203.02155) — The InstructGPT paper behind instruction tuning and RLHF-style post-training.
-- Edward Hu et al., 2021. [LoRA: Low-Rank Adaptation of Large Language Models](https://arxiv.org/abs/2106.09685) — Freezing pretrained weights and training low-rank update matrices, reducing trainable parameters by orders of magnitude.
-- Ashish Vaswani et al., 2017. [Attention Is All You Need](https://arxiv.org/abs/1706.03762) — The transformer architecture that the NLP and LLM sections build on.
-- Yinhan Liu et al., 2019. [RoBERTa: A Robustly Optimized BERT Pretraining Approach](https://arxiv.org/abs/1907.11692) — Evidence that pretraining data and hyperparameters, not architecture changes, drove much of the BERT-era quality gain.
+Figures re-read against these sources on 22 November 2026; years are the papers' own.
+
+- Tom B. Brown et al., 2020. [Language Models are Few-Shot Learners](https://arxiv.org/abs/2005.14165) — the 175B parameter GPT-3 and the few-shot adaptation claim.
+- Long Ouyang et al., 2022. [Training language models to follow instructions with human feedback](https://arxiv.org/abs/2203.02155) — InstructGPT, the 1.3B-versus-175B preference result, and the demonstrations-then-rankings sequence.
+- Edward Hu et al., 2021. [LoRA: Low-Rank Adaptation of Large Language Models](https://arxiv.org/abs/2106.09685) — frozen base weights, low-rank updates, and the reported 10,000× parameter and 3× memory reductions.
+- Yinhan Liu et al., 2019. [RoBERTa: A Robustly Optimized BERT Pretraining Approach](https://arxiv.org/abs/1907.11692) — evidence that pretraining data and hyperparameters drove much of the BERT-era gain.
+- Ashish Vaswani et al., 2017. [Attention Is All You Need](https://arxiv.org/abs/1706.03762) — the transformer architecture that made parallelisable training, and therefore scale, affordable.

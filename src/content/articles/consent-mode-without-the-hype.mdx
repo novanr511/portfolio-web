@@ -1,106 +1,84 @@
 ---
 title: "Consent Mode without the Hype"
-description: "Consent mode adapts measurement to a choice. Read what it does, a worked example, and why it is not a legal safe harbour."
-date: 2026-11-18
+description: "Consent Mode v2 is plumbing, not permission. A first-hand account of what this site implements, what a denied signal buys, and why no consent rate is claimed."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Marketing
-  - Method
-  - Privacy
-  - Verified
+  - Data Engineering
+  - Web Performance
+  - Technical SEO
 ---
 
-<Lead>
-Consent mode is often described as a way to keep measuring after a refusal, which hides what it actually does. GDPR Article 6 sets conditions for lawful processing, and the Privacy Sandbox entry describes browser mechanisms that limit tracking. The question is what a consent signal changes.
-</Lead>
+The pitch for Consent Mode is that you can keep measuring after someone says no. That framing hides more than it reveals. On this site I implemented Consent Mode v2, and I can show the exact lines that do it. What I cannot show is a single number proving the mechanism behaved as intended, because I never measured one. That gap is the honest place to start if the question is whether the mechanism earns its keep.
 
-**Direct answer:** Use consent mode to make measurement respect a stated choice, with a lawful basis for what remains and a clear account of what is lost. The sources describe the law and the mechanisms; the rule is a synthesis.
+## What does Consent Mode actually do on this site?
 
-**Delta:** This article adds a claim-status table and a worked example, separating documented obligations from local judgements about implementation.
+Consent Mode is a message a site sends to its tags, telling them which storage and data uses a visitor has allowed. Here a default sets four purposes to denied before the tag manager runs. That is a configuration fact I can point to in source, not a claim about what any visitor decided.
 
-## The mechanism
+The default is the first script that runs after interaction, deliberately ordered ahead of the tag manager. It pushes `gtag('consent', 'default', …)` with `ad_storage`, `analytics_storage`, `ad_user_data` and `ad_personalization` all set to `denied`, plus `wait_for_update: 500`. The 500 value is a window in milliseconds for a banner to communicate a choice before tags act. Google's gtag.js reference defines the `consent` command with exactly these fields and describes `wait_for_update` as a positive integer in milliseconds.
 
-The first point is the signal. A consent choice is information about what a person allowed, which a system must be able to receive and honour. A mechanism that <Mark>records the choice but continues the same processing</Mark> has not changed anything, whatever its name.
+A loaded tag manager is not an active tracker. With those four signals denied, no analytics cookies such as `_ga` are written and no analytics events are sent, according to this site's own privacy note. The script may still fetch; the consent state is what separates loading from acting. I did not measure the timing of that ordering, so I limit the claim to what the code says.
 
-<Figure src="/images/articles/inline/consent-mode-without-the-hype-1.png" alt="A flow from an honoured consent signal through a lawful basis and processing decisions to a report that separates observed from modelled figures." caption="Conceptual: a signal is not a legal basis, and modelled figures must be labelled." />
+## Is a denied signal the same as legal permission?
 
-The second point is the lawful basis. GDPR Article 6 describes the conditions under which processing is permitted, which is independent of the consent mechanism. A tool can implement a signal correctly and still be used without an adequate basis, and the two questions should be kept separate.
+No. Consent Mode is a technical control, and a lawful basis is a legal question answered by rules such as GDPR Article 6. An honoured denial makes tags quiet; it does not make the underlying processing lawful. A granted signal is not permission either if the consent behind it was not freely given and informed.
 
-The third point is data loss. When consent is withheld, some measurement becomes unavailable, and a system that fills the gap with modelling is producing estimates rather than observations. Naming which figures are modelled is the condition for honest reporting.
+This is the sentence I would underline: **Consent Mode is not legal permission.** Article 6 lists six bases — consent, contract, legal obligation, vital interests, public task and legitimate interests — and a tool cannot supply one. The ICO and the EDPB add conditions on consent itself: it must be freely given, specific, informed and unambiguous, given by a clear affirmative action, and withdrawable. A flag in a tag manager cannot satisfy those conditions on its own.
 
-The sequence is: define the processing, map it to the choice, establish the basis, then report what is observed versus modelled. The choices are local, so the conclusions are `inferred`; the obligations are `source-reported`.
+The useful decision rule keeps two questions apart. First decide whether a processing purpose may occur at all, and under which basis. Only then decide what tags should do when the state is denied. I am describing a discipline, not giving a legal opinion; jurisdictions weight these bases differently, and the mapping needs rechecking when a site enters a new one.
 
-## A worked example
+## What did the banner and privacy page commit to?
 
-*Illustrative.* A site adopts a consent signal and continues to report campaign conversions.
+The banner offers two equally visible buttons and grants only `analytics_storage` when accepted. The privacy page documents two local keys — `theme` and `novan-consent` — and states there are no accounts, no visitor database and no server-side store operated by this site. Those are descriptions of behaviour, not claims of compliance.
 
-Three checks decide. First, which processing stops when consent is withheld, and which continues with a different basis? Second, is the lawful basis documented for each? Third, which reported figures are modelled, and are they labelled as such?
+Nothing is pre-ticked. Choosing "Accept analytics" writes the consent key and sends the single update that grants one purpose; choosing "Reject" writes the other value and leaves all four defaults untouched. Because the default resets on every load, a returning visitor who previously accepted needs the granted state restored, and the banner reads the stored value in a way that keeps server rendering and hydration in agreement.
 
-The outcome is an implementation with an honest data account. The scenario is hypothetical; the method is the contribution.
+The scope is narrow on purpose. The three advertising signals stay denied even after acceptance, because this site runs one analytics tag and no advertising tags. A larger site with several purposes would need a purpose-by-purpose map; one bit in local storage cannot express six different answers. The honest move is to make the banner's promise as narrow as the configuration it controls. The separate question of third-party scripts is handled in [Third-Party Scripts](/articles/third-party-scripts-examples).
 
-## Evidence status
+## Can modelling recover the data a refusal removes?
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| Lawful bases are required for processing | `source-reported` | GDPR Article 6 | 2026-11-18 | Law changes |
-| Browser mechanisms limit tracking | `source-reported` | Wikipedia, Privacy Sandbox | 2026-11-18 | Proposals change |
-| Map choices to processing and label models | `inferred` | Derived from both | 2026-11-18 | Implementation changes |
+Advanced Consent Mode can estimate conversions where consent was denied, but an estimate is not an observation and cannot create lawful consent. This site configures no modelled conversions in the code I control, so I make no claim about recovered data. Blending estimated and measured figures without a label invites decisions that look evidential but rest on an assumption.
 
-## Why it is not a safe harbour
+Modelling solves a real reporting problem: denied consent leaves holes in a conversion series, and a team may want a continuous view. The cost is provenance. An estimated row looks identical to a measured row in a dashboard, and its uncertainty disappears the moment someone exports a clean total. A number whose source is harder to explain is a poor foundation for an honest decision.
 
-A consent mechanism is an implementation detail, and a legal assessment depends on the processing it supports. Treating the presence of a signal as compliance skips the question that matters, which is <Mark>what the organisation does with the data</Mark>.
+For a site with one analytics tag and no advertising, the trade did not justify enabling it here; there is little to recover. That is a judgment about this site's needs, not a verdict on modelling. A team with material gaps could reasonably decide otherwise, provided it labels the result. The broader limits are set out in [consent mode common questions](/articles/consent-mode-common-questions).
 
-A further point is that consent can be withdrawn. A system that handles the first choice but cannot handle a later change will keep processing after permission ends, and the reversal path belongs in the design. Testing it is part of implementation.
+## What can I verify, and what remains unknown?
 
-The modelled data also needs a limit. An estimate that fills a reporting gap is useful for some decisions and weak for others, and <Mark>a report that does not distinguish it from an observation will be trusted too much</Mark>. Labelling the source of each figure is the practical control.
+I can verify the code: a denied default, a single update command, two local keys and a privacy note. I cannot verify what happens inside the external tag manager container, and I have not measured what fraction of visitors accept. A configuration is a fact about source; a consent rate is an observation that needs a defined denominator.
 
-The third limitation is that a consent choice reduces data.
+This distinction matters because the two kinds of statement are often blended. The denied default is something I can read in a file. A drop in analytics events is not something I have observed or quantified, and I will not describe it as if I had. A movement in a series can come from a banner change, a traffic-mix change or something unrelated; without a counterfactual it describes movement, not cause.
 
-<Trap>
-A team that treats the resulting drop as a bug will try to work around it, which is the wrong response to a design that respects a decision.
-</Trap>
+The same boundary applies to understanding. I have no test showing whether visitors read the notice or grasped the choice. Reporting an acceptance rate would mean inventing one, so I do not. The fuller treatment of what this site does and does not hold is in [how to get first-party data right](/articles/how-to-get-first-party-data-right).
 
-Accepting the gap is part of adopting the mechanism.
+## How should a site owner decide whether to adopt it?
 
-A consent choice can be withdrawn, and the reversal path belongs in the design.
+Decide purpose first, then basis, then signal: list each processing purpose, assign a lawful basis, and only then configure tags to honour a consent state. Verify the denied path, not just acceptance, because a stray event on rejection is the real risk. Record what each choice enables and set a condition that triggers review.
 
-A modelled figure should be labelled as an estimate, not reported as an observation.
+A short sequence keeps that checkable:
 
-A tool that implements the signal correctly can still lack a lawful basis, which is a separate question.
+1. List each processing purpose and the data it touches.
+2. Assign a lawful basis under Article 6 to each purpose.
+3. Determine which consent state, if any, gates that purpose.
+4. Configure tags to honour the state, including the advertising purposes.
+5. Test with consent denied, then test a return visit with a stored choice.
+6. Label modelled figures separately from observed ones.
+7. Reopen the record when a tag, purpose or rule changes.
 
-<KeyPoint>
-A mechanism is not a legal basis, and the two belong in separate reviews.
-</KeyPoint>
+Step five is the one most often skipped: a configuration that works on acceptance says nothing about rejection. Step seven gives the next reviewer a memory, because nobody can otherwise tell whether a tag was paused deliberately or left behind by an update. The basis-and-purpose record belongs with the rest of your data-governance decisions, discussed in [Data Governance: Managing Data as an Asset](/articles/data-governance-managing-data-as-an-asset).
 
-The data lost after a refusal should be accepted, not treated as a bug to fix.
+## What does a consent signal leave unsettled?
 
-<PullQuote>
-A signal that is recorded but not honoured changes nothing about the processing.
-</PullQuote>
+Retention, transfers, data sharing and other lawful bases sit outside a consent signal. It reports a state to tags, not how long data is kept or whether a purpose needs consent at all. A single bit cannot express several bases, and both law and configuration change, so the record needs a recheck condition rather than a one-time sign-off.
 
-Withdrawal should be tested as carefully as the first choice.
+A fair counterargument is that the signal and the basis are not always independent. Article 6 lists consent itself as a lawful basis, so where an organisation genuinely relies on consent, the mechanism is partly how that basis is expressed — not merely plumbing beside it. Accepting the post-refusal data drop as a design consequence also assumes the whole drop reflects honoured choices; a misconfigured signal produces the same symptom, and calling that acceptance would hide a defect.
 
-Measured data loss after a refusal is a design consequence, not a failure.
-
-The processing that continues after a refusal should be documented, since a signal alone does not describe it.
-
-A report that labels its modelled figures is more trustworthy than one that hides the gap.
-
-## A decision test
-
-1. Define the processing.
-2. Map each item to a consent choice.
-3. Document the lawful basis.
-4. Handle withdrawal.
-5. Label modelled figures.
-6. Record the design and recheck condition.
-
-For the privacy frame, see [Privacy](/articles/data-privacy-gdpr-ccpa-data-governance-and-privacy-by-design).
-
-## A counterargument
-
-A fair objection is that the article separates the mechanism from the lawful basis too cleanly. GDPR Article 6, its own source, lists consent as one of the lawful bases for processing, so the signal and the basis are not always independent: where an organisation relies on consent, the mechanism is partly the basis, not merely an implementation detail beside it. The observation-versus-model distinction is also untidy. The cited Privacy Sandbox proposals limit tracking at the browser level, so data remaining after a refusal may be partial or aggregated, and some "observed" figures are already shaped by privacy mechanisms. Finally, accepting the post-refusal drop as a design consequence assumes the whole drop reflects honoured choices; a misconfigured signal produces the same symptom, and calling that acceptance hides a defect.
+Both points sharpen the decision rather than reversing it. The value of implementing Consent Mode here is narrow and real: a denied choice becomes effective where tags act, and it persists across visits. The mistake would be to treat that achievement as a conclusion about lawfulness. A quiet tag is a configuration result; deciding whether the processing should happen at all stays a separate, documented decision. The detailed implementation walkthrough is in [Consent Mode Trade-Offs](/articles/consent-mode-trade-offs).
 
 ## References & Further Reading
 
-- GDPR Info, 2016. [Art. 6 GDPR – Lawfulness of processing - General Data Protection Regulation (GDPR)](https://gdpr-info.eu/art-6-gdpr/) — The lawful bases for processing personal data under GDPR.
-- Wikipedia contributors, 2026. [Privacy Sandbox - Wikipedia](https://en.wikipedia.org/wiki/Privacy_sandbox) — Browser proposals to limit tracking while supporting advertising.
+- Google, 2026. [Consent mode on websites and mobile apps](https://support.google.com/analytics/answer/9976101) — how consent states are communicated to tags and how the default and update commands behave.
+- Google, 2026. [gtag.js API reference: consent](https://developers.google.com/gtagjs/reference/api#consent) — the `consent` command, its fields and the `wait_for_update` parameter.
+- GDPR Info, 2016. [Art. 6 GDPR – Lawfulness of processing](https://gdpr-info.eu/art-6-gdpr/) — the six lawful bases and the conditions for processing.
+- Information Commissioner's Office, 2026. [Consent](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/lawful-basis/consent/) — guidance on consent as a lawful basis, including withdrawal.
+- European Data Protection Board, 2020. [Guidelines 05/2020 on consent under Regulation 2016/679](https://www.edpb.europa.eu/our-work-tools/our-documents/guidelines/guidelines-052020-consent-under-regulation-2016679_en) — the conditions for valid consent under GDPR.

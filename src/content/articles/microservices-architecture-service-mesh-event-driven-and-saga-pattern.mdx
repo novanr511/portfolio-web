@@ -1,114 +1,104 @@
 ---
 title: "Microservices Architecture: Service Mesh, Event-Driven, Saga Pattern"
-description: "Microservices buy independent deployment by adding distributed-systems problems. Read the actual trade-off, the patterns that manage it, and a decision test."
-date: 2026-11-16
+description: "Service mesh, events and sagas manage the cost of independent deployment. This site runs no microservices; the trade-off is reasoned from specs and published practice."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Microservices
-  - Architecture
-  - Distributed Systems
-  - DevOps
+  - Data Engineering
+  - WordPress
+  - Web Performance
 ---
 
-<Lead>
-Microservices are often described as "small services", which misses the point. The size is incidental; <Mark>the goal is independent change</Mark>. A team should be able to deploy its service without coordinating a release with every other team. Everything else in the architecture — service mesh, events, sagas — exists to manage the consequences of that independence.
-</Lead>
+Microservices are usually described as small services, which mistakes size for the goal. The goal is independent change: one team should deploy without coordinating a release with every other team. A mesh, events, and sagas exist to manage the consequences of that independence. This site runs no microservices, so the reasoning comes from published specifications and practice rather than from operating a distributed system here.
 
-**Direct answer:** Martin Fowler and James Lewis observe that "there is no precise definition" of microservice architecture, but identify common characteristics: "organization around business capability, automated deployment, intelligence in the endpoints, and decentralized control of languages and data".
+## What does "microservices" actually promise?
 
-<KeyPoint>
-The boundary is explicit in their article's section title, "Synchronous calls considered harmful": splitting a system into services does not make the distributed problems disappear, it makes them visible.
-</KeyPoint>
+Fowler and Lewis note that there is no precise definition, but list common characteristics: organisation around business capability, automated deployment, intelligence in endpoints, and decentralised control of languages and data. The promise is independent change — a team deploys its service on its own schedule. This site has no microservices; the characteristics are a lens, not a description of it.
 
-The patterns in the title are answers to those problems, not decorations.
+The emphasis on "intelligence in the endpoints" is easy to misread as a statement about size; it is about ownership. A service is small enough when one team can deploy it without negotiating with another team. Their article's section on synchronous calls being harmful makes the real point: splitting a system does not make distributed problems disappear, it makes them visible.
 
-<Figure src="/images/articles/inline/microservices-architecture-service-mesh-event-driven-and-saga-pattern-1.png" alt="A four-step flow: split by capability, deploy independently, handle calls and events, then use sagas for consistency." caption="Conceptual: the patterns manage the consequences. Splitting a system does not make distributed problems disappear; it makes them visible." />
+The payoff is organisational — team autonomy and a faster release cadence — and hard to put in a number. Naming it before the costs are enumerated keeps the comparison honest.
 
-## What independence costs
+## What does independent deployment cost?
 
-A monolith has one deployment pipeline, one database, and in-process function calls. A microservice system has many pipelines, separate data stores, and network calls that can fail, stall, or return stale data.
+A monolith has one pipeline, one database and in-process calls. A distributed system has many pipelines, separate stores and network calls that stall or fail. The four costs are partial failure, distributed data, expensive calls, and operations as a product. Each is a consequence of the independence, not a side effect of tooling.
 
-Four consequences follow:
+**Partial failure.** A dependency can be down while your service is healthy. A circuit breaker exists so that a failing dependency does not occupy your threads indefinitely; the pattern is discussed in Fowler's article as production-ready practice.
 
-**Failure becomes partial.** A dependency can be down while your service is healthy. The circuit-breaker pattern that Fowler's article discusses as "production ready code" exists so that a failing dependency does not occupy your threads indefinitely.
+**Distributed data.** Decentralised control of data means each service owns its store. A transaction that once touched one database now spans several, and the atomic guarantee is gone. Data that was implicitly consistent becomes explicitly eventually consistent.
 
-**Data becomes distributed.** "Decentralized control of languages and data" means each service owns its data. A transaction that once touched one database now spans several, and the atomic guarantee is gone.
+**Expensive calls.** A remote call is far slower than a function call and can fail in ways a function call cannot. "Intelligence in the endpoints" means each service handles its own logic, but also that every hop carries a cost.
 
-**Calls become expensive.** A remote call is orders of magnitude slower than a function call and can fail in ways a function call cannot. Fowler's "intelligence in the endpoints" means services handle their own logic, but it also means each hop has a cost.
+**Operations as a product.** Automated deployment, monitoring, and tracing are prerequisites, not extras. A team without them finds its "independent" services coupled through a shared manual release process.
 
-**Operations become a product.** Automated deployment, monitoring, and tracing are prerequisites, not extras. A team without them will find that its "independent" services are coupled through a shared, manual release process.
+## What do a mesh, events and sagas each solve?
 
-## The three patterns and the problems they solve
+A service mesh moves discovery, retries, encryption and telemetry into infrastructure; event-driven communication removes the need for a producer to know its consumers; a saga replaces a distributed transaction with local transactions and compensations. Each manages a specific consequence of independence, and each adds a component that must itself be operated.
 
-**Service mesh** moves cross-cutting communication concerns — service discovery, retries, encryption, telemetry — out of application code into a dedicated infrastructure layer. The benefit is consistency: every service gets the same behaviour without each team implementing it. The cost is <Mark>another component to operate and a new place for latency to hide</Mark>.
+**A service mesh** centralises cross-cutting communication work so every service gets the same behaviour without each team implementing it. Istio's documentation describes the traffic-management, security, and observability functions such a layer provides. The cost is another component to operate and a new place for latency to hide. Adopt it when those concerns are real and repeated.
 
-**Event-driven communication** replaces a direct call with a published event. The producer does not need to know who consumes it, which decouples teams in time as well as deployment. CloudEvents, the CNCF specification, exists to make event descriptions portable across platforms. The trade-off is that delivery becomes asynchronous and eventually consistent: the consumer may react seconds later, or not at all, and the producer needs a way to detect that.
+**Event-driven communication** replaces a direct call with a published event. CloudEvents defines a portable envelope so event descriptions can move between platforms. The producer no longer needs to know its consumers, which decouples teams in time as well as deployment. Delivery becomes asynchronous and eventually consistent: a consumer may react later, or not at all, so the producer needs a way to detect that. AMQP is one substrate for reliable transport; it supplies the protocol, not the business meaning of an event.
 
-**Saga pattern** addresses the lost transaction. A saga is a sequence of local transactions, each with a compensating action. If step three fails, the system runs the compensations for steps two and one rather than rolling back a distributed transaction that never existed. The hard part is designing compensations that are genuinely reversible — a sent email is not.
+**A saga** addresses the lost transaction with a sequence of local transactions, each with a compensating action. If a later step fails, the system runs the earlier compensations instead of rolling back a transaction that never existed. The hard part is designing compensations that are genuinely reversible — a sent email is not.
 
-AMQP, the OASIS standard for message queuing, is one substrate for reliable event transport. It provides the protocol, not the business semantics; deciding what an event *means* remains an application concern.
+## How should a call chain be reasoned about?
 
-## A worked example of a call chain
+Model the chain as hops and failure probabilities, not as a diagram. The figures here are ASSUMED for illustration: five hops at 20 ms and 0.5% failure each. From those inputs the serial latency and success probability are DERIVED. The method is transferable even though the numbers are not measurements from this site.
 
-Suppose an order request passes through five services: API gateway → orders → payments → inventory → notifications. Each network hop has a median latency of 20 ms and a 0.5% chance of failure.
+Take an order request through a gateway, orders, payments, inventory, and notifications.
 
-- **Serial chain latency:** 5 × 20 ms = 100 ms, before any business logic. Add a database query of 10 ms at each of orders, payments, and inventory, and the total is 130 ms.
-- **Success probability:** (0.995)^5 ≈ 97.5%. Roughly one request in forty fails because of an infrastructure hop, even if every service is correct.
+- **ASSUMED inputs:** five network hops at 20 ms median each, a 0.5% failure chance per hop, and a 10 ms database query at orders, payments, and inventory.
+- **DERIVED serial latency:** 5 × 20 ms = 100 ms of network time, plus 3 × 10 ms = 30 ms of queries, giving 130 ms before business logic.
+- **DERIVED success probability:** 0.995 to the fifth power is about 97.5%, so roughly one request in forty fails from infrastructure hops alone, even if every service is correct.
 
-Two design changes alter this:
+Two changes alter that arithmetic. Parallelising payments and inventory, if they are independent, reduces the network portion from 40 ms to 20 ms — about 15% of the 130 ms total. Publishing notifications as an event removes a hop and a failure point, so the user's confirmation no longer waits for the email system.
 
-1. **Parallelise independent calls.** If inventory and payments do not depend on each other, calling them together reduces the network portion from 40 ms to 20 ms — a 15% improvement on the 130 ms total.
-2. **Publish notifications as an event.** Removing the synchronous notification hop cuts 20 ms and one failure point. The user's confirmation no longer waits for the email system.
+The same method applies to retries. Exponential backoff improves the chance of success but increases latency and can amplify an outage when many clients retry together, which is why circuit breakers and jitter matter. Every figure here is assumed or derived; none was measured.
 
-The numbers are hypothetical, but the method is not: a call chain should be measured in hops and failure probabilities, not described as "a simple microservice architecture".
+## When should two services share a database?
 
-The same arithmetic applies to retries. A retry with exponential backoff improves the chance of success but increases latency and can amplify an outage when many clients retry at once — which is why a circuit breaker and jitter matter.
+The decisive question is domain ownership, not technology. If two capabilities have separate owners and separate scaling needs, separate data stores with a saga are defensible. If they do not, a shared database with clear module boundaries is reasonable. Calling the result "not a microservice" is a semantic objection, not an engineering argument.
 
-## The database-per-service decision
+Consider orders and inventory. With a shared database, one transaction can reserve stock and create an order atomically. That is simple, but it couples the two services at the storage layer: a schema change needs coordination, and neither can be deployed or scaled independently without considering the other.
 
-The most consequential architectural choice is rarely the framework or the mesh; it is whether each service owns its data. Fowler's "decentralized control of languages and data" is a real characteristic, but it comes with a cost that teams often discover late.
+With separate stores, the order service must ask inventory to reserve stock, and the request can fail after the order record exists. A saga handles that with a compensating action, but the application must now define what "cancelled" means, how long a reservation lasts, and what happens if the compensation fails. These are business rules the shared database made implicit. The decision turns on whether the two capabilities are genuinely independent, not on which framework is in fashion.
 
-Consider two services: orders and inventory. If they share a database, a single transaction can reserve stock and create an order atomically. That is simple, and it couples the two services at the storage layer: a schema change requires coordination, and neither can be deployed or scaled independently without considering the other.
+## What does the pattern literature leave unresolved?
 
-If each owns its data, the order service must ask inventory to reserve stock, and the request can fail after the order record is created. The saga pattern handles this with a compensating action, but the application now has to define what "cancelled" means, how long a reservation lasts, and what happens if the compensation itself fails. These are business rules that the shared database made implicit.
+Three limits are worth stating plainly. Events change the form of coupling rather than removing it; a saga compensation is a new action, not an undo; and a modular monolith remains a legitimate comparator. None of the patterns supplies the domain decision about which boundaries are real.
 
-The decision therefore turns on a question about the domain, not technology: are these two capabilities genuinely independent, with separate owners and separate scaling needs? If not, a shared database with clear module boundaries is a reasonable choice, and calling the result "not a microservice" is a semantic objection rather than an engineering argument.
+**Events do not remove coupling.** A consumer that depends on the exact shape of a producer's event is coupled to that producer, and a schema change becomes a distributed migration. Contract discipline is still required even when the transport is asynchronous.
 
-## What the pattern literature does not solve
+**Sagas are not transactions.** A compensation is a new action, not an undo. If it fails, the system sits in an intermediate state that needs a human or a retry policy. The design question is what state is acceptable during a failure, not whether failure can be eliminated.
 
-Three limits are worth stating plainly.
+**The monolith is a legitimate comparator.** Fowler's piece describes a style, not a recommendation that every system adopt it. A well-structured monolith can have independent modules and clear boundaries. The strongest argument against premature decomposition is operational: a small team that splits into ten services inherits ten pipelines, ten dashboards, and ten on-call surfaces before it has the traffic to justify any of them.
 
-**Events do not remove coupling.** They change its form. A consumer that depends on the exact shape of a producer's event is coupled to that producer, and a schema change becomes a distributed migration. Contract discipline is still required.
+## What is a defensible decision test?
 
-**Sagas are not transactions.** <Mark>A compensation is a new action, not an undo</Mark>. If the compensating action fails, the system is in an intermediate state that needs a human or a retry policy. The design question is what state is acceptable during a failure, not whether failure can be eliminated.
-
-**The monolith is a legitimate comparator.** Fowler's article is a description of a style, not a recommendation that every system adopt it. A well-structured monolith can have independent modules and clear boundaries; the decision to distribute should be driven by a real need for independent deployment or scaling, not by fashion.
-
-<Trap>
-The strongest argument against premature decomposition is operational: a small team that splits into ten services inherits ten deployment pipelines, ten dashboards, and ten on-call surfaces before it has the traffic to justify any of them.
-</Trap>
-
-## A decision test
+Start with the reason for distribution, then price both sides of the ledger. Draw the call chain, choose synchronous calls only where an immediate answer is required, use events with explicit schema ownership, design compensations, adopt a mesh only for repeated cross-cutting concerns, and compare against a modular monolith.
 
 1. **Identify why you need independent deployment or scaling** before splitting a system.
 2. **Draw the call chain** and count hops and failure points, as in the worked example.
-3. **Choose synchronous calls only** where an immediate answer is genuinely required; Fowler's warning is worth taking literally.
+3. **Choose synchronous calls only** where an immediate answer is genuinely required.
 4. **Use events for decoupling**, with explicit schema ownership and delivery monitoring.
 5. **Design compensations** for every saga step and define the acceptable intermediate state.
 6. **Adopt a service mesh** only when the cross-cutting concerns are real and repeated.
 7. **Compare against a modular monolith** and state what distribution buys you.
 
-For the operational prerequisites, see [Observability](/articles/observability-logging-metrics-tracing-alerting) and [DevOps](/articles/devops-bridging-development-and-operations).
+The operational prerequisites are not optional; see [Observability: logging, metrics, tracing, alerting](/articles/observability-logging-metrics-tracing-alerting), [distributed tracing in practice](/articles/distributed-tracing-in-practice), and [DevOps: bridging development and operations](/articles/devops-bridging-development-and-operations).
 
-## A counterargument
+## What is the strongest objection to this framing?
 
-Its arithmetic is the article's soft spot: it admits the 20 ms hops and 0.5% failure rates are hypothetical, yet the case against splitting rests on them. A reasonable critic would note that a monolith has internal dependencies and database calls that fail too, so counting network hops overstates the reliability gap, and that independent deployment's real payoff is organisational - team autonomy and release cadence - which a hop-counting method cannot price. The article concedes that Fowler's piece is a description, not a recommendation, and that a modular monolith is legitimate, but its decision test enumerates only the costs of distribution - pipelines, dashboards, compensations - and never quantifies the benefit that would justify them.
+The hop-counting arithmetic can overstate the case against splitting: monoliths have internal dependencies and database calls that fail too, and independent deployment's real payoff is organisational — team autonomy and release cadence — which a hop count cannot price. The honest answer is to state that the ledger's benefit side is qualitative here.
 
-<PullQuote>
-The objection is that a framework measuring only one side of the ledger will favour the status quo.
-</PullQuote>
+The decision test enumerates the costs of distribution in detail and never quantifies the benefit. A framework measuring only one side favours the status quo, and the assumed failure rates do more argumentative work than illustrations should. A critic can say the machinery is described without proving your system needs it.
+
+That criticism is fair, and it points to the right discipline: write the organisational reason down, accept that it is a judgement rather than a measurement, and refuse to distribute if you cannot name it. The patterns are real, the costs are real, and the decision between them is yours. What the evidence supports is the method — count the hops, name the owner, state the assumption — not a universal verdict.
 
 ## References & Further Reading
 
-- Martin Fowler, 2014. [Microservices](https://martinfowler.com/articles/microservices.html) — The characteristics and trade-offs that define the pattern.
-- CloudEvents, 2026. [CloudEvents](https://cloudevents.io/) — The vendor-neutral event envelope standard.
-- OASIS, 2012. [Advanced Message Queuing Protocol (AMQP) v1.0 - OASIS Open](https://www.oasis-open.org/standard/amqp) — The message-protocol standard behind most enterprise brokers.
+- Martin Fowler and James Lewis, [Microservices](https://martinfowler.com/articles/microservices.html) — The characteristics and the "synchronous calls considered harmful" boundary that frame the trade-off.
+- CloudEvents, [CloudEvents Specification](https://github.com/cloudevents/spec/blob/main/cloudevents/spec.md) — The vendor-neutral event envelope described in the patterns section.
+- Istio, [What is Istio?](https://istio.io/latest/docs/concepts/what-is-istio/) — Documentation of the traffic, security, and observability functions a service mesh centralises.
+- OASIS, [AMQP Core v1.0 overview](https://docs.oasis-open.org/amqp/core/v1.0/os/amqp-core-overview-v1.0-os.html) — The message-protocol standard referenced as one event-transport substrate.
+- Chris Richardson, [Saga pattern](https://microservices.io/patterns/data/saga.html) — The local-transaction-plus-compensation pattern used in the consistency discussion.

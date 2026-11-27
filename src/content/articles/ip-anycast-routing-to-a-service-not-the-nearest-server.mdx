@@ -1,95 +1,87 @@
 ---
-title: "IP Anycast Routes You to a Service, Not Necessarily the Nearest Server"
-description: "Learn how IP anycast uses routing to select among service locations, why topological closeness is not latency, and how to monitor distributed catchments."
-date: 2026-11-14
+title: "IP Anycast Routes You to a Service, Not the Nearest Server"
+description: "Anycast selects a path, not the nearest box. A first-hand look at what this site's Vercel routing can and cannot tell you about edge failures."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Network
-  - Infrastructure
-  - Reliability
-  - DNS
+  - Web Performance
+  - Crawlability
+  - Evaluation
 ---
 
-<Lead>
-When a service says it uses anycast, it is tempting to picture a request being sent to the physically closest server. That is not quite what happens. Anycast makes one service address <Mark>reachable from multiple locations</Mark>; the routing system selects a path and, in doing so, directs packets toward one of those service nodes. The selected node is a product of routing topology and policy—not a promise of minimum geographic distance or lowest round-trip time.
-</Lead>
+Anycast is often described as sending each user to the closest server. That sentence is wrong in a specific way, and the error matters when you are deciding what a routing failure means. This article uses two first-hand failures on this site — a `www` certificate mismatch and a `308` host redirect — to separate what routing actually chooses from what we would like it to choose. Neither failure produced a routing measurement. I collected no latency, catchment, or path metric, and I present no measured routing figures. Every number below is either labelled ASSUMED or attributed to a named source.
 
-**Direct answer:** In IP anycast, multiple nodes advertise reachability for the same service IP address. Routing delivers a client’s packets to one of the reachable nodes, which defines that client’s current catchment. Routing “closeness” is topological, and can differ from physical or latency closeness. The approach can improve resilience or distribute demand, but requires careful service design, route-health coupling, and monitoring from multiple network locations. [RFC 4786](https://www.rfc-editor.org/rfc/rfc4786) describes operational considerations; [RFC 7094](https://www.rfc-editor.org/rfc/rfc7094) discusses architectural implications.
+## What does it mean to route to a service rather than a server?
 
-<Figure src="/images/articles/inline/ip-anycast-routing-to-a-service-not-the-nearest-server-1.png" alt="A four-step flow: one shared address, routing selects a node, check stateful connections, then monitor from many places." caption="Conceptual: routing closeness is topological, not physical. A routing system can choose a path that minimises neither distance nor latency." />
+Anycast makes one address reachable from many nodes, and the routing system selects one path for a client. The chosen node defines that client's catchment. "Nearest" suggests geography or latency, but the selection is a routing decision, not a measurement of distance. The service is the unit of the claim, not the individual server.
 
-## One address, multiple service nodes
+In ordinary unicast, a destination address identifies a path toward one endpoint. With anycast, several nodes advertise the same prefix and routers pick among the available paths using their own tables and policies. RFC 4786 calls the set of clients that land on one node that node's catchment, and notes that catchments are neither fixed nor geographic. Two clients in the same city can reach different nodes; one client can change nodes after a route change.
 
-In ordinary unicast service, a destination address identifies a route toward one network endpoint. With anycast, multiple discrete nodes make the same service address reachable. The routing system chooses among the available routes according to its routing information and policies.
+None of that is a fault. It is the normal result of delegating the choice to routing. RFC 7094, an informational architecture document rather than a standards-track specification, describes the same behaviour from a design angle. The decision is to stop reading "nearest" as a property of the network and to ask which layer made the choice. For the stages that precede any routing decision at all, see [DNS for SEO: How Domain Resolution Works and How to Debug It](/articles/dns-for-seo-how-domain-resolution-works).
 
-The region of the network whose packets are directed to one particular node is commonly called that node’s **catchment**. Catchments are <Mark>not fixed geographic circles</Mark>. Routing changes, policy changes, failures, and differences between networks can change which node serves a given client. Two clients in the same city may follow different routes; one client may also reach a different node after a route change.
+## What does BGP actually decide?
 
-This is why “nearest” needs a qualifier.
+BGP chooses paths between networks using policy and attributes, not a map of physical proximity. A shorter autonomous-system path can win even when the geographic route is longer, and a provider can prefer one path for reasons unrelated to latency. "Topologically close" is a statement about the routing table, not a promise about milliseconds.
 
-<KeyPoint>
-A routing system can choose a topologically preferred path without that path minimizing physical distance or measured latency.
-</KeyPoint>
+RFC 4271 defines BGP as a path-vector protocol in which each announcement carries a sequence of autonomous systems. Local policy can filter or prefer routes before any distance question is considered. There is no round-trip-time attribute in that choice. A node selected because it won on policy may sit across a continent from the client that reached it, or beside a competing node that lost on a different metric.
 
-RFC 4786 explicitly cautions that topological nearness does not generally correlate with round-trip performance; in some cases response time may not improve and may increase.
+This is why an anycast operator cannot honestly promise the lowest latency to every client. The routing system optimises for reachability and policy, and it does so at a timescale and granularity that do not match application-level load or per-user experience. A tail observation in one city is not evidence about the whole service. Treat any latency claim that lacks a measurement, a sample, and a date as a story about topology, not a result.
 
-## Why operators deploy anycast
+## Does this site even run anycast?
 
-The technique can help distribute demand coarsely across nodes, localize some traffic spikes or denial-of-service traffic, and place service capacity closer in network topology to users. It can also make a distributed service reachable through a smaller set of addresses. These are possible objectives, not automatic outcomes.
+No. This site deploys on Vercel and does not operate an anycast network or a private edge. The CDN is a platform service, not infrastructure I configure at the routing layer. That sets the decision: when something fails here, I cannot attribute it to a routing policy I never wrote. I can only inspect the signals the platform exposes.
 
-Anycast does not necessarily balance requests evenly. RFC 4786 notes that load distribution among nodes is typically difficult and often unbalanced. Routing chooses paths; it is not a global application-level scheduler with a full view of node load, user experience, and service state.
+Vercel's [CDN documentation](https://vercel.com/docs/cdn) describes a globally distributed network that handles routing, caching, and compute close to visitors, with redirects evaluated before cache lookups. That is a source-reported description of a platform, not a measurement of this deployment. I do not control its path selection, and I have no vantage points inside it. Quoting a network size from documentation would add a drifting figure to a claim I cannot verify locally, so I do not.
 
-Operational resilience depends on the relationship between the service and routing advertisements. If a node continues advertising a route while its application is broken, some clients may continue to be routed to the unhealthy node. Operators therefore need an explicit design for detecting service health and deciding whether to keep advertising or withdraw reachability. Rapid advertisement and withdrawal oscillations can create their own routing problems, so health checks and route policy should be designed together.
+What I can verify is configuration and wire output: which hostnames are attached to the project, what a certificate contains, and which status code a request returns. Those are the artifacts available to this site. The wider routing machinery stays a black box, and the honest decision is to keep it in the "not measured" column rather than promote a platform fact into a performance claim.
 
-## Stateful connections need special care
+## Were the www and 308 failures anycast failures?
 
-Anycast is often a natural fit for short, independent transactions, but long-lived sessions introduce a challenge: packets belonging to one logical transaction need to reach a node that has the relevant state. If routing changes the selected node mid-session, the new node may not know about the active connection.
+No. Both were first-hand routing failures in the everyday sense — traffic did not reach the intended page — but neither was an anycast failure. The `www` hostname failed at TLS because its certificate omitted that name; the `308` was a host rule added in middleware. Both sit above any path selection an anycast deployment would influence.
 
-RFC 7094 explains this risk for stateful transports: different packets with the same anycast destination can reach different hosts, and a host without the session state may reset or disrupt the connection. RFC 4786 similarly recommends comparing routing stability with transaction duration when deciding whether a service is suitable for anycast.
+On 22 November 2026, `curl -I https://www.novandri.com/` stopped with curl (60): no alternative certificate subject name matched the target host. The certificate named only the apex. Running `vercel domains add www.novandri.com portfolio-web` caused a certificate covering `www` to be issued, and a repeat request returned HTTP/2 200. The full sequence, including the SAN and SNI details, is recorded in [HTTPS, TLS, and SEO: Diagnose Certificates and Redirects With a Real Failure](/articles/https-tls-and-seo-diagnose-certificates-and-redirects).
 
-This is not a claim that anycast can never support connection-oriented services. Actual behavior depends on the transport, routing design, and deployment architecture. QUIC, for example, has connection IDs and connection migration mechanisms, but those features do not remove the need for an operator’s routing and state architecture to be designed for the deployment.
+Only after the handshake worked could a redirect be observed. A middleware rule sent `www` to the apex with a `308`, and a live check returned that status with a `location` header pointing at the apex. Both stages are platform and application configuration: a domain assignment and a rewrite rule. Neither tells us which network path carried the request. For the ordered stages from lookup to response, see [How Crawlers Actually Fetch Pages](/articles/how-crawlers-actually-fetch-pages-protocol-limits-and-caching).
 
-<Trap>
-Do not assume that a transport feature automatically makes every anycast topology safe.
-</Trap>
+## When does topological closeness stop being enough?
 
-## Monitor the service from more than one place
+It stops being enough when a service needs state or predictable latency. RFC 4786 warns that topological nearness does not reliably correlate with round-trip time, and that load among nodes is often uneven. A stateful session can break if a route change moves packets to a node that does not hold that connection's state.
 
-A single probe to an anycast address can give a misleadingly narrow view. It measures the node and path selected from that probe’s network location at that time. RFC 4786 recommends <Mark>distributed monitoring</Mark> and, where possible, recording the identity of the node that answered each request.
+The load warning matters because routing chooses a path, not a share. A node can receive far more traffic than its neighbours with no scheduler correcting the imbalance. RFC 7094 describes the corresponding risk for stateful transports: packets sharing one anycast destination can reach different hosts, and a host without the session state may reset the connection. RFC 4786 recommends comparing how stable the routing is with how long a transaction lasts before judging a service suitable.
 
-A practical monitoring plan should combine:
+None of this says anycast is unsuitable in general. It says suitability is a property of the workload. Short, independent transactions tolerate catchment drift; long, stateful ones do not. When I evaluate a service, I ask what happens if the selected node changes halfway through, and whether the design answers that question explicitly. If the answer depends on a hope about routing stability, the design has not answered it.
 
-1. **Distributed service probes:** check availability, response correctness, and latency from representative networks or regions.
-2. **Node identity:** include an observable node identifier in a response, diagnostic endpoint, or protocol field where appropriate.
-3. **Per-node health:** monitor the application, host, and local connectivity that underpin each route advertisement.
-4. **Routing visibility:** inspect route announcements and withdrawals from multiple vantage points, especially when a client cohort reports failures.
-5. **Change correlation:** compare failures with route changes, node maintenance, and service-health events without assuming correlation alone proves cause.
+## What can I conclude without routing measurements?
 
-Traceroute can offer clues about the path, but it is not a definitive node-identification system: paths can be asymmetric, filtering can hide hops, and routing can change between the failure and the test. An in-band node identifier is often more useful when a service can provide one.
+Very little about performance. I can report the certificates, status codes and hostnames I observed, and name the layer that failed. I cannot report latency, catchment size or path stability, because I collected none of them. Any figure about how "close" an edge node was would be ASSUMED or source-reported, never a measurement.
 
-## A short troubleshooting sequence
+Consider an illustration marked **ASSUMED**: two probes in two cities return two different edge addresses. That would tell you about those two probes at that moment, not about every client of the service. **ASSUMED for arithmetic:** if four of ten probes returned one node, a rate of 40% describes the sample only. A rate with its denominator is more useful than an adjective like "near", but it is still not a catchment map without a defined population and a date.
 
-If clients report intermittent errors against an anycast service address:
+The first-hand evidence here is narrower and firmer: a curl error, a certificate that omitted a name, a reassigned domain, and a `308`. Those support claims about configuration and about which layer failed. They do not support a claim that routing improved or degraded. Keeping those two categories apart is the whole decision, because conflating them is how a platform description becomes a performance promise nobody measured.
 
-1. Collect the client’s source network, time, protocol, and exact failure—not just the destination IP.
-2. Compare probes from several network locations and record the responding node where possible.
-3. Check service and host health at the implicated node, then verify whether its route was still being advertised.
-4. Compare routing telemetry and path observations from multiple vantage points around the incident window.
-5. Determine whether failures affect only long-running or stateful sessions, which may point toward route changes or missing session state.
-6. Validate the corrective change from the affected catchment and from unaffected locations; one successful probe cannot establish global recovery.
+## How do I decide what to trust when a vendor says "edge"?
 
-The goal is to identify whether the fault is service-wide, node-specific, or limited to a routing catchment.
+Treat "edge" as a claim about where compute runs, not about your users' latency. Ask what is measured, what is configurable, and what is merely documented. On this site the answer was narrow: the platform routes, I configure hostnames and certificates, and I verify with curl. Everything else stays unclaimed.
 
-<PullQuote>
-Treat anycast as a property of the network path and service deployment together—not as a DNS trick or a guarantee that every request goes to the nearest healthy server.
-</PullQuote>
+A workable test follows:
 
-For a related explanation of DNS routing and record behavior, see [DNS for SEO: How Domain Resolution Works and How to Debug It](/articles/dns-for-seo-how-domain-resolution-works). For the separate role of content delivery networks in sampled web measurements, see [What HTTP Archive’s CDN Numbers Can—and Cannot—Tell You](/articles/what-http-archives-cdn-numbers-can-and-cannot-tell-you).
+1. Name the layer that made the decision — DNS, TLS, HTTP rule, or routing — before choosing a fix.
+2. State which of those layers you actually control and which belong to the platform.
+3. List the artifacts you captured, with commands and dates, and mark anything you did not record as unmeasured.
+4. Label every figure ASSUMED, DERIVED, or source-reported, and attach a date to any count that could drift.
+5. Decide what observation would change your mind, and go and collect it before repeating the claim.
 
-## A counterargument
+Run that test and the `www` case resolves cleanly: resolution was healthy, the handshake failed on a name, and the redirect was added afterwards. The anycast framing never enters the diagnosis, because nothing in the evidence requires it. That is the point of separating the vocabulary of routing from the evidence of a particular failure.
 
-Reasonable critics could argue the piece tilts too far toward failure modes and understates why anycast is widely deployed. RFC 4786 is framed as operational guidance, and its central point is that anycast suits the short, independent transactions - DNS lookups, denial-of-service absorption - that dominate real deployments, where catchment imprecision is harmless. The heavier warning about stateful sessions leans on RFC 7094, which the article correctly notes is informational rather than standards-track, and on caveats from a 2006 document, while RFC 9000's connection migration is treated only as a reason for caution. For a stateless service the multi-vantage monitoring regime may be more burden than the risk warrants, and "not the nearest server" reads as a criticism of a technique whose topological routing is usually good enough.
+## Isn't the nearest-server framing still useful?
+
+As shorthand for distributed capacity, yes; as a prediction of latency, no. The framing is harmless when transactions are short and stateless, the case RFC 4786 treats as more tolerant of routing changes. It turns misleading the moment a reader treats it as a guarantee about one user's experience on one afternoon.
+
+Anycast is widely deployed precisely because topological routing is usually good enough for the workloads that use it. My objection is not that the technique is broken. It is that "nearest" sounds like a measured property, and it is not one. When a service publishes an address from many places, the correct question is what the routing selected for this client at this time, and what evidence would show that it changed. A vendor's word for its network is not that evidence. Decide with the artifacts you can open, and leave the rest explicitly unclaimed.
 
 ## References & Further Reading
 
-- J. Abley and K. Lindqvist, [RFC 4786: Operation of Anycast Services](https://www.rfc-editor.org/rfc/rfc4786), IETF Best Current Practice 126, December 2006. Supports the operational model, catchment terminology, routing/health coupling, traffic distribution limitations, protocol-suitability concerns, and distributed monitoring recommendations.
-- D. McPherson, D. Oran, D. Thaler, and E. Osterweil, [RFC 7094: Architectural Considerations of IP Anycast](https://www.rfc-editor.org/rfc/rfc7094), Internet Architecture Board, January 2014. Informational RFC on routing behavior, stateful transport implications, and anycast’s architectural trade-offs; it is not an Internet Standards Track specification.
-- J. Iyengar and M. Thomson, editors, [RFC 9000: QUIC: A UDP-Based Multiplexed and Secure Transport](https://www.rfc-editor.org/rfc/rfc9000), IETF, May 2021. Defines QUIC connection IDs and migration; cited here as a transport mechanism, not as a universal solution to anycast session-state problems.
+- J. Abley and K. Lindqvist, [RFC 4786: Operation of Anycast Services](https://www.rfc-editor.org/rfc/rfc4786), IETF Best Current Practice 126, December 2006. Catchment terminology, routing/health coupling, uneven load, and the warning about topological nearness versus round-trip time.
+- D. McPherson, D. Oran, D. Thaler, and E. Osterweil, [RFC 7094: Architectural Considerations of IP Anycast](https://www.rfc-editor.org/rfc/rfc7094), Internet Architecture Board, January 2014. Informational analysis of routing behaviour and stateful-transport implications; not an Internet Standards Track specification.
+- Y. Rekhter, T. Li, and S. Hares, editors, [RFC 4271: A Border Gateway Protocol 4 (BGP-4)](https://www.rfc-editor.org/rfc/rfc4271), IETF, January 2006. The path-vector model and policy inputs that decide which path a router prefers.
+- Vercel, [CDN overview](https://vercel.com/docs/cdn) — documentation for the globally distributed routing, caching, and compute layer used by deployments such as this site's.

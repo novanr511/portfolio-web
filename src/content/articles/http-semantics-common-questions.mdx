@@ -1,87 +1,86 @@
 ---
 title: "HTTP Semantics: Common Questions"
-description: "HTTP caching and method semantics decide when answers can be reused. Read how directives map to invalidation decisions, with claim status explicit."
-date: 2026-11-18
+description: "HTTP semantics decide whether a response can be reused, retried, or treated as evidence. Pair a method property with a cache directive to make reuse reviewable at the endpoint."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Technology
-  - Protocol analysis
-  - HTTP caching
-  - Verified
+  - Technical SEO
+  - Crawlability
+  - Web Performance
 ---
 
-<Lead>
-HTTP is often treated as a transport detail, so caching and method choice get decided <Mark>by convention rather than by semantics</Mark>. RFC 9110 defines what methods and status codes mean, and RFC 9111 defines when a response may be stored and reused. The practical failure is stale or duplicated data caused by ignoring those definitions, not by any bug in the server.
-</Lead>
+HTTP semantics answer a smaller question than a status-code catalogue does: which parts of a request and response carry a meaning that a client, a cache, or a crawler may act on. That meaning lives in the method, the status class, and the freshness rules. Reuse becomes safe only when those layers agree, and the decision is reviewable only when it is written down at the endpoint.
 
-**Direct answer:** HTTP semantics specify the meaning of methods, status codes, and header fields independently of any implementation. RFC 9111 adds rules for when a response is cacheable, how freshness is calculated, and how validators confirm a stored copy. The bounded claim: reuse is safe only when the method and the cache directives allow it.
+Four dated records keep that answer honest. On 22 November 2026 the [content curation](/projects/seo-content-curation) reduced a 1,004-article templated archive to a curated set behind an allowlist and stated that no traffic outcome was measured. The [RAG research agent](/projects/rag-research-agent) reported 193 consistency checks with zero failures, read 18 November 2026, and noted that consistency is not validity. The [BTC monthly study](/projects/btc-monthly-ml) recorded 92.5% accuracy against a zero-parameter rule at 94.0% with Holm-adjusted *p* = 1.0, and refused to claim tradability. A header capture on 22 November 2026 showed `www` failing with curl (60), then returning 200, then [one HTTP 308 to the apex](/articles/https-tls-and-seo-diagnose-certificates-and-redirects).
 
-**Delta:** This article adds a directive-to-invalidation mapping beyond the sources: it maps each caching directive and method property to a reuse decision, with claim status explicit.
+## What do HTTP semantics common questions ask?
 
-## The mechanism
+They ask which defined meaning a message carries and what that meaning licenses a client to do. The recurring questions concern methods, safe repetition, cache freshness, validators, and status classes. A catalogue of codes and header names answers a different question — what each value is called. The useful answer names the decision each value permits.
 
-RFC 9110 defines HTTP as a request-response protocol whose elements carry defined meanings. Methods such as GET, PUT, and DELETE are not interchangeable verbs: GET is defined as safe, meaning it is not expected to cause side effects, and a set of methods including GET, PUT, and DELETE are idempotent, meaning repeating them has the same intended effect as a single request. The practical consequence is that retry logic and prefetching can be reasoned about. A client may repeat an idempotent request after a network failure, but it should not assume a non-idempotent POST can be replayed without duplicating an effect, such as a payment or a form submission.
+The phrase is often used as a synonym for a list of status numbers or request fields. Those lists have their place, but they describe vocabulary. The semantic question is about consequences: may this request be retried after a timeout, may this response be served from a stored copy, and what event makes that copy wrong? Each answer is a permission with a condition attached, and a permission without one is how stale data and duplicated writes reach users. Status values are classified in [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx) and individual fields in [Security Headers Explained](/articles/security-headers-explained); neither chooses the reuse rule for a particular endpoint.
 
-<Figure src="/images/articles/inline/http-semantics-common-questions-1.png" alt="A four-step flow: a method property from RFC 9110 combines with a cache directive from RFC 9111, then freshness and an ETag validator lead to a reuse decision per endpoint." caption="Conceptual: reuse is safe only when the method and directive allow it." />
+RFC 9110 defines the request and response model — methods, status codes, and fields. RFC 9111 defines when a stored response may be reused. Neither document chooses a freshness window for a particular endpoint. That choice is local, and treating it as local is what makes an answer defensible: the standard supplies the permission, the application supplies the condition.
 
-RFC 9111 defines caching as <Mark>the reuse of a stored response for a later equivalent request</Mark>. A cache decides whether to store a response using rules such as whether the request method is cacheable, whether the status is final, and what the Cache-Control and Expires fields say. Freshness is the window in which a stored response may be used without revalidation; validators such as ETag and Last-Modified allow a conditional request that can return 304 Not Modified when the stored copy is still current. Directives such as max-age, no-store, and no-cache set the boundaries: no-store forbids storage, while no-cache permits storage but requires revalidation before reuse.
+## Which method properties change what a client may repeat?
 
-The two documents connect at a point neither frames as a single decision. Method semantics determine whether a request may be repeated or reused at all; caching rules determine how long a stored response may stand in for a fresh one. A GET response with an explicit max-age can be reused until it goes stale, then revalidated with a conditional request; a POST response generally is not reused by default.
+Two properties decide. A safe method is not expected to change server state, so a client may repeat it. An idempotent method has the same intended effect after one request or several. GET is both; PUT and DELETE are idempotent but not safe; POST is neither by default, so replaying it can duplicate a payment.
 
-<KeyPoint>
-The reuse decision is therefore the composition of a method property and a cache directive.
-</KeyPoint>
+These are properties of a method's defined meaning, not promises about a particular implementation. A framework can attach side effects to a GET handler, and an intermediary may still treat the request as safe. The retry decision therefore needs both the specification and the observed behaviour; the method-level treatment sits in [HTTP Safe and Idempotent Methods](/articles/http-safe-and-idempotent-methods-what-retries-mean).
 
-Neither source tells a team which max-age fits its data, so that value is a local choice and must be marked as inferred.
+The www-to-apex capture shows the same distinction in a different register. A 308 is a permanent redirect that preserves the request method, which is why a POST to a redirecting endpoint should reach the target as a POST. The capture's status and `location: https://novandri.com/` line are evidence of that semantic choice, not a statement about how a search engine weighs it.
 
-The useful output is a small table mapping each endpoint to its method, its cache directives, and the condition that invalidates it. That table, rather than a global caching default, is <Mark>the decision instrument</Mark>: it shows where reuse is safe and where a write must bypass the cache. It also makes the rationale reviewable, because the directive and the reason for it are recorded together. A team that writes directives down can later explain why a page was fresh for a minute or an hour, instead of guessing from code.
+## When may a stored response stand in for a fresh one?
 
-## A worked example
+RFC 9111 allows reuse when the method is cacheable, the status is final, and directives permit storage. Freshness is the window in which a stored copy may be used without asking the origin. Validators such as ETag and Last-Modified let a conditional request return 304 Not Modified when the copy matches. `no-store` forbids storage; `no-cache` permits it but requires revalidation.
 
-The following is hypothetical and illustrative. A team serves a product catalogue through a GET endpoint and notices that price changes appear late for some users. Three checks decide the fix. First, does the method allow reuse at all, and is GET used here for a read with no side effects? Second, what do the response directives say: is there a max-age, and is a validator present for conditional revalidation? Third, what event should invalidate the stored copy when a price changes, and can that event purge the relevant cache key? The review finds a long max-age with no invalidation on price updates. The team shortens the freshness window, adds a validator, and triggers invalidation on the price-change event. The outcome is reuse that survives review. The numbers are hypothetical; the decision method is the contribution.
+The two documents meet at a point neither frames as a single decision. Method semantics say whether a request may be repeated at all; caching rules say how long a stored answer may stand in for a new one. A GET response with an explicit max-age is reusable until it goes stale, then revalidated. A POST response sits outside that default.
 
-## Evidence status
+Neither source says which freshness window fits a given dataset. That value is local. Teams that write it down alongside the invalidation event can later explain why a page was fresh for a minute or an hour. Teams that inherit a global default can only infer the reason from code, which is a weaker basis for a review.
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| RFC 9110 defines method, status, and header semantics | `source-reported` | RFC 9110, HTTP Semantics | 2026-11-18 | Specification revised |
-| RFC 9111 defines freshness, validators, and cache directives | `source-reported` | RFC 9111, HTTP Caching | 2026-11-18 | Specification revised |
-| Reuse follows from method property plus cache directive | `inferred` | Derived from the sources | 2026-11-18 | Endpoint behavior changes |
+## What does a status code actually tell you?
 
-The first two rows report what the two specifications define. The third is an inference about how method semantics and caching combine, because neither document presents that combination as one rule. Recheck the source rows when the specifications are revised and the inferred row when an endpoint's method or directive changes.
+A status code reports the outcome class of a request: success, redirection, client error, or server error. It says where the problem sits, not what caused it. A 200 means the request was fulfilled, which differs from saying the returned data is correct. A 308 says the target changed and the method is preserved. Neither is a correctness certificate.
 
-## What it cannot do
+That gap between a fulfilled request and a true response is where the four records converge. The [RAG agent](/projects/rag-research-agent) could return a well-formed memo whose every figure matched its files; the audit established correspondence between text and artifacts. A cached page can be equally consistent and equally wrong if the source system changed underneath it. That classification answers a different question from the reuse decision.
 
-HTTP semantics do not guarantee correct application behaviour. They define the meaning of messages, not whether the data inside them is accurate or whether the endpoint does what the business expects. A GET can be correctly cached and still return a wrong price, because the source system is wrong. Treating a standards-conformant response as a correctness certificate confuses protocol validity with data truth. A team that needs assurance of accuracy must look to the data source and the domain owner, not to the response headers.
+A crawler adds another layer. A 200 tells a fetcher that a body was served; it says nothing about whether scripts ran or whether the rendered content matches the raw HTML. Treating the status as a verdict collapses access, rendering, and indexing into one observation. Each deserves its own evidence.
 
-The hidden cost is that correct caching is more work than a default. Computing freshness, maintaining validators, wiring invalidation to write events, and documenting directives all take effort that a single cache-all or cache-nothing setting avoids. That asymmetry is why teams fall back on blanket rules. The cost is paid in code paths for invalidation and in the discipline to change directives when an endpoint's semantics change. Making the endpoint mapping a prerequisite for caching keeps that work from being skipped under deadline pressure.
+## How does the www-to-apex capture separate TLS from HTTP semantics?
 
-<Trap>
-The main failure mode is treating a cached response as equivalent to a fresh one without checking freshness.
-</Trap>
+On 22 November 2026 a request to `www.novandri.com` stopped at curl (60): the certificate listed only the apex, so no HTTP exchange occurred. After the certificate covered `www`, a request returned 200. Only then did a middleware rule produce a 308 to the apex. The order matters because a redirect cannot be validated during a failed handshake.
 
-A long max-age with no invalidation serves stale data; an absent validator removes the option of cheap revalidation; a cacheable response to a method with side effects can duplicate an effect. None of these is a server bug; all are decisions about reuse that were never made explicitly. The relevant question is what event makes a stored copy wrong, and whether the directive and the invalidation path reflect it. A defensible setup states the event alongside the directive.
+The three observations belong to different layers. curl (60) is a transport error with no status line to interpret. The 200 is an HTTP response from the corrected certificate state. The 308 is a semantic statement about permanence and method preservation. Treating the first as a redirect bug would have changed a rewrite file while the handshake still failed.
 
-There is a boundary around the method. It covers semantics and caching of messages, not the correctness of the application, the security of the transport, or the behaviour of clients that ignore directives. It does not validate data, repair a broken invalidation event, or compensate for a client that caches against the specification. It cannot tell a team what freshness its data needs; it can only show whether the chosen directives are consistent with the method and the invalidation story. That is a narrower contribution than it is often made out to be.
+Traffic and ranking outcomes for that host change were not measured. The capture supports a statement about one response at one moment, which is enough for a layer diagnosis and not enough for a performance claim. The dated record is useful precisely because it separates what was observed from what would be inferred.
 
-Because the specifications and endpoints evolve, the mapping needs a refresh. Each endpoint should carry its directive and its recheck condition, and the choice of freshness should be treated as a local decision rather than a value the standards supply. Without that record, a future reviewer cannot tell which directives were deliberate and which were defaults. The endpoints will still be there; the rationale for reusing their responses is what makes the review possible.
+## What does a number-audit pass establish about a response?
 
-<PullQuote>
-The counterargument that simple cache-all rules are fair for prototypes is incomplete when stale data or duplicated writes reach real users.
-</PullQuote>
+It establishes correspondence between prose and the artifacts it cites. The RAG build log reports 193 checks with zero failures, read on 18 November 2026; the module extracts numeric claims and looks for matching values in retrieved context. A wrong figure sitting in both the source and the memo would pass. Validity is a separate claim.
 
-## A decision test
+The BTC study supplies the sharper version of the same limit. Its model reached 92.5% accuracy at day 25 while a zero-parameter `sign(mtd_ret)` rule reached 94.0%, with every Holm-adjusted comparison at *p* = 1.0. Those figures are source-reported from the [reproduction package](https://github.com/novanr511/btc-monthly-close-prediction), read on 18 November 2026 across 133 out-of-sample months; the frozen twelve-month holdout gave an edge of 0.0, and the study made no tradability claim.
 
-1. Name the endpoint and the method it uses.
-2. Decide whether the method is safe and idempotent, and whether reuse is allowed.
-3. State what a correct response means for that endpoint.
-4. Set the cache directives consistent with that definition.
-5. Identify the event that invalidates a stored copy.
-6. Record the directive and its recheck condition.
-7. Verify that fresh responses and invalidations behave as intended.
+A response can carry valid headers, return a clean status, and still be the wrong artifact to reuse. The audit catches drift between representations. It cannot tell whether a representation describes the world. For the difference between checking an answer and checking the path to it, see [Agent Evaluation Examples](/articles/agent-evaluation-examples).
 
-An HTTP caching practice is useful only when method semantics and cache directives are both recorded. The test turns a reuse question into a sequence of decisions with a visible rationale, so a reviewer can see why a response may be stored and when it must be refreshed. For further reading, see [What AI Search Actually Measures](/articles/what-ai-search-actually-measures).
+## How do you record a reuse decision that survives review?
+
+Write one row per endpoint with five fields: the method, the status class it returns, the cache directives, the invalidation event, and the review date. A table of that shape turns a reuse question into a decision with a visible rationale: why a response may be stored and when it must refresh.
+
+The curation decision of 22 November 2026 is a dated example of the same discipline at another layer: publication status became a list entry rather than an implicit default, and the record names the moment and the default it replaced. An undated count of published URLs would go stale at the next promotion; a dated snapshot stays checkable.
+
+Record the directive and the reason together. Without that record, a future reviewer cannot tell which choices were deliberate and which were inherited defaults. The endpoints will still be there; the rationale is what makes the review possible. The decision rule is local, and its provenance is the point.
+
+## What can HTTP semantics not decide?
+
+They cannot validate the data in a response, repair a broken invalidation path, or compensate for a client that ignores directives. They describe the meaning of messages, not the truth of their contents. A correctly cached GET can still return a wrong price if the source system is wrong. Accuracy belongs to the data owner, not to the header set.
+
+This is the strongest qualification to put next to any FAQ answer. A standards-conformant response is evidence that the protocol was followed. It is not evidence that the business outcome happened. The four records above share that shape: a dated artifact with a clear boundary, and an outcome left unclaimed where no measurement exists.
+
+HTTP semantics also sit inside a narrower scope than a full deployment or security review. They say nothing about reachability at the transport layer — the curl (60) capture is the reminder — and nothing about whether a crawler's rendering pipeline executes a script. Mixing those layers is how a clean status line gets read as a verdict. The habit worth keeping is small: name the decision, name the permission that allows it, and name the event that ends it. For the host-level evidence, see [HTTPS, TLS, and SEO](/articles/https-tls-and-seo-diagnose-certificates-and-redirects).
 
 ## References & Further Reading
 
-- R. Fielding, M. Nottingham, and J. Reschke, 2022. [HTTP Semantics (RFC 9110)](https://www.rfc-editor.org/rfc/rfc9110) — The normative definition of HTTP methods, status codes, and headers.
-- R. Fielding, M. Nottingham, and J. Reschke, editors, 2022. [RFC 9111: HTTP Caching](https://www.rfc-editor.org/rfc/rfc9111) — The normative cache-control, freshness, validation, and invalidation rules.
+- IETF, June 2022. [RFC 9110, Section 9.2.1 — Safe Methods](https://www.rfc-editor.org/rfc/rfc9110.html#section-9.2.1) — source-reported definition of methods that are not expected to change server state.
+- IETF, June 2022. [RFC 9110, Section 9.2.2 — Idempotent Methods](https://www.rfc-editor.org/rfc/rfc9110.html#section-9.2.2) — source-reported definition of methods with the same intended effect after repeated requests.
+- IETF, June 2022. [RFC 9111, Section 4.2 — Freshness](https://www.rfc-editor.org/rfc/rfc9111.html#section-4.2) — source-reported freshness and age rules used in the reuse decision.
+- IETF, June 2022. [RFC 9110, Section 15.4.9 — 308 Permanent Redirect](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.9) — semantics of the status in the 22 November 2026 capture.
+- novanr511, 2026. [BTC monthly study reproduction package](https://github.com/novanr511/btc-monthly-close-prediction) — figures read 18 November 2026, including the 92.5%/94.0% comparison and Holm-adjusted *p* = 1.0.

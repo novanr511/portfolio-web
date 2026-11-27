@@ -1,77 +1,100 @@
 ---
 title: "Safe and Idempotent HTTP Methods: What They Mean for Retries"
-description: "Safe and idempotent are different HTTP properties. Learn which standard methods have them and why they matter when a client must retry a request."
-date: 2026-11-14
+description: "Safe and idempotent are different HTTP properties. Which methods have them, what a timeout leaves unknown, and what a retry can legitimately assume."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - HTTP
-  - APIs
-  - Web Development
-  - Reliability
+  - Technical SEO
+  - Crawlability
+  - Web Performance
 ---
 
-<Lead>
-When a request times out, a client may not know whether the server processed it. Whether retrying is appropriate depends partly on the HTTP method’s semantics. Two terms are easy to confuse: **safe** means the client is <Mark>not requesting a state change</Mark>; **idempotent** means repeating the same request has the same intended effect as making it once. Neither term guarantees that the response will be identical or that the server performs no incidental work.
-</Lead>
+A request times out, and the client has no answer to the only question that matters: did the server act? The method in the request is the strongest signal HTTP gives about what a retry would do. That signal is narrow, and reading more into it than the standard supports is how duplicate charges and double-created records happen.
 
-**Direct answer:** Under RFC 9110, `GET`, `HEAD`, `OPTIONS`, and `TRACE` are safe methods; safe methods are also idempotent. `PUT` and `DELETE` are not safe, but they are idempotent. `POST` is not defined as idempotent by default. Idempotency matters because a client can sometimes repeat an idempotent request after a communication failure, while repeating a non-idempotent operation may cause additional effects. Applications can define their own safeguards, but those must not be assumed from the method alone.
+## What does "safe" mean in HTTP?
 
-<Figure src="/images/articles/inline/http-safe-and-idempotent-methods-what-retries-mean-1.png" alt="A four-step flow: check safe methods, check idempotent methods, handle the timeout, then guard the retry." caption="Conceptual: a lost response makes the distinction matter. Retrying a non-idempotent request can duplicate the effect if the first succeeded." />
+A method is safe when its defined semantics are essentially read-only: the client does not request, and does not expect, a state change on the origin server. RFC 9110 names GET, HEAD, OPTIONS and TRACE as safe. Logging and accounting may still occur; the client did not request them.
 
-## Safe is about requested intent
+RFC 9110 is explicit that the definition "does not prevent an implementation from including behavior that is potentially harmful, that is not entirely read-only, or that causes side effects while invoking a safe method." The example in the standard is access logging: most servers append request information to a log after every response, and that is still considered safe even if the log fills the disk. A safe request that selects an advertisement can charge an advertising account. In both cases the extra effect is the server's, not something the client asked for.
 
-RFC 9110 defines a method as safe when its defined semantics are essentially read-only: the client does not request, and does not expect, a state change on the origin server. This does not mean the server literally changes nothing. Logging, accounting, or other incidental effects may still occur. The relevant distinction is whether the client requested the action that changes resource state.
+The dividing line is requested intent. Section 3.1 of the same standard says a resource cannot treat a request in a manner inconsistent with its method. A URI such as `page?do=delete` that performs an unsafe action must disable that action when the request arrives as a safe method; otherwise a crawler following links for index maintenance can delete content by doing what crawlers do. Safe is therefore an obligation on the resource owner, not a promise about the server's internal bookkeeping.
 
-The standardized safe methods are `GET`, `HEAD`, `OPTIONS`, and `TRACE`. A client or crawler should be able to invoke a safe method without fearing that the request is intended to place an order or delete a record. If a server performs a destructive action merely because a client followed a `GET` link, the application has violated the method’s intended semantics.
+It also is not a synonym for "will succeed", "is publicly cacheable", or "has no side effects". A safe request can return an error, demand authentication, or be logged. Caching rests on separate HTTP rules and on response metadata.
 
-Safe does not mean “always successful,” “publicly cacheable,” or “free of side effects.” A safe request can return an error, require authentication, or be logged. Caching is governed by separate HTTP rules and response metadata.
+## What does idempotent mean, and which methods have it?
 
-## Idempotent is about repeated effect
+A method is idempotent when multiple identical requests have the same intended effect on the server as one request. RFC 9110 lists PUT, DELETE and the safe methods. Responses may differ between attempts: idempotency concerns the requested effect, not byte-for-byte equality.
 
-A method is idempotent when multiple identical requests have the same intended effect on the server as one request. The response can still differ between attempts: a repeated `DELETE` might receive a different status after the resource has already been removed, for example. Idempotency concerns the intended effect, not byte-for-byte response equality.
+The standard adds the same qualification it applies to safe methods. A server is free to log every request separately, retain a revision history, or implement other non-idempotent side effects for each idempotent request. What must not change is the intended effect the client requested. A repeated DELETE may answer differently once the resource is gone without adding a second deletion effect. A repeated PUT should leave the resource converging on the representation in the request rather than appending another copy.
 
-RFC 9110 defines `PUT` and `DELETE` as idempotent, along with the safe methods. `POST` is not generally idempotent: repeating it can create multiple resources or trigger an action more than once. An application can design a particular POST endpoint to deduplicate requests using an idempotency key, but that is <Mark>an application contract, not a property every POST request inherits from HTTP</Mark>.
+POST is not idempotent by the definition. Repeating it can create several resources or trigger an action more than once. A particular POST endpoint can still behave idempotently if its designer builds that property, but it does not inherit the property from HTTP. That distinction is the reason the property is useful in a timeout and also the reason it is easy to overstate.
 
-## Why the distinction matters during a timeout
+## What does a lost response leave unknown?
 
-Suppose a client sends a request and the connection fails before it receives a response. The client may not know whether the server processed the request before the failure. Retrying a request with idempotent semantics is generally safer because the repeated request is not supposed to <Mark>add another intended effect</Mark>.
+A lost response leaves the client unable to tell whether the server applied the request. Repeating an idempotent request is defensible because repetition adds no new intended effect. That is an inference from method semantics, not a measurement of what the server actually did.
 
-<KeyPoint>
-Retrying a non-idempotent request can duplicate the effect if the first attempt succeeded but its response was lost.
-</KeyPoint>
+RFC 9110 Section 2.4 notes that some requests can be retried automatically after an underlying connection failure, and points to Section 9.2.2 for the condition. The mechanism there is concrete: a client sends a PUT, the connection closes before any response is read, and the client opens a new connection and repeats the request. It knows the repeated request has the same intended effect even if the original succeeded, "though the response might differ."
 
-<Trap>
-This does not mean clients should retry every idempotent request without limits.
-</Trap>
+The standard then sets the boundary that matters here. "A client SHOULD NOT automatically retry a request with a non-idempotent method unless it has some means to know that the request semantics are actually idempotent, regardless of the method, or some means to detect that the original request was never applied." It adds that a proxy MUST NOT automatically retry non-idempotent requests, and that a client SHOULD NOT automatically retry a failed automatic retry.
 
-Retries can amplify load, and an operation’s authentication, preconditions, rate limits, or application-specific behavior still matter. RFC 9110 says a client should not automatically retry a non-idempotent request unless it knows the request semantics are actually idempotent or can determine the original request was never applied.
+I did not operate a service with instrumented retry logic for this article. There is no retry count, no duplicate-effect count, and no retry log below. The retry rules are the standard's normative text; the wire observations in the next section are single requests.
 
-For a `POST` that creates a payment, for example, the service may offer an idempotency key so repeated submissions with the same key do not create duplicate charges. The guarantee, key scope, retention window, and error behavior must come from that service’s documentation; HTTP alone does not specify them.
+## What did a real request pair show, and what did it not show?
 
-## A method-semantics check for API designers
+On 22 November 2026, a check returned HTTP/2 308 for `https://www.novandri.com/` with `location: https://novandri.com/`, and `/robots.txt` returned HTTP/2 200. Both are single-request wire observations. I did not operate a service with measured retry logic, so neither is a retry measurement.
 
-Before exposing or consuming an endpoint, ask:
+That 22 November pair is the baseline. Re-running the same two commands on 23 November returned the same status lines, with these headers:
 
-1. **What action does the method communicate?** The resource path does not override the method’s standardized semantics.
-2. **Can a safe method trigger a requested state change?** If so, redesign the interface; do not rely on crawlers or clients to avoid certain query parameters.
-3. **What happens when the exact request is repeated?** Document effects for repeated `PUT`, `DELETE`, or `POST` operations.
-4. **What is the retry contract?** State which failures are retryable, how clients should back off, and whether idempotency keys or conditional requests are supported.
-5. **Can the behavior be tested?** Send the same request twice in a controlled test environment and inspect state changes, while ensuring the test cannot affect real users or data.
+```text
+$ curl -sSI https://www.novandri.com/
+HTTP/2 308
+location: https://novandri.com/
+date: Mon, 23 Nov 2026 04:16:08 GMT
+server: Vercel
 
-For a `PUT`, the resource should converge on the representation or state the request specifies rather than appending a second copy on every repetition. For `DELETE`, a repeated request should not produce an additional intended deletion effect, even if the subsequent response differs. These examples illustrate the semantics; endpoint details still need to be checked against the API contract.
+$ curl -sSI https://novandri.com/robots.txt
+HTTP/2 200
+content-type: text/plain; charset=utf-8
+date: Mon, 23 Nov 2026 04:16:09 GMT
+server: Vercel
+```
 
-## Do not confuse method semantics with SEO status codes
+A 308 is a permanent redirect that preserves the request method. The 200 is a final response with content. Neither result required a retry, and neither tells us what would have happened if the first response had been lost. What they establish is a starting state you can compare against later: a method-preserving redirect from `www` to the apex, and a reachable `robots.txt`. The certificate and domain decision behind that redirect is documented in [HTTPS, TLS, and SEO](/articles/https-tls-and-seo-diagnose-certificates-and-redirects).
 
-Method semantics govern what a request asks the server to do and how repetitions should be interpreted. Status codes describe the response to a particular request. A `200 OK` does not make a `POST` safe, and a `404 Not Found` does not tell you whether the original request had an idempotent effect. For crawl troubleshooting based on response outcomes, see [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx).
+This is the limit of first-hand evidence in this article. A retry experiment would need a service that logs each attempt, a controlled failure, and a count of effects after the client reconnects. None of that was run, so the retry advice here rests on the standard rather than on a local test.
 
-## A counterargument
+## When does an idempotency key change the answer?
 
-A fair critic would argue that the article gives method semantics too much authority over the retry decision. RFC 9110 defines safe in terms of what the client requests, not what the server does, and logging and accounting still occur, so the classification is only a weak signal about real effects. The `POST` with an idempotency key makes the point: the guarantee comes from an application contract, not from HTTP, so the property that makes a retry safe sits outside the taxonomy. Even the RFC 6585 `429` cited here can be returned for a `GET` as readily as a `POST`, so rate limiting cuts across the safe/idempotent distinction.
+An idempotency key is an application contract that lets a non-idempotent method such as POST be repeated safely. The client generates an identifier that the service must recognise on replay. Its uniqueness rule, scope, retention window and error behaviour come from the service documentation, not from HTTP itself.
 
-<PullQuote>
-The semantics are a vocabulary, not the rulebook the checklist implies.
-</PullQuote>
+RFC 9110 allows for this explicitly: a user agent can repeat a POST if it "knows (through design or configuration) that the request is safe for that resource." A payment API that accepts the same key twice and returns the original result instead of charging again has built that knowledge into the service. The guarantee is only as good as the contract around it — whether the key is unique per logical operation, how long it is retained, and what the endpoint returns on a replay. Those are service questions. HTTP supplies the vocabulary for saying the method is not idempotent; it does not supply the key.
+
+For a client, the practical step is to read that contract before enabling automatic retries on a POST. For a designer, it is to document the contract before shipping the endpoint. Google's [standard methods guidance](https://cloud.google.com/apis/design/standard_methods) is a useful reference for how resource-oriented APIs define method behaviour, though it does not replace a specific service's idempotency documentation.
+
+## How should you test a retry contract?
+
+Write down which failures are retryable, then send the same request twice in a controlled environment and inspect the resulting state. A test that changes real data is not a test. Document the method's intended action, the effect of repetition, and whether keys or conditional requests are supported.
+
+1. Record what the method communicates. A resource path does not override the method's standardized semantics.
+2. Check that no safe method can trigger a requested state change; if one can, redesign the interface rather than relying on clients to avoid certain parameters.
+3. Define the effect of repeating the exact request for PUT, DELETE and POST.
+4. State which failures are retryable, how clients should back off, and whether idempotency keys or conditional requests are available.
+5. Send the request twice in an environment that cannot affect real users or data, then inspect state and count effects.
+
+Status codes are a separate axis. A `200 OK` does not make a POST safe, and a `404 Not Found` does not reveal whether the original request had an idempotent effect. A `429` can be returned to a GET as readily as to a POST. For diagnosis based on response outcomes rather than method semantics, see [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx) and [HTTP 429 Too Many Requests](/articles/http-429-too-many-requests-how-to-debug-and-retry).
+
+## Is the method taxonomy the whole retry rulebook?
+
+No. Safe and idempotent describe requested intent, not server behaviour: logging and accounting still happen. The guarantee that makes a retry safe can live in an application contract outside HTTP, so the taxonomy is a vocabulary rather than a complete retry rule.
+
+A fair critic would argue that method semantics carry too much authority over the retry decision. RFC 9110 defines safe by what the client requests; the server may log the request, charge an advertising account, or answer with a rate-limit status. The POST with an idempotency key makes the same point from the other direction: the property that makes the retry safe sits in the application contract, not in the method classification. Rate limiting cuts across the distinction entirely, since [429 responses](/articles/http-429-too-many-requests-how-to-debug-and-retry) are not reserved for unsafe methods.
+
+The honest position is to treat the method as one input. Authentication, preconditions, rate limits, and application behaviour are the others. A retry policy that uses only the HTTP method will be right about PUT and wrong about more than one real endpoint. Method semantics tell you what a client is asking for; the service documentation tells you what repeating the request will actually do.
 
 ## References & Further Reading
 
-- R. Fielding, M. Nottingham, and J. Reschke, editors, [RFC 9110: HTTP Semantics](https://www.rfc-editor.org/rfc/rfc9110), IETF Standards Track, June 2022. Section 9 defines safe and idempotent method properties, method classifications, and client retry considerations.
-- M. Nottingham and R. Fielding, [RFC 6585: Additional HTTP Status Codes](https://www.rfc-editor.org/rfc/rfc6585), IETF Standards Track, April 2012. Defines 429 Too Many Requests, a relevant response that clients may encounter when retrying too aggressively.
+- R. Fielding, M. Nottingham and J. Reschke, editors, 2022. [RFC 9110 Section 9.2.1: Safe Methods](https://www.rfc-editor.org/rfc/rfc9110#section-9.2.1). The read-only definition and the access-log qualification.
+- R. Fielding, M. Nottingham and J. Reschke, editors, 2022. [RFC 9110 Section 9.2.2: Idempotent Methods](https://www.rfc-editor.org/rfc/rfc9110#section-9.2.2). Repeated-effect definition, client retry conditions and the proxy prohibition.
+- R. Fielding, M. Nottingham and J. Reschke, editors, 2022. [RFC 9110 Section 15.4.9: 308 Permanent Redirect](https://www.rfc-editor.org/rfc/rfc9110#section-15.4.9). Method-preserving redirect used in the observed pair.
+- M. Nottingham and R. Fielding, 2012. [RFC 6585 Section 4: 429 Too Many Requests](https://www.rfc-editor.org/rfc/rfc6585#section-4). A response that cuts across the safe and idempotent distinction.
+- Google. [Standard methods | API Design Guide](https://cloud.google.com/apis/design/standard_methods). How resource-oriented APIs define method behaviour; not a substitute for a service's own idempotency contract.

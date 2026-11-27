@@ -1,103 +1,83 @@
 ---
-title: "Serverless: a Decision Framework"
-description: "Serverless removes server management, not cost or design. Read the framework, a worked example, and why a function is not a free resource."
-date: 2026-11-18
+title: "Serverless: A Decision Framework for Event-Driven Work"
+description: "Serverless fits variable, event-driven work; the decision turns on invocation cost, cold-start tolerance, and an exit path, with a worked example."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Technology
-  - Method
-  - Cloud
-  - Verified
+  - Web Performance
+  - Evaluation
 ---
 
-<Lead>
-Serverless is often presented as a way to <Mark>stop thinking about infrastructure</Mark>, which hides the decisions that remain. The Wikipedia entry describes event-driven compute with managed infrastructure, and the AWS cost framework treats waste as a design problem. The framework starts from the workload.
-</Lead>
+Serverless fits a workload whose cost follows events rather than a clock. That is a claim about shape, not a promise of savings, and the gap between the two is where decisions go wrong. Four records from this site show the discipline required. On 22 November 2026 a curation pass reduced 1,004 templated articles to a curated, restorable set behind an allowlist, with the traffic outcome left unmeasured ([curation case study](/projects/seo-content-curation)). A research agent's `number_audit` ran 193 checks showing that its memos agreed with retrieved files, which is consistency rather than validity (figures read 18 November 2026; [build log](/projects/rag-research-agent)). A Bitcoin study paired 92.5% model accuracy with a 94.0% zero-parameter rule and Holm-adjusted p-values of 1.0, then refused a tradability claim (figures read 18 November 2026; [study record](/projects/btc-monthly-ml)). Finally, on 22 November 2026 `www.novandri.com` returned curl (60) until a certificate was reissued; only then did a www-to-apex 308 become observable ([failure diagnosis](/articles/https-tls-and-seo-diagnose-certificates-and-redirects)). Each record keeps a clean technical fact beside a statement of what it cannot prove. A serverless choice deserves the same treatment.
 
-**Direct answer:**
+## What does a serverless decision framework actually decide?
 
-<KeyPoint>
-Choose serverless when the workload is event-driven and variable, then check cost at the expected scale and the cold-start behaviour.
-</KeyPoint>
+It decides whether a workload's shape matches a billing and runtime model, then records what would reverse that choice. The inputs are invocation rate, execution duration, tolerance for startup delay, and the cost of leaving the provider. It is a classification with a recheck date, not a verdict that one architecture is cheaper everywhere.
 
-The sources describe the model; the decision rule is a synthesis.
+The order matters. Starting from a product name invites a feature checklist; starting from the workload asks what triggers execution and how often. A nightly batch, an HTTP endpoint with long idle gaps, and a steady stream of requests all look different on that question even though each could be implemented as a function. The framework classifies first and prices second, because a cost comparison built on the wrong workload description is precise about the wrong thing.
 
-**Delta:** This article adds a claim-status table and a worked example, separating documented platform behaviour from local choices about workload fit.
+This is a decision guide rather than a deployment manual. No function was deployed for this article, no vendor price was collected, and no cost outcome is reported here. The worked example below is labelled ASSUMED throughout. What is offered is a test a reader can run against their own workload, with the recheck condition written down before the first result is read.
 
-## The mechanism
+## What do the platform documents establish?
 
-Three points matter:
+The sources describe mechanics: AWS frames cost as meeting requirements at an appropriate price, Lambda documents an initialization phase before invocation, Cloud Run describes instances that scale from zero, and Cloudflare describes isolate startup. Each is a source-reported description of a platform. None measures this site's workload, and none supplies the threshold at which a function beats a server.
 
-<Figure src="/images/articles/inline/serverless-a-decision-framework-1.png" alt="A four-step flow: describe the workload, estimate invocations and duration, test cold-start impact, then compare cost with a server." caption="Conceptual: the unit is the event, so the workload decides fit." />
+The [AWS Cost Optimization pillar](https://docs.aws.amazon.com/wellarchitected/latest/cost-optimization-pillar/welcome.html) states the goal as delivering outcomes at the lowest appropriate price point while meeting functional, reliability, and security requirements. That qualifier carries the decision: the cheapest option that fails a requirement is not a saving. Lambda's [runtime environment lifecycle](https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtime-environment.html) documents an initialization phase that occurs before a handler runs, and AWS's [container-reuse note](https://aws.amazon.com/blogs/compute/container-reuse-in-lambda/) explains why a later invocation can avoid repeating it. Those are platform descriptions, not statements about a particular latency budget.
 
-- **The unit is the event.** The serverless entry describes event-driven compute. A workload that runs continuously may not fit the model.
-- **Cost scales with invocation.** The AWS framework treats utilisation as a design concern. High-frequency functions can cost more than a long-running server.
-- **Cold starts are real.** An idle function may need time to start. That delay is a property of the model, not a bug.
+Other platforms make the same shape visible in different words. [Cloud Run's concepts](https://cloud.google.com/run/docs/concepts) describe instances that can scale down when idle, while [Cloudflare Workers](https://developers.cloudflare.com/workers/reference/how-workers-works/) describes an isolate model with its own startup behaviour. The vocabulary differs; the decision input does not. In every case the reader still has to name the workload's rate, duration, and waiting user before any of these facts can be applied.
 
-The sequence is: describe the workload, estimate invocations, test cold-start impact, then compare cost. The estimates are local, so they are `inferred`; the model is `source-reported`.
+## How does invocation rate drive the cost comparison?
 
-## A worked example
+Per-invocation billing rewards bursty or idle-heavy workloads because no capacity is paid for between calls. A function called continuously can overtake a reserved server, so the real rate matters more than the headline price. Estimate calls and duration first; compare against a server over one common period and record the assumptions.
 
-*Illustrative.* A team moves a nightly batch job to a serverless function.
+Consider a worked example, entirely hypothetical. **ASSUMED:** 240,000 invocations in a month, 200 ms average billed duration, and 256 MB of memory. **DERIVED:** 240,000 × 0.2 seconds × 0.25 GB equals 12,000 GB-seconds of billed compute, plus 240,000 requests. No price is attached to those figures, because no quote was captured and prices change. The arithmetic is a denominator, not a bill.
 
-Three checks decide. First, does the job fit an event-driven model, or does it run continuously? Second, what is the cost at the actual invocation rate, including requests and duration? Third, does a cold start matter for a nightly job, where delay is acceptable?
+The server alternative has to be priced on the same inputs: an always-on instance runs for the whole period whether or not a request arrives. **ASSUMED:** utilisation is low and idle time dominates. The comparison then turns on the ratio of bursty demand to constant demand, which is a property of the workload, not of a vendor. For the wider cost discipline this article borrows no figures from [Cloud Cost Optimization](/articles/cloud-cost-optimization-finops-right-sizing-and-reserved-instances); it uses the same habit of naming the unit before quoting a number.
 
-The outcome is a fit decision with a recorded cost. The scenario is hypothetical; the method is the contribution.
+## When do cold starts change the decision?
 
-## Why invocation rate decides cost
+A cold start is initialization paid before a function handles its first event, so its cost depends on who is waiting. A user-facing request makes startup delay part of response time; a nightly job can absorb it. Name the latency budget and measure it on the target runtime. Delay that matters in one workload is harmless in another.
 
-A function billed per invocation is economical when calls are infrequent or bursty, because no capacity is paid for while idle.
+The same initialization phase is a defect in a checkout path and a rounding error in a report that runs at 02:00. A test that records only an average hides this distinction, because a small share of slow first requests can sit inside an acceptable mean while still being visible to users. Record the distribution of first-hit latency against the stated budget, and say plainly if no such measurement was taken. Platform documentation explains why the phase exists; it cannot decide whether the delay matters to a particular user.
 
-<Trap>
-A function called continuously can cost more than a server that runs all the time.
-</Trap>
+## What did this site actually decide about where work runs?
 
-Estimating the real rate before migrating is <Mark>the difference between a saving and a surprise</Mark>.
+This site made a placement choice in its own build, though it deployed no serverless function. It generates llms-full.txt at build time and runs content checks as read-only scripts, trading per-request assembly for a static artifact. The decision is verifiable in the repository. It says nothing about serverless cost, and no latency or traffic outcome was measured.
 
-## Why cold starts depend on the task
+The analogy is about where work happens, not about a hosting product. Per-request assembly pays a cost on each fetch and lets the request path determine availability; build-time generation pays once and yields a predictable file that stays stale until the next build. Neither arrangement is free. [Edge Computing at Scale](/articles/edge-computing-at-scale) examines the same placement trade for distributed compute, and [llms.txt, robots.txt, and IETF Drafts](/articles/llms-txt-robots-txt-and-ietf-drafts-sorting-ai-file-formats-by-evidence) records the artifact decision itself. Neither supplies a latency figure for a function, and neither is presented as evidence that serverless would help here.
 
-A cold start matters when a user is waiting, and less when a job runs overnight. The same delay is therefore a defect in one workload and irrelevant in another. Naming the user's tolerance is the first step in deciding whether the model fits.
+## What does a function still cost beyond the invoice?
 
-## Evidence status
+The bill captures invocations and duration; it misses coupling, diagnosis, and local reproduction. A function bound to a provider's event format carries switching cost in triggers, permissions, and tooling. Tracing a request across short-lived invocations needs correlation before an incident. Emulators that differ from production move bugs later, where they cost more.
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| Serverless is event-driven managed compute | `source-reported` | Wikipedia, Serverless computing | 2026-11-18 | Definition changes |
-| Waste is a design concern in cloud cost | `source-reported` | AWS Well-Architected | 2026-11-18 | Pricing changes |
-| Fit the workload before choosing the model | `inferred` | Derived from the model | 2026-11-18 | Workload changes |
+Portability is the part most easily waved away. Core logic can live in a provider-independent module with a thin adapter, but writing it that way is work that must be justified by a credible possibility of moving. If no such possibility exists, the architecture is a commitment and should be named as one. Duration and memory limits also shape fit: a long job may need splitting, and splitting adds coordination that belongs in the comparison beside request charges.
 
-## Why a function is not free
+Observability has the same character. A single request crossing several invocations leaves logs in several places, so a team needs a way to follow it end to end before it needs to debug one under pressure. Local development adds a quieter tax when an emulator diverges from production. These are real costs that never appear on an invoice, which is precisely why they have to be listed in the same decision record as the price estimate.
 
-The appeal of serverless is that capacity is managed, not that it has no cost. Invocations, duration, and requests are all billed, and a high-frequency workload can exceed the cost of a reserved server. Estimating at the real rate is the control.
+## What are the limits of this framework?
 
-A function also has limits on duration and memory, which shape the workloads that fit. A long-running job may need to be split, and the split adds coordination cost that should be counted in the comparison.
+It cannot establish savings without a measured comparison, and it cannot turn a continuous workload into an event-driven one. Compliance and security remove options rather than priced line items. Traffic changes can invalidate an earlier fit, so the decision needs a recheck trigger tied to a change in volume, runtime, or provider terms.
 
-The decision should be reviewed when traffic changes, because a workload that fit serverless at one volume can outgrow it at another. Recording the assumed rate makes that review possible.
+The strongest counterargument deserves a fair hearing: for spiky workloads, serverless genuinely avoids paying for idle capacity, and that can be a large advantage. The framework does not deny it; it asks what evidence would show the advantage for this workload. A cost calculator, like the research agent's 193-check audit, can confirm that a memo agrees with its inputs while saying nothing about whether the inputs describe the world. Consistency is not validity, and a tidy estimate is not an observed bill.
 
-A practical concern that deserves more attention is vendor coupling. A function written against a provider's event format is <Mark>portable in theory and expensive to move in practice</Mark>, because the triggers, permissions, and local tooling are all specific to that provider. The decision to adopt serverless is therefore also a decision about how much switching cost the team is willing to carry. Writing the core logic in a provider-independent module and keeping the glue thin is a common way to limit that cost, but it adds work that must be justified by a real possibility of moving.
+## How do you run the decision test?
 
-Another consideration is observability. A system spread across many short-lived functions is harder to trace than a single long-running process, because a request can cross several invocations whose logs are stored separately. The team needs a way to follow a request end to end before it needs to debug one under pressure. This is not an argument against the model; it is a cost that belongs in the same comparison as invocation pricing.
+Describe the workload, estimate calls and billed duration, and name the startup tolerance before comparing prices. Price every option over one period, including the exit path and the skills to operate it. Record the decision with its assumptions and a recheck date, then reverse it when the recorded signal appears.
 
-The decision should also account for local development. A server that runs on a developer machine is easy to reproduce, while a serverless environment often requires emulators whose behaviour differs from production. That difference shows up as bugs discovered late, which is a real cost even though it never appears on a bill.
+1. Describe what triggers execution and how often it runs.
+2. Estimate invocations, duration, and memory; mark every figure ASSUMED.
+3. State the latency budget for a first request and how it would be checked.
+4. Compare with a server over one common period, without quoting prices you have not captured.
+5. Add switching cost, tracing, and local-development effort to the record.
+6. Write the decision, the assumptions, and the signal that would reverse it.
+7. Recheck when volume, runtime limits, or provider terms change.
 
-## What it cannot do
-
-It cannot remove all operational concerns. It does not guarantee lower cost. And it cannot make a continuous workload event-driven.
-
-<PullQuote>
-The counterargument that serverless always saves money is fair for spiky workloads and incomplete for steady ones.
-</PullQuote>
-
-## A decision test
-
-1. Describe the workload.
-2. Estimate invocations and duration.
-3. Test cold-start impact.
-4. Compare with a server.
-5. Record the decision and recheck date.
-
-For the cost side, see [Cloud Cost Optimization](/articles/cloud-cost-optimization-finops-right-sizing-and-reserved-instances).
+The output is a small record, not a platform verdict. Its value is that a later reader can see which input moved: a workload that changed shape, a price that changed, or a latency requirement that was never measured in the first place. That is the difference between a decision and a preference dressed up as one.
 
 ## References & Further Reading
 
-- Wikipedia contributors, 2026. [Serverless computing - Wikipedia](https://en.wikipedia.org/wiki/Serverless_computing) — Event-driven compute with managed infrastructure.
-- Amazon Web Services, 2026. [Cost Optimization (AWS Well-Architected Framework)](https://docs.aws.amazon.com/wellarchitected/latest/cost-optimization-pillar/welcome.html) — Vendor primary documentation on right-sizing and commitment models.
+- Amazon Web Services, [Cost Optimization (AWS Well-Architected Framework)](https://docs.aws.amazon.com/wellarchitected/latest/cost-optimization-pillar/welcome.html) — primary documentation on right-sizing and the requirement qualifier.
+- Amazon Web Services, [Understanding the Lambda execution environment lifecycle](https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtime-environment.html) — the initialization phase that precedes a handler invocation.
+- Amazon Web Services, [Container reuse in Lambda](https://aws.amazon.com/blogs/compute/container-reuse-in-lambda/) — why a warm invocation can avoid initialization.
+- Google Cloud, [Cloud Run concepts](https://cloud.google.com/run/docs/concepts) — scale-to-zero instances and their lifecycle.
+- Cloudflare, [How Workers works](https://developers.cloudflare.com/workers/reference/how-workers-works/) — the isolate startup model as a contrasting implementation.

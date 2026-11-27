@@ -1,123 +1,74 @@
 ---
 title: "LLM Cost Estimator: How to Predict Your Monthly Bill"
-description: "A token price is not a monthly bill. Read the four inputs that determine spend, a worked estimate, and the costs that surprise teams."
-date: 2026-11-17
+description: "Monthly LLM spend is four inputs and a formula, not a rate card; this site's build-time llms-full.txt route shows where generation sits, with ASSUMED prices."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - LLM
-  - Cost
-  - AI
-  - Finance
+  - Machine Learning
+  - Evaluation
 ---
 
-<Lead>
-A price list tells you the cost of a million tokens. It does not tell you what your application will cost, because that depends on how many tokens you send, how many requests you make, and what happens on retries. Teams that budget from <Mark>the headline rate</Mark> are routinely surprised by the invoice.
-</Lead>
+A monthly LLM bill is a workload multiplied by a rate card, not a price copied from one; this site's build-time `llms-full.txt` route is the first-hand artifact, and OpenAI's published model catalogue plus the AWS Well-Architected cost framework supply the external frame. The route shows where a generation step can sit in a build, which is the boundary this article can inspect. Every price below is an ASSUMED input, and every total is DERIVED arithmetic.
 
-**Direct answer:** Monthly LLM spend is a product of four inputs: request volume, input tokens per request, output tokens per request, and the published per-million-token price for the chosen model — plus retries, tool calls, and cached or discarded attempts. OpenAI publishes per-million-token prices and context limits for its GPT-6 tiers in its model catalogue; AWS's cost-optimization guidance supplies the broader discipline of attributing spend to a workload. The boundary: a calculation is an estimate until measured traffic confirms the assumptions.
+## Why is a token price not a monthly bill?
 
-<KeyFigures items={[
-  { value: "$10", label: "per million input tokens", source: "OpenAI" },
-  { value: "$50", label: "per million output tokens", source: "OpenAI" },
-  { value: "$45,000/month", label: "Total, Illustrative", source: "OpenAI" },
-]} />
+A per-million-token price quotes one unit of one input. A bill is that unit multiplied by request volume and tokens per request, then adjusted for retries, tool calls, cached prefixes and discarded attempts. Two applications on the same published rate can differ by orders of magnitude. The price is a coefficient; the workload supplies the numbers that matter.
 
-<Figure src="/images/articles/inline/llm-cost-estimator-how-to-predict-your-monthly-bill-1.png" alt="A four-step flow: count requests, input tokens, output tokens, then apply the price." caption="Conceptual: four inputs determine spend. The formula gives a number; logging and ownership keep it honest." />
+The reason is simple multiplication. A provider states what a million input tokens cost and what a million output tokens cost; nothing in that statement says how many millions your application will use. An internal tool serving fifty people and a consumer product serving fifty thousand can sit on the same rate card and produce bills that are not comparable. The denominator has to be built from the application: requests per month, then tokens per request. Only after those two numbers exist does the published rate become useful. A budget that starts from the rate card is a budget with the largest terms still blank.
 
-## The four inputs
+## What four inputs determine the estimate?
 
-**Requests per month.** The denominator for everything else. A consumer app and an internal tool can differ by orders of magnitude.
+Monthly spend is requests times input tokens per request times input price, plus requests times output tokens per request times output price, all divided by one million for each price term. The four inputs are volume, input length, output length and the per-million rate for the exact tier. Retries and routing are modifiers on those four, not a fifth input.
 
-**Input tokens per request.** Includes the system prompt, retrieved context, conversation history, and the user's message. A long-context design can make this the dominant cost, as the long-context article shows.
+In compact form: `monthly cost = requests × (input_tokens × input_price + output_tokens × output_price) / 1,000,000`. Volume is the denominator for everything else and needs a time window and a source. Input length is the system prompt, retrieved context, conversation history and the user's message added together; it is the term most likely to grow silently. Output length is the response tokens on every successful request. The rate must be tied to a named tier and a date, because the same provider publishes several. The input term usually dominates at scale, which is why a long prompt is a cost decision even when nobody calls it one. The failure modes are covered in [LLM Inference Cost Pitfalls](/articles/llm-inference-cost-pitfalls).
 
-**Output tokens per request.** Usually cheaper per token than input on OpenAI's published tiers, but it accumulates across every response.
+## What does the site's llms-full.txt decision contribute?
 
-**Price per million tokens.** Published by the provider and subject to change. Quote the date and the exact tier.
+The first-hand artifact here is structural, not financial. `llms-full.txt` used to be assembled on every request from the whole archive; it is now generated at build time from the curated MDX sources and served with a shared-cache lifetime. That is a decision about where work happens. It supplies no token price, request volume or bill.
 
-The basic formula:
+Concretely, the route strips frontmatter, emits plain markdown and sets a `Cache-Control` header with a one-day shared maximum age. The historical version assembled roughly seven megabytes from the full archive on each request. Moving assembly to build time changed what the request path does; it did not produce an inference invoice, because no model call is involved. I did not measure a cost saving in token terms, and there were no tokens to measure. The artifact is relevant only as a discipline: separate what is checkable in the repository from what is assumed about a workload, then mark the derived total. That separation is expanded in [How AI Is Changing the Economics of Software Development](/articles/how-ai-is-changing-the-economics-of-software-development); what the AI-facing files can and cannot support is covered in [llms.txt, robots.txt and IETF Drafts](/articles/llms-txt-robots-txt-and-ietf-drafts-sorting-ai-file-formats-by-evidence).
 
-monthly cost = requests × (input_tokens × input_price + output_tokens × output_price) / 1,000,000
+## What does a worked estimate look like?
 
-Three additional factors matter in practice:
+ASSUMED prices: ten dollars per million input tokens, fifty per million output for a premium tier; two and ten for a cheaper tier. With one million requests, two thousand input tokens and five hundred output tokens each, the premium tier derives to forty-five thousand dollars a month and the cheaper tier to nine thousand. These are derived totals, not quotes.
 
-- **Retries.** A failed request that is re-run consumes tokens twice.
-- **Tools.** Web search, file search, and computer use may carry separate charges.
-- **Caching.** Repeated context can often be served more cheaply, which is the subject of the prompt-caching article.
+**ASSUMED:** 1,000,000 requests per month; 2,000 input tokens and 500 output tokens per request; premium tier at $10/M input and $50/M output; cheaper tier at $2/M input and $10/M output. The labels premium and cheaper are mine, not a provider's product names. Current rates must be read from the provider's [model catalogue](https://platform.openai.com/docs/models) when the estimate is made; nothing here claims these figures are today's prices.
 
-## A worked estimate
+**DERIVED:** monthly input volume is 1,000,000 × 2,000 = 2,000 million tokens; monthly output volume is 1,000,000 × 500 = 500 million tokens. Premium: 2,000 × $10 = $20,000 input, 500 × $50 = $25,000 output, total $45,000. Cheaper: 2,000 × $2 = $4,000 input, 500 × $10 = $5,000 output, total $9,000. The fivefold gap between tiers survives the arithmetic because the same workload is multiplied through both. If either assumed input changes, every total changes with it.
 
-The following combines OpenAI's published list prices with a hypothetical workload. It is <Mark>a calculation, not a forecast</Mark>.
+## Which assumed input breaks the estimate first?
 
-OpenAI lists GPT-6 Astra at $10 per million input tokens and $50 per million output tokens; GPT-6.1 Sol at $2 and $10. A product handles 1 million requests a month, averaging 2,000 input and 500 output tokens.
+Input length usually does. Conversation history and retrieved context can triple a two-thousand-token prompt without any change to the model, and the input term is multiplied by every request. Retries add a smaller, more predictable percentage. Routing changes the blended rate. The useful order of attack is context volume first, failure rate second, tier mix third.
 
-**Astra:**
-- Input: 1M × 2,000 × $10/M = $20,000
-- Output: 1M × 500 × $50/M = $25,000
-- Total: **$45,000/month**
+Take the same assumed workload and vary one term at a time. A 3% retry rate adds 30,000 requests; at the premium tier's derived $0.045 per request, that is $1,350, or 3% of the $45,000 base. Context growth from 2,000 to 6,000 input tokens triples the input term to 6,000 × $10 = $60,000, so the premium total becomes $85,000 while the model price stays exactly where it was. Routing 70% of requests to the cheaper tier and 30% to premium gives 0.7 × $9,000 + 0.3 × $45,000 = $6,300 + $13,500 = $19,800 — a $25,200 reduction, or 56% of the all-premium total. Each figure is DERIVED from the ASSUMED inputs above; none is an observed bill. The routing mechanism is discussed in [Routing Between LLMs](/articles/routing-between-llms), and repeated context in [Prompt Caching](/articles/prompt-caching-reducing-cost-on-repeated-context).
 
-**Sol:**
-- Input: $4,000; output: $5,000; total **$9,000/month**
+## What costs sit outside the token formula?
 
-Now add the real-world factors:
+Evaluation sets, prompt iteration, routing logic and monitoring are paid in engineer time, not tokens, and they remain when the token bill falls. Tool calls may carry separate charges that the four-input formula does not capture. Caching and batch discounts alter the effective rate, but only for traffic patterns that actually qualify. Each needs its own line in a budget.
 
-1. **Retries at 3%.** 30,000 extra requests at Astra's per-request cost of $0.045 add $1,350 — about 3% of the bill. Small, but not zero.
-2. **Context growth.** If conversation history raises input tokens from 2,000 to 6,000, Astra's input cost triples to $60,000. The model price did not change; the application did.
-3. **Routing.** Sending 70% of requests to Sol and 30% to Astra gives 0.7 × $9,000 + 0.3 × $45,000 = **$19,800**, a 56% saving, as [Routing Between LLMs: Cut Cost Without Losing Quality](/articles/routing-between-llms) shows in more detail.
+A cheaper tier also changes the quality question rather than answering it. Nothing in the arithmetic says whether a lower-priced model is good enough for the task; that needs a test set and a fixed quality threshold beside the cost log. The counterargument that prices keep falling, so estimation is not worth doing, misses the scale effect: at a million requests a fivefold difference between assumed tiers is still a fivefold difference. A discount that depends on cache hits is a scenario until a hit rate is measured, not a line item to bank. The general discipline of attributing spend to a workload is set out in the [AWS cost-optimization guidance](https://docs.aws.amazon.com/wellarchitected/latest/cost-optimization-pillar/welcome.html).
 
-Three lessons follow:
+## How do I turn a calculation into a budget?
 
-- **Input volume is the lever**, not the headline price. Cutting context often saves more than switching tiers.
-- **Model choice is a distribution decision.** A single model for all requests is rarely optimal at scale.
-- **The estimate needs a measurement loop.** Log actual token counts per request and compare with the assumption monthly.
+A calculation becomes a budget only when someone owns the assumptions. Log input and output tokens per request with a feature name and a retry flag, compare predicted against actual, and set allowances per feature rather than per model. Re-estimate when a prompt adds retrieved context or the provider revises a catalogue. Otherwise the number is a guess with decimals.
 
-## How to turn the estimate into a budget
+A test a team can run has seven parts:
 
-A calculation is useful only when it becomes a number someone owns. Three habits make that transition:
-
-**Log the inputs, not just the charges.** A provider invoice tells you what you spent, not which feature generated it. Instrument each request with the feature name, input tokens, output tokens, model tier, and whether a retry occurred.
-
-<Trap>
-Without those fields, a cost spike becomes an argument rather than a diagnosis.
-</Trap>
-
-The pattern is the same as showback in cloud cost management: attribution precedes control.
-
-**Set a budget per feature, not per model.** A single model budget hides the fact that one expensive workflow may be consuming most of the tokens. When each feature has a monthly allowance and a measured actual, a team can see which part of the product has a viable unit economy. A summarisation feature that costs more per active user than the user pays is a product decision disguised as a technical one.
-
-**Re-estimate on a fixed cadence and on every change.** Traffic patterns shift, conversation histories grow, and providers revise prices. A monthly comparison of predicted against actual spend catches drift early. A prompt change that adds retrieved context should trigger a fresh estimate before it reaches production, because <Mark>the input-token assumption is the one most likely to break</Mark>.
-
-These habits turn the worked arithmetic into a management process.
-
-<KeyPoint>
-The formula gives you a number; the logging and ownership give you a way to keep that number honest.
-</KeyPoint>
-
-## The costs that do not appear in the formula
-
-**Evaluation.** Building a test set and running it after each prompt change costs engineer time, not tokens. It is still part of the programme's cost.
-
-**Engineering time.** Prompt iteration, routing logic, and monitoring are real expenses. A $9,000 token bill with a $30,000 engineering effort is a different proposition from the token number alone.
-
-**Vendor changes.** Prices and model versions change. A budget built on today's published rate should include a review trigger when the provider updates its catalogue.
-
-**Caching and batch discounts.** Both can reduce the effective price, but neither is guaranteed for your traffic pattern. Model them as scenarios, not certainties.
-
-The counterargument — that token prices are falling, so estimation does not matter — misses the scale effect.
-
-<PullQuote>
-A 5× difference between tiers still exists, and at a million requests it is the difference between a viable and an unviable product.
-</PullQuote>
-
-## A decision test
-
-1. **Measure actual token counts** per request from logs, including system prompt and context.
+1. **Measure actual token counts** per request, including system prompt and context.
 2. **State the request volume** with its time window and source.
-3. **Use published prices** with a date and exact tier.
-4. **Add retries, tools, and cache scenarios** as explicit lines, not hidden assumptions.
-5. **Compute a blended cost** if routing across tiers.
-6. **Track predicted against actual** monthly and investigate a gap above your threshold.
-7. **Review when the provider changes prices or versions.**
+3. **Use published prices** with a date and the exact tier, quoted from the catalogue.
+4. **Add retries, tools and cache scenarios** as explicit lines, not hidden assumptions.
+5. **Compute a blended cost** if routing across tiers, using the derived shares.
+6. **Track predicted against actual** monthly and investigate a gap above a chosen threshold.
+7. **Review when the provider changes prices or versions**, because the rate term is the one you do not control.
 
-For the routing mechanics, see [Routing Between LLMs](/articles/routing-between-llms); for the model prices, see [LLM Model Landscape 2026](/articles/llm-model-landscape-2026).
+Without step six, the estimate never becomes a measurement. With it, the ASSUMED inputs are replaced one at a time by observed values, and the model improves without a new spreadsheet.
+
+## What can this estimate not establish?
+
+It cannot establish what a real invoice will be, because every number in it was assumed or derived from an assumption. It cannot show that a cheaper tier preserves answer quality, that a caching discount applies to this traffic, or that a routing rule survives production. Those require a measured run with a fixed window and a quality check.
+
+This is the boundary I can state honestly. The site's build-time `llms-full.txt` artifact is real and checkable, but it is a decision about file generation, not evidence about inference spend. The workload above is invented for the arithmetic, and the prices are illustrative inputs to be replaced from a live catalogue. What survives is a method: name the four inputs, mark what is assumed, do the arithmetic in public, and keep a measurement loop that can contradict it. For the structural version of that separation, see [Continued Pretraining Costs: A Structure, Not a Quote](/articles/continued-pretraining-costs-explained).
 
 ## References & Further Reading
 

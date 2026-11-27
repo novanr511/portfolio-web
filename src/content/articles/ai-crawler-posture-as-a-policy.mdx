@@ -1,0 +1,85 @@
+---
+title: "AI Crawler Posture as a Policy"
+description: "Blocking training crawlers while allowing answer crawlers is a decision about permitted uses. RFC 9309, Google's crawler docs and a served 200 response show how to state it."
+date: 2026-12-24
+updated: 2026-12-24
+tags:
+  - AI Search
+  - Crawlability
+  - Technical SEO
+---
+
+A crawler policy is a statement about which uses of your content you permit, and on this site that statement is concrete: training agents are refused, answer-surface agents are allowed, and `/keystatic` is excluded for every agent. The intent lives in `src/app/robots.ts`; the operative file is the served `/robots.txt`, which returned HTTP/2 200 on 22 November 2026. RFC 9309 describes these rules as requests crawlers are asked to honour and states that they are not a form of access authorisation. Google's documentation separates `Googlebot` controls for Search from `Google-Extended` for training and grounding in other systems. This article is about the choice; the grouping algorithm and the vendor token taxonomy are separate questions.
+
+## What makes a crawler rule a policy rather than a setting?
+
+A setting changes a value; a policy names the use being permitted and why. Refusing a training agent says the content may be fetched by systems that answer readers, but not by one that changes weights without returning a citation. Allowing an answer agent says a citation is wanted. Both statements sit in one file and should be written together.
+
+RFC 9309 (September 2022) frames robots.txt as a way for service owners to control how content may be accessed by automatic clients, then removes the stronger reading: the rules are not access authorisation. That distinction is what makes the file a policy instrument rather than a fence. It records an intention that a cooperating crawler follows.
+
+Google's AI-features guidance, checked 24 November 2026, says robots.txt directives for Googlebot control crawling for Search, while `Google-Extended` is the separate control for limiting AI training and grounding in some of Google's other systems. It also says there are no additional technical requirements to appear in AI Overviews or AI Mode, and that no new machine-readable files are needed. Those sentences separate two decisions a site owner might otherwise merge: be findable in Search, and decide what happens to the text once fetched.
+
+## Which uses does this site permit, and which does it refuse?
+
+Three groups encode the decision in `src/app/robots.ts`: training agents (`GPTBot`, `ClaudeBot`, `CCBot`, `Google-Extended`, `Applebot-Extended`) get `Disallow: /`; answer agents (`OAI-SearchBot`, `ChatGPT-User`, `Claude-SearchBot`, `PerplexityBot`) get `Allow: /` with `/keystatic` excluded; and the `*` group gets the same allowance with the same exclusion.
+
+```text
+Training agents  (GPTBot, ClaudeBot, CCBot, Google-Extended,
+                  Applebot-Extended)                  -> Disallow: /
+Answer agents    (OAI-SearchBot, ChatGPT-User,
+                  Claude-SearchBot, PerplexityBot)    -> Allow: /, Disallow: /keystatic
+All other agents (*)                                -> Allow: /, Disallow: /keystatic
+```
+
+The reasoning is narrow. An answer-surface agent can cite a page, so it is allowed. A training agent offers no search or citation benefit in exchange for the corpus, so it is refused. The `*` group keeps the default permissive for agents the policy has not classified.
+
+The source declaration is intent; the served bytes are policy. A fetch of `https://novandri.com/robots.txt` on 22 November 2026 returned HTTP/2 200, but the served shape did not match the three-group declaration: the product tokens appeared in one group with a single `Allow: /` and no `/keystatic` line. Under RFC 9309's grouping rule, consecutive user-agent lines form one group that shares its rules. A crawler reading that response sees one policy, not three. The deployment, not the taxonomy, was the gap. Re-fetch after a deploy before claiming a policy is live.
+
+## Why is /keystatic the exception?
+
+`/keystatic` is an editing interface, not published material. Excluding it from every agent's path keeps a content-management surface out of answer indexes and out of any corpus. The exclusion is a scope decision, not a security control: RFC 9309 says listing a path in robots.txt makes it discoverable, and points to application-layer access controls when access must be prevented.
+
+That warning matters because an excluded path is still a named path. If `/keystatic` genuinely must stay private, authentication is the mechanism; the robots.txt line only asks cooperating crawlers to stay away. Treating the line as a barrier is the superstition this policy is meant to avoid.
+
+The exception is also narrower than a blanket `Disallow: /keystatic` for training agents. Those agents are already refused everywhere, so the extra line is for answer agents and the default group. Keeping it in both places makes the scope explicit in the file a reader inspects, and would survive a future change that allowed one training agent for a specific purpose. RFC 9309 also makes `/robots.txt` itself implicitly allowed, so the policy file stays readable even when everything else is disallowed.
+
+## What does the llms-full.txt change have to do with policy?
+
+The 22 November 2026 curation reduced 1,004 templated articles to a curated set and moved `llms-full.txt` from roughly 7 MB per request to a file prerendered at build time from that set. That is a decision about corpus and assembly, not a ranking tactic. Google states that no new machine-readable files are required to appear in AI features.
+
+The route now reads only the curated allowlist and is prerendered at build time, with `s-maxage=86400` and `stale-while-revalidate=604800` in its Cache-Control header. The historical route assembled the full templated archive per request with no Cache-Control header. Those are structural facts recorded in the dated curation snapshot and visible in the repository; they are not traffic measurements.
+
+The connection to crawler posture is the scope of the corpus, not a trick for being cited. A policy that refused training agents while publishing a complete per-request dump of the whole archive would be contradictory in intent. Allowing answer agents to fetch curated pages, while the derived file is built from the same curated set, makes the policy and the presentation agree. Whether any crawler reads that file is a separate question, and it is not measured here. The [evidence ranking for AI-facing files](/articles/llms-txt-robots-txt-and-ietf-drafts-sorting-ai-file-formats-by-evidence) covers what those files can support.
+
+## When is a block a superstition?
+
+A block is superstitious when applied uniformly without naming the refused use, or when expected to change ranking. Blanket rules aimed at "AI" can remove a citation without preventing training, because vendors publish separate agents for those jobs. A defensible policy states the use, the token, the path scope and a review point, then checks the served file.
+
+The [taxonomy of agent tokens](/articles/ai-crawlers-are-not-googlebot-governing-crawlers-you-do-not-control) is the companion detail; the decision here is which of those jobs to permit. Vendors document what follows from blocking each agent, and those documents are dated, vendor-reported statements about their own systems. Treat them as a snapshot.
+
+A second superstition is treating the file as a lever on conventional search. Google says AI features in Search use the same fundamentals and that no additional optimisation is required. Blocking a training agent may express a preference about use of the content; it does not, by itself, move a page in Search. If the owner wants an outcome, the outcome needs a measurement definition before the rule is written.
+
+## What does the served 200 response actually prove?
+
+It proves the policy file was reachable, plain-text and returned success at that moment. RFC 9309 ties 4xx to "unavailable", where a crawler may access any resource, and 5xx to "unreachable", where it must assume complete disallow. One digit changes the meaning. A 200 says the file could be read; it says little about which group a crawler selected.
+
+RFC 9309 also allows caching for at most 24 hours and asks crawlers to follow at least five consecutive redirects for robots.txt, applying the rules in the context of the original authority. A corrected file therefore does not take effect everywhere at once. Those limits are source-reported from the September 2022 specification, not observations of this site's traffic.
+
+For the 22 November 2026 fetch, the usable conclusion is narrow: the file was served with HTTP/2 200, so a crawler could read the bytes. The grouping mismatch described above is what made the served policy differ from the intended one, and it is visible only by applying the grouping rule to those bytes. Status alone is a weak verification.
+
+## How do you keep the policy honest over time?
+
+Record the intended groups, the served status code and the observed tokens as three separate things. The served file is the policy; the source declaration is intent; a log line is evidence of which crawler asked for what. Re-check after each deploy and on a schedule; vendors and standards change. Citation and traffic outcomes for this site were not measured.
+
+A useful log keeps the timestamp, the user-agent token, the source IP, the path, the status and whether the address matched a published range. Grouping answer agents and training agents under one vendor label hides the distinction the policy exists to express.
+
+Review triggers should be explicit: a deployment, a vendor announcement about agent behaviour, or a change to the standards track. RFC 9309 is a published standard, but the AI-specific vocabulary is still in drafts, and vendors say their handling may change. A policy that is reviewed only once will quietly stop matching the mechanisms it relies on.
+
+None of this guarantees control over a third party's crawler. It makes the decision explicit in the mechanism vendors say they read, and it keeps intent, served bytes and observed traffic separate so a reviewer can tell which one changed. That is the difference between a posture and a superstition.
+
+## References & Further Reading
+
+- IETF, RFC 9309 (September 2022), [Section 1 — Introduction](https://www.rfc-editor.org/rfc/rfc9309.html#section-1), [Section 2.2.1 — The User-Agent Line](https://www.rfc-editor.org/rfc/rfc9309.html#section-2.2.1) and [Section 3 — Security Considerations](https://www.rfc-editor.org/rfc/rfc9309.html#section-3) — rules as requests, grouping, and the warning about discoverability.
+- Google Search Central, [AI features and your website](https://developers.google.com/search/docs/appearance/ai-features) — Googlebot controls for Search and no new machine-readable files (checked 24 November 2026).
+- Google Search Central, [Google-Extended](https://developers.google.com/search/docs/crawling-indexing/google-common-crawlers#google-extended) — the separate control for training and grounding.
+- Novandri, [live robots.txt](https://novandri.com/robots.txt) — the served file used in the 22 November 2026 check.

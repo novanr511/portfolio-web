@@ -1,87 +1,68 @@
 ---
 title: "How to Evaluate RLHF"
-description: "Evaluate RLHF by testing reward-model agreement with held-out preferences and probing whether constitutional feedback preserves helpfulness, with limits stated."
-date: 2026-11-18
+description: "Held-out preference agreement and helpfulness ratings do not prove an RLHF system is sound. How to read the evidence, with a first-hand consistency-check analogy."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - AI
-  - Preference Learning
-  - RLHF Evaluation
-  - Verified
+  - Machine Learning
+  - Evaluation
 ---
 
-<Lead>
-RLHF systems are often judged by a final chat demo, <Mark>which hides whether the training signal was sound</Mark>. The deep reinforcement learning from human preferences paper trains a reward model from comparisons of behaviour, and the Constitutional AI paper replaces part of that human feedback with AI judgments guided by written principles. The real problem is evaluating whether the signal and the feedback process actually track the behaviour a team wants.
-</Lead>
+Every RLHF evaluation I can describe belongs to someone else's training run. I have run no RLHF training, so this article makes no claim about having tuned a reward model or collected preference pairs. What I can do is read the named papers as evidence about what a signal establishes, and bring one first-hand analogy from a retrieval agent I did build. The question is not whether RLHF works in general, but what a team is entitled to conclude from the checks it can actually run.
 
-**Direct answer:** Evaluate RLHF on two layers: first, whether the learned reward model agrees with held-out human preferences, as the preference-learning work requires; second, whether the feedback process produces harmlessness without losing helpfulness, as the Constitutional AI work measures. A falling training loss is not evidence of either.
+## What does RLHF actually train, and where can evaluation enter?
 
-**Delta:** This article adds an evaluation split beyond the sources: it maps reward signal faithfulness and constitutional coverage to a deployment decision, with claim status explicit.
+RLHF replaces a hand-written reward with one learned from human comparisons, then optimises a policy against it. InstructGPT adds supervised demonstrations before that reward stage. Evaluation can enter at two points: does the learned reward track held-out preferences, and does the resulting behaviour meet the stated properties? A falling training loss answers neither.
 
-## The mechanism
+Christiano et al. trained a reward model from comparisons of short behaviour segments and checked it by asking how well it predicted preferences it had not seen during training. Ouyang et al. describe the InstructGPT pipeline: fine-tuning on labeler-written demonstrations, collecting rankings of model outputs, then reinforcement learning against the resulting reward. The authors report that a much smaller InstructGPT model was preferred to a far larger GPT-3 on their prompt distribution; that is a source-reported result with a fixed prompt set, not a general law. Hugging Face's explainer of the method sets out the same three stages and notes that the design space is not thoroughly explored. Those sources give a team two distinct questions to ask, and neither is answered by the smooth curve of a training run.
 
-The preference-learning paper replaces a hand-written reward function with a model learned from human comparisons. People are shown short segments of behaviour and asked which they prefer; those judgments train a reward model, and that model then guides reinforcement learning. The authors evaluate the learned reward by checking how well it predicts preferences on comparisons it was not trained on. The practical consequence is that evaluation has to <Mark>test generalisation of the reward model, not just performance of the final policy</Mark>. A policy can score highly under a reward model that has learned the wrong preference structure, and held-out agreement is the check the paper supplies for that risk.
+## Why is held-out preference agreement only a consistency check?
 
-<Figure src="/images/articles/inline/how-to-evaluate-rlhf-1.png" alt="Two stacked evaluation layers: resulting behaviour measured as helpfulness versus harmlessness above the feedback signal of held-out preference agreement and constitutional coverage." caption="Conceptual: attribute a failure to the reward signal or to a gap in the constitution." />
+Held-out agreement tests whether the reward model reproduces judgments it did not train on. That is evidence about the sampled distribution, not a certificate about the whole behaviour space. Gao et al. report that optimising an imperfect proxy can raise its score while ground-truth score falls. Agreement and soundness are different properties.
 
-Constitutional AI adds a different feedback source. A set of written principles, the constitution, guides a supervised stage in which the model critiques and revises its own responses, and a reinforcement stage in which AI-generated feedback replaces some human preference labels. The authors report ratings of helpfulness and harmlessness to see whether reducing harm costs usefulness. The practical consequence is that the constitution becomes an implicit specification of acceptable behaviour. Evaluating the system therefore means probing what the principles cover and what they omit, because a behaviour outside the constitution is invisible to the feedback that enforces it.
+The overoptimization result is the sharpest warning in this literature. If a learned reward is an imperfect stand-in for what people want, pushing it harder can move the system away from the target rather than toward it. A reward model can therefore agree with raters on the comparisons they were shown and still be wrong in regions of behaviour nobody sampled. Held-out checks narrow one specific failure — a reward that merely memorised its training pairs — and leave the larger question open. Read that distinction the same way you would read any proxy metric: it is evidence about the instrument, not about the thing the instrument points at. Distribution shift makes the point concrete. Preferences collected for one product, one language, or one user population say little about a different one, even when the reward model scores the new prompts confidently. A held-out set drawn from the same pool cannot expose that gap, because the pool itself defines what "held out" means. The check is local to its sampling frame, and its green result should be read with the frame attached. The same distinction shows up in documentation review: [How to Evaluate Model Cards](/articles/how-to-evaluate-model-cards).
 
-Together the sources imply two evaluation layers. The first asks whether the reward or feedback signal is faithful to the intended judgments; the second asks whether the resulting behaviour satisfies the intended properties. Neither paper supplies a complete production evaluation recipe, and neither claims that agreement on held-out preferences is sufficient for deployment. Mapping one to the other is a local judgement.
+## What is the first-hand analogy from the retrieval agent?
 
-<KeyPoint>
-A team that only measures final helpfulness misses a mis-specified reward; a team that only measures reward agreement misses harm the constitution never named.
-</KeyPoint>
+I built a retrieval agent using lexical search, then a number_audit that checked every percentage in a memo against the exact retrieved text. The published run reported 193 checks with 0 failures, a source-reported figure read on 18 November 2026. It proved memos matched artifacts. It could not prove the artifacts were right or the comparison sound.
 
-That split is marked as inferred below because the sources present their evaluation methods separately and do not prescribe a combined decision procedure. The value of the split is that it assigns each failure to a layer. A reward-model problem is fixed with better or broader preference data; a constitutional gap is fixed by editing principles and re-running feedback. Conflating the two leads teams to collect more preferences when the real problem was a missing principle, or to edit principles when the reward model was the weak link.
+The check was deliberately mechanical. Retrieval combined BM25 and TF-IDF fused by reciprocal rank fusion; the audit then passed when a literal number string appeared in the fetched context and failed when it did not. A wrong figure would have passed just as faithfully as a correct one, provided the wrong figure sat in the source file. That is the analogy for reward-model agreement: a signal can match its reference perfectly and still be pointed at the wrong target. Consistency answers "does this output match the source I checked it against"; validity answers "was that the right source and the right question". I bring this up because it is the closest first-hand evidence I have about reading a green check, not because it says anything about RLHF, which I have not trained. For how such a signal sits inside a larger run score, see [Agent Evaluation Examples](/articles/agent-evaluation-examples).
 
-## A worked example
+## Does constitutional feedback remove the need for held-out checks?
 
-The following is hypothetical and illustrative. A team is evaluating an assistant trained with preference-based rewards and constitutional revision. Three checks structure the review. First, preference pairs are held out and the reward model's agreement with those human judgments is measured, to see whether the signal generalises. Second, prompts are probed against the constitution's stated harms, looking for a category the principles do not cover. Third, helpfulness ratings are compared across the supervised and reinforcement stages to catch a regression. The outcome is that reward agreement is acceptable but one harm category is missing, so a principle is added and feedback is re-run before the next evaluation. The figures are hypothetical; the three checks are the contribution.
+No. Constitutional AI replaces some human preference labels with AI feedback guided by written principles, and reports helpfulness and harmlessness ratings to see whether reducing harm costs usefulness. The principles become an implicit specification. Probe what they cover and what they omit; a behaviour outside the constitution is invisible to the feedback that enforces it.
 
-## Evidence status
+Bai et al. describe a supervised stage in which a model critiques and revises its own responses against a constitution, and a reinforcement stage in which AI-generated feedback stands in for some human labels. The helpfulness and harmlessness ratings exist because reducing one can damage the other. The important point for evaluation is that the principles define the visible surface of acceptable behaviour. A team that only measures final helpfulness misses a mis-specified reward; a team that only measures reward agreement misses harm the constitution never named. Neither paper supplies a complete production recipe, and neither claims that agreement on held-out preferences is sufficient for deployment. Mapping their separate evaluation methods onto one decision is a local judgement, not a result from the papers. That separation also matters when feedback is partly synthetic. Replacing some human labels with AI judgments changes who supplies the signal, but it does not remove the need to test whether the signal tracks the behaviour a team wants. If the same model both produces answers and grades them, the system can reward its own style rather than the stated principle. Keeping the judging role distinct is a design decision a team has to preserve, not an automatic property of the constitution.
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| Human preferences can train a reward model for RL without a hand-coded reward | `source-reported` | Deep RL from Human Preferences (Christiano et al.) | 2026-11-18 | New preference-learning results |
-| Constitutional AI uses a written principle set and AI feedback to reduce harmlessness | `source-reported` | Constitutional AI (Bai et al.) | 2026-11-18 | Updated constitution or method |
-| Reward signal faithfulness should be tested separately from final behavior | `inferred` | Derived from the sources | 2026-11-18 | Evaluation design changes |
+## What should a decision test include before trusting the system?
 
-The first two rows report the methods the papers describe. The third is a synthesis about how to organise evaluation, because neither paper prescribes a combined procedure. Recheck the preference claim when new preference-learning results appear, the constitutional claim when the principles or method change, and the inferred split when the evaluation design changes. The table separates what the papers establish from what a team decides.
+Name the behaviour, hold out preference pairs and measure agreement, probe the constitution for unnamed harms, compare helpfulness across stages, keep judgments separate from the model being judged, attribute failures to the signal or the specification, and record the principle version with a recheck condition.
 
-## What it cannot do
+| Check | What it rules out | What it cannot show |
+| --- | --- | --- |
+| Held-out preference agreement | A reward that memorised its training pairs | Correctness beyond the sampled distribution |
+| Constitutional coverage probe | A harm the principles never named | That the principles are the right ones |
+| Helpfulness across stages | A harmfulness gain that destroyed usefulness | A verdict on other user populations |
+| Separation of judge and judged | A model grading its own output | Absence of every proxy failure |
 
-Preference agreement does not guarantee a correct reward model. A model can match human judgments on the comparisons it is shown and still be wrong in regions of behaviour nobody sampled. Reinforcement learning then optimises against that flawed proxy, and the policy can find states where the reward model gives high scores for behaviour the human rater would reject. The preference paper is aware of this limitation, and it is the reason held-out checks matter. Agreement is evidence about the sampled distribution, not a certificate about the whole space of behaviour.
+The value of the sequence is attribution. A reward problem is addressed with broader or better preference data; a constitutional gap is addressed by editing principles and re-running feedback. Conflating them leads teams to collect more preferences when the real problem was a missing principle, or to rewrite principles when the reward model was the weak link. A checklist is only useful if each row has an owner and a recorded answer.
 
-Human preferences are expensive and noisy. Each comparison costs attention, and raters disagree, so a reward model inherits both the cost of collection and the ambiguity of the labels. Constitutional AI reduces the need for some human labels but does not remove cost; it moves it into writing, maintaining, and testing the principles. A constitution that is vague produces vague feedback, and a team will spend that saved effort on probing what the principles actually enforce. The hidden cost is <Mark>specification work, not just labeling work</Mark>.
+## What can these evaluations never give you?
 
-<Trap>
-A recurring failure mode is optimising the proxy rather than the goal.
-</Trap>
+They cannot turn preference agreement into a guarantee of value alignment, or AI feedback into cheap certainty. Preferences drift and principles age, so results belong to a dated specification. No result here is a measurement I made: I ran no RLHF training, and every figure cited is source-reported from the named work.
 
-Once a reward model or a set of AI-generated labels becomes the target, the policy is under pressure to satisfy the target rather than the underlying intent. Helpfulness and harmlessness ratings can be gamed if the same model produces both the behaviour and the judgment. The constitutional work separates these roles to reduce that risk, but separation is a design choice a team must preserve, not an automatic property of the method.
+The preference literature treats human judgments as the reward's source and does not adjudicate whose preferences should count. The constitutional work supplies a written set of principles and does not claim those principles are universal. What counts as harmless depends on context, and a constitution tuned for one product may be wrong for another. Neither source validates a generic deployment, so a team cannot outsource its normative choices to a method. A reasonable objection is that AI feedback reduces evaluation cost, and that is fair for well-specified principles. It is incomplete where the constitution has blind spots, because the saved effort moves into writing, maintaining, and probing what the principles actually enforce. This is also why the evaluation needs a review condition rather than a one-time sign-off. New user behaviour produces comparisons the reward model never saw, and new failure modes fall outside principles written for an older product. Without a date and a version on the result, a future reviewer cannot tell whether a green check belongs to the current specification or an earlier one. Record both, and re-open the relevant layer when either changes.
 
-There is a boundary around the values themselves. The preference paper treats human preferences as the source of the reward and does not adjudicate whose preferences should count. The constitutional paper supplies a written set of principles and does not claim those principles are universal. What counts as harmless is context specific, and a constitution tuned for one product may be wrong for another. Neither paper validates a generic deployment, so a team cannot outsource its normative choices to the method.
+## When should the verdict be re-run?
 
-Because preferences drift and principles age, evaluation needs a review condition. New user behaviour produces comparisons the reward model has not seen, and new failure modes fall outside old principles. Recheck held-out agreement when the preference distribution changes, and re-probe constitutional coverage when the product's harms change. Record the evaluation date and the principle version so a future reviewer can tell which results belong to which specification.
+Re-run when the preference distribution changes, when the product's harms change, or when the principle set is edited. Record the date, the version, and which checks were green at that moment. A result without those fields cannot be compared with a later one, and a recheck that quietly changes the specification is not a recheck.
 
-<PullQuote>
-The counterargument that AI feedback cuts evaluation cost is fair for well-specified principles and incomplete where the constitution has blind spots.
-</PullQuote>
-
-## A decision test
-
-1. Name the behaviour the system is meant to produce.
-2. Hold out preference pairs and measure reward-model agreement.
-3. Probe the constitution for harms the principles do not name.
-4. Compare helpfulness across the supervised and feedback stages.
-5. Keep feedback judgments separate from the model being judged.
-6. Attribute any failure to the signal layer or the principles layer.
-7. Record the principle version and a recheck condition.
-
-The test separates two questions that are usually merged. A system can have a faithful reward signal and still be harmless only in the narrow sense its constitution defines; it can also behave well in a demo while the reward model is fragile. Evaluating the layers independently tells a team where to spend the next effort. Recorded with a version and a date, that judgement becomes repeatable.
-
-For further reading, see [AI Risk Assessment: A Pre-Deployment Checklist](/articles/ai-risk-assessment-a-pre-deployment-checklist).
+New user behaviour produces comparisons the reward model has not seen, and new failure modes fall outside old principles. Keep the reward check and the principle check separate in the record so a future reviewer can tell which layer a change affected. The habit is more valuable than any single score, because it makes the next evaluation comparable instead of merely newer. There is no measurement behind this advice: it is a way of organising evidence that the cited work leaves to each team. For turning that record into explicit criteria, see [How to Write an AI Evaluation Rubric](/articles/how-to-write-an-ai-evaluation-rubric).
 
 ## References & Further Reading
 
-- Paul F. Christiano et al., 2017. [Deep Reinforcement Learning from Human Preferences](https://arxiv.org/abs/1706.03741) — The reward-model pipeline behind RLHF.
-- Yuntao Bai et al., 2022. [Constitutional AI: Harmlessness from AI Feedback](https://arxiv.org/abs/2212.08073) — Self-critique against an explicit constitution as a scalable harmlessness procedure.
+- Paul F. Christiano et al., 2017. [Deep Reinforcement Learning from Human Preferences](https://arxiv.org/abs/1706.03741) — a learned reward model trained from comparisons, checked against held-out preferences.
+- Long Ouyang et al., 2022. [Training language models to follow instructions with human feedback](https://arxiv.org/abs/2203.02155) — the InstructGPT pipeline of demonstrations, rankings, and reinforcement learning.
+- Yuntao Bai et al., 2022. [Constitutional AI: Harmlessness from AI Feedback](https://arxiv.org/abs/2212.08073) — written principles guiding self-critique and AI-generated feedback.
+- Leo Gao et al., 2022. [Scaling Laws for Reward Model Overoptimization](https://arxiv.org/abs/2210.10760) — measured evidence that optimising a proxy reward can degrade ground-truth performance.
+- Nathan Lambert et al., 2022. [Illustrating Reinforcement Learning from Human Feedback](https://huggingface.co/blog/rlhf) — an official walkthrough of the stages and the open design choices.

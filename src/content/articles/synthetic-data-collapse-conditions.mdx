@@ -1,0 +1,95 @@
+---
+title: "Synthetic Data Collapse Conditions"
+description: "Collapse follows recursive replacement, finite samples and the loss of rare tails. Accumulation and a real-data anchor change that outcome; the papers supply the conditions."
+date: 2027-01-17
+updated: 2027-01-17
+tags:
+  - Machine Learning
+  - Evaluation
+  - RAG
+---
+
+Model collapse has conditions, and they are specific enough to test. The BTC monthly study supplies the local standard for restraint: a model at 92.5% accuracy lost to a zero-parameter sign rule at 94.0%, every Holm-adjusted p-value was 1.0, and the study refused a tradability claim ([study record](/projects/btc-monthly-ml)). Its retrieval agent's `number_audit` checked prose against retrieved artifacts, and a wider 193-check audit established consistency with pipeline files, not validity ([build log](/projects/rag-research-agent)). On 22 November 2026, curation applied default-deny to 1,004 templated articles and kept a curated set behind an allowlist ([curation record](/projects/seo-content-curation)). The [Nature study of recursive training](https://www.nature.com/articles/s41586-024-07566-y) names the loop that turns generated output into a defect: each generation learns from the one before it.
+
+## What counts as collapse, precisely?
+
+Collapse is a generational process in which a model's output pollutes the next model's training set and likeness to the original distribution degrades. The Nature paper separates early collapse, where low-probability tails vanish, from late collapse, where output converges toward a low-variance point with little resemblance to the source.
+
+The paper defines a generational loop in which each new dataset mixes data from the new model, the previous generation and the original distribution, with proportions that sum to one (source-reported, published 24 July 2024). That notation matters because it turns a vague worry into a variable you can set. Replace the original entirely and you are in one regime; retain a share of it and you are in another.
+
+The authors stress that degradation occurs even when the underlying distribution is stationary. This is not ordinary concept drift. It is an artefact of resampling from a model's own approximation, repeated across generations, and it is why the word "collapse" is reserved for the feedback case.
+
+The phenomenon is demonstrated in language models, variational autoencoders and Gaussian mixture models. An earlier preprint, [The Curse of Recursion](https://arxiv.org/abs/2305.17493) (submitted 27 May 2023, revised 14 April 2024), reports the same tail loss and describes the defects as irreversible once they set in. The generational framing is covered more generally in [What Is Model Collapse and Why It Matters](/articles/what-is-model-collapse-and-why-it-matters).
+
+## Which errors actually drive the loop?
+
+Three compounding errors drive it. Finite-sample statistical error is primary, because resampling a limited set loses rare events. Limited expressivity and learning-procedure error are secondary, adding model-specific mistakes that later generations can amplify. Collapse is the cascade, not any single mistake in isolation.
+
+The Nature paper is explicit about the hierarchy. Statistical error disappears as sample size tends to infinity, but at finite size there is always a non-zero chance that information is lost at each resampling step. Expressivity error comes from a function class too small to represent the original support; approximation error comes from the optimiser and objective. With the other two absent, expressivity error can only occur in the first generation, but in practice the errors interact.
+
+Two idealised results make the direction clear (source-reported, 24 July 2024). In a discrete distribution with exact approximation, any state with probability at most one over the sample size is expected to appear fewer than once, so it drops out; with sampling alone, the chain drifts toward a point mass. In a Gaussian approximation with fixed sample size and unbiased mean and variance estimates, the expected squared Wasserstein-2 distance to the original diverges while the variance tends to zero almost surely.
+
+These are theorems about the loop, not a measured degradation in a production system. Whether a particular corpus has already collapsed was not measured in the work described here, and no such claim follows from a theorem.
+
+## Why do tails go first while averages look fine?
+
+Rare events are unlikely to be drawn into the next generation's sample, so they disappear while the bulk of the distribution still looks healthy. A dashboard showing average quality can stay green through the early stage. The loss becomes visible only when you inspect the slices you actually depend on.
+
+The mechanism is arithmetic. With a sample of size M, an outcome whose probability is at or below 1/M has an expected count below one in the next sample. It may vanish by chance, and once absent from the training data it cannot be regenerated by a model that has forgotten it. Common outcomes, meanwhile, are drawn repeatedly and reinforce themselves.
+
+That is why the Nature authors treat tail preservation as the practical stake. Their discussion notes that low-probability events matter for fairness, since they often concern marginalised groups, and for understanding complex systems. A pipeline that monitors only mean error will miss the failure until late collapse, when variance has already shrunk and the generated sample bears little resemblance to the source.
+
+For a local analogy, the 22 November 2026 curation exposed a thin tail in the site's taxonomy: a tag set in which most labels appeared on a single article described the generator rather than the audience. That was a structural observation, not a collapse measurement. The point of inspecting tails is the same in both cases: the average is where you look last.
+
+## When does a pipeline cross into the collapse regime?
+
+The trigger is replacement, not the presence of generated data. Gerstgrasser et al. (source-reported, submitted 1 April 2024, revised 29 April 2024) confirmed that replacing real data with each generation's synthetic output tends toward collapse, while accumulating generated data alongside the original avoided it across model sizes and architectures.
+
+Their theoretical result is as useful as the experiments. In an analytically tractable linear-model framework, replacement makes test error grow with the number of fitting iterations; accumulation gives a finite upper bound independent of iteration count. The operational difference is simple to audit. Does your pipeline overwrite the corpus with new output, or does it append to an immutable original?
+
+A related paper draws the same boundary from image generation. [Self-Consuming Generative Models Go MAD](https://arxiv.org/abs/2307.01850) (source-reported, submitted 4 July 2023) analysed three kinds of self-consuming loop and concluded that without enough fresh real data in each generation, quality or diversity degrades progressively. The authors call the condition Model Autophagy Disorder. Quality and diversity are separate axes: a sample can look cleaner while covering less of the distribution.
+
+This is the condition that makes a blanket ban on synthetic data incoherent. A one-off, verified augmentation on a fixed corpus is a different intervention from a loop that replaces its own inputs. [Synthetic data for model training](/articles/synthetic-data-for-model-training-value-and-collapse-risk) treats the value side of that distinction; the question here is when the loop turns harmful.
+
+## How much real data has to remain?
+
+The papers give no universal percentage. In the Nature language experiment, keeping 10% of the original wikitext2 data at each generation produced only minor degradation, while retaining none produced a larger rise in perplexity. That is a result for one model and corpus, not a threshold you can copy.
+
+Source-reported (Shumailov et al., 24 July 2024): the team fine-tuned OPT-125m on wikitext2, generated replacements with five-way beam search over 64-token blocks, and repeated the process across generations with five random seeds. A zero-shot baseline scored 115 perplexity; fine-tuning on real data brought it to 34. With no original data retained, perplexity on the original task worsened from 20 to 28 across generations. With 10% of the original data sampled into each generation, degradation was minor.
+
+A second detail matters more than the headline. Adding a repetition penalty of 2.0 to discourage repeated phrases doubled perplexity relative to the original model. A superficial fix aimed at one visible symptom made the distributional problem worse, which is the sort of outcome a single quality metric hides.
+
+An illustrative calculation, with every input labelled: ASSUMED a corpus of 100,000 real examples; DERIVED a 10% anchor is 10,000 examples. Those numbers are scaffolding only. The paper's 10% belongs to its setup; it is not evidence that 10% is sufficient for your data, your model or your tail-sensitive task.
+
+## Can a passing consistency check rule collapse out?
+
+No. The retrieval agent's `number_audit` compared generated prose with retrieved artifacts, and a separate 193-check audit compared reports with pipeline files on figures read 18 November 2026. Either check would copy a wrong input faithfully. Collapse concerns the distribution of data across generations, which neither check inspected.
+
+This is the boundary the [build log](/projects/rag-research-agent) draws explicitly. The audit answers whether a memo agrees with the files it came from. It does not ask whether those files describe the world, whether the retrieval was right, or whether the corpus feeding future generations still covers its original tails. A green result rules out one class of transcription error.
+
+That boundary is easy to cross in practice. A team can wire a generator, verify that its output matches the source format, and treat the checks as evidence that the resulting corpus is healthy. The checks are evidence of agreement between two views of the same data. They carry no information about events that were never sampled.
+
+The discipline to carry across is ordering: build the check before trusting the fluent generator, label what the check covers, and keep a separate measurement for distributional health. [Agent evaluation examples](/articles/agent-evaluation-examples) records the same separation for a single trajectory. For collapse, the separate measurement is a tail statistic and an untouched real holdout, repeated each generation.
+
+## What stop rule can you run on Monday?
+
+Keep the original corpus immutable, append rather than replace, log provenance for every generated example, and measure tail coverage plus performance on an untouched real holdout after each generation. Stop when either degrades beyond a threshold you wrote down before the first training run.
+
+A workable sequence:
+
+1. Write one sentence naming why generated data is needed and which real examples must never be generated.
+2. Freeze an immutable copy of the original corpus and record its tail statistics, not only its mean.
+3. Generate one bounded batch and tag every example with its source and generation number.
+4. Retrain and measure on the untouched real holdout, including a slice that isolates rare cases.
+5. Compare tail coverage with the frozen baseline. Use a pre-declared rule: ASSUMED a 5% relative drop in tail-slice recall; DERIVED stop after two consecutive generations below that level.
+6. Append the new batch to the archive. If a step cannot be logged, treat the loop as unverified and keep the real-data anchor dominant.
+
+The honest scope is narrow. The theorems describe limiting behaviour, the experiments use small models and specific corpora, and no collapse experiment was run for this article. The papers supply the conditions; a pilot on your own data would have to supply the result. [Data curation for LLM pretraining](/articles/data-curation-for-llm-pretraining-deduplication-and-quality) covers the quality side of that pilot.
+
+## References & Further Reading
+
+- Shumailov, I., et al., 2024. [AI models collapse when trained on recursively generated data](https://www.nature.com/articles/s41586-024-07566-y) — early and late collapse, the three error sources, and the 10% real-data experiment.
+- Gerstgrasser, M., et al., 2024 (revised 2024). [Is Model Collapse Inevitable? Breaking the Curse of Recursion by Accumulating Real and Synthetic Data](https://arxiv.org/abs/2404.01413) — replacement versus accumulation and the finite error bound argument.
+- Shumailov, I., et al., 2023 (revised 2024). [The Curse of Recursion: Training on Generated Data Makes Models Forget](https://arxiv.org/abs/2305.17493) — tail disappearance and the irreversible-defects claim.
+- Alemohammad, S., et al., 2023. [Self-Consuming Generative Models Go MAD](https://arxiv.org/abs/2307.01850) — fresh-real-data requirement and the quality and diversity trade-off across three loop types.
+- novanr511, 2026. [Public reproduction package for the BTC monthly study](https://github.com/novanr511/btc-monthly-close-prediction) — the retrieval agent, `number_audit` and the 193-check audit.

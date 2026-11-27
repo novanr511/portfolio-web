@@ -1,98 +1,76 @@
 ---
 title: "Feature Engineering: Turning Raw Data into Predictive Signals"
-description: "Features are where domain knowledge enters a model. Read how to build them without leaking the future or inflating your validation."
-date: 2026-11-16
+description: "Features encode domain knowledge and can leak the future. A hand-curated event calendar and a 144-feature panel show which signals survive ablation."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Feature Engineering
   - Machine Learning
-  - Data Science
-  - Data Preprocessing
+  - Data Engineering
+  - Evaluation
 ---
 
-<Lead>
-Feature engineering is usually described as a creative step — the place where a practitioner's intuition turns raw columns into useful signals. That is true, and it is also the source of most silent failures, because a feature is a claim about the world that has to be true at prediction time, not just in the training notebook.
-</Lead>
+Feature engineering is where domain knowledge enters a model, and where it most quietly leaves. A feature is a claim about what information exists at prediction time. The Bitcoin monthly study makes that claim testable: it reduced 71 hand-curated events to two simple forms, dated macro releases to their publication days, and then ablated the blocks to see which ones carried signal. Every BTC figure below is source-reported from that case study, not measured for this article.
 
-**Direct answer:** Feature engineering is "adjusting and reworking the predictors to enable models to better uncover predictor-response relationships" — the phrase comes from Kuhn and Johnson's open reference on the subject. It works when the transformation encodes real domain structure and when the entire transformation is fitted inside the training fold. It fails when a feature uses information that will not be available at prediction time, or when preprocessing was applied before the split, which makes the validation score look excellent and the deployed model look random.
+## What is a feature, and what decision does it encode?
 
-<Figure src="/images/articles/inline/feature-engineering-turning-raw-data-into-predictive-signals-1.png" alt="A four-step flow: name the signal, fit inside the fold, check time order, then stop when done." caption="Conceptual: the transformation belongs inside the training fold. Could I have computed this exactly as I did in training?" />
+A raw column is a measurement; a feature is a representation built from measurements to make a relationship easier to learn. Every transformation asserts a mechanism — that recency matters, that relative price beats absolute price. The decision is not whether the feature is clever, but whether the assertion holds at the moment the prediction is made.
 
-## What a feature actually is
+Kuhn and Johnson describe the goal as re-representing predictors inside a good predictive modelling framework, and that second clause is where most treatments stop too early. A timestamp becomes an hour, a weekday, a distance from a known event. A price becomes a ratio to a rolling median or a change over seven days. Each conversion is a bet about what drives the outcome, and the bet can be wrong in two distinct ways: the mechanism may be absent from the world, or the inputs may not be available when the model runs. Only the second is a pure engineering failure, but both surface as a disappointing deployed model.
 
-A raw column is a measurement. A feature is a representation built from measurements to make a relationship easier for a model to learn.
+A clever feature inside a broken evaluation is worse than a simple feature inside a sound one, because the clever feature makes the broken evaluation harder to notice. That is why the first decision is about timing and provenance, not architecture.
 
-A timestamp is a measurement; the hour of day, the day of week, and the distance from a promotion date are features. A price is a measurement; the ratio to a rolling median and the change over seven days are features. Each transformation encodes an assumption about what drives the outcome — that time of day matters, that relative price matters more than absolute — and that assumption is the contribution.
+## How do you compress a hand-curated calendar into features?
 
-Kuhn and Johnson frame the goal as providing tools for re-representing predictors while placing them "in the context of a good predictive modeling framework" — and that second clause is where most tutorials stop too early. A clever feature inside a broken evaluation is worse than a simple feature inside a sound one, because the clever feature makes the broken evaluation harder to notice.
+The Bitcoin study curated 71 events from 2010 to mid-2025. Rather than feed each event as a binary column, it reduced them to two representations: days since the event and count in a trailing window. That choice turns a sparse calendar into dense, comparable numbers while refusing to encode any event-specific meaning the pipeline cannot defend.
 
-## The five families
+The two forms are deliberately empty of interpretation. "Days since" and "count in window" can be computed at any prediction moment from timestamps that already exist, so neither can look ahead. A binary column per event would invite the model to learn that a particular event name predicts direction, a relationship the study has no mechanism for and cannot validate across 71 separate indicators. Compression here is an honesty constraint as much as a convenience.
 
-Most useful transformations fall into a handful of groups:
+The later ablation gives the decision its edge: the event block did not help. Removing all 71 event features raised accuracy, so the reduction to two forms was not a way of extracting hidden signal. It was a way of admitting a body of domain knowledge without letting that knowledge masquerade as evidence. The distinction matters because a hand-curated calendar is easy to believe in and hard to falsify.
 
-**Numeric transforms** handle scale and shape. Standardisation, log transforms for skewed positive quantities, and binning for nonlinear relationships all change how much a model can learn from a variable. Tree-based models are largely indifferent to monotonic scaling; linear and distance-based models are not.
+## Why is release dating a feature decision, not a hyperparameter?
 
-**Categorical encoding** turns labels into numbers. One-hot encoding works for low cardinality; target or mean encoding can handle high cardinality but introduces a serious leak risk if computed on the full training set. Hashing trades interpretability for compactness.
+A macro figure for month t is published after that month ends. The study shifted CPI by 15 days, PPI by 16 and payroll by 7 to their release dates, so a forecast uses only releases that had already happened. That changes the data, before any model is fitted — a feature decision, not a tuning knob.
 
-**Time features** encode calendar structure and recency — hour, weekday, time since last event, rolling statistics over defined windows. Rolling features are particularly easy to get wrong: the window must end at or before the prediction moment, and the model must see the same windows in production.
+The mechanism is easy to state and easy to miss. A CPI value for month t describes a period that has ended, but the number reaches the public roughly two weeks later. Using it to predict a move at the start of month t hands the model information nobody possessed at that moment. The resulting score is not fraud; it is an answer to a different question, asked with the answer already in view. Release dating fixes the information set rather than the algorithm.
 
-**Text and image features** come from pretrained models or classical representations such as TF-IDF. They are powerful and they inherit the biases and domain mismatch of the model that produced them.
+The study is candid about what this fix does not do. Its macro values are final or revised figures, not the vintage values actually published on the historical release date. Availability in time is corrected; later revisions are not. The leakage mechanics are documented in [Data Leakage in Machine Learning](/articles/data-leakage-in-machine-learning), but the practical rule is simpler than any catalogue: name the moment the prediction is made, then check every input against that moment.
 
-**Interactions** combine variables — a ratio, a product, a difference. These are the features where domain knowledge pays most, because a model would need far more data to discover the interaction on its own.
+## How large should the feature panel be?
 
-## The leak is the main danger
+The study's daily and monthly panels carry 144 to 155 features across seven groups: momentum, cross-asset returns, release-dated macro, the two-form event block, calendar terms, lagged returns and a month-to-date block recomputed at each information set. Size is not the decision; the decision is which block a forecast is permitted to see at a given moment.
 
-scikit-learn states the rule without ambiguity: "This situation is called overfitting. To avoid it, it is common practice when performing a (supervised) machine learning experiment to hold out part of the available data as a test set". The same documentation warns that "data leakage occurs when information that would not be available at prediction time is used when building the model", and prescribes splitting before any preprocessing.
+Information sets run from the previous month-end close (MS) through days 10, 13, 20, 25 and 27 of the target month. An end-of-month set exists only as a lookahead audit, never as a forecast. The month-to-date block is rebuilt for each set from the price movement available up to that day, with a volatility-scaled return and a normal-model probability of a green close. The same pipeline, the same feature definitions, different permitted information.
 
-Feature engineering creates three specific leak risks:
+This is where feature engineering and evaluation stop being separable. Scaling, imputation and feature selection live inside a scikit-learn pipeline fitted only on the training window, so no transformer sees test data. Correctness becomes structural rather than a matter of remembering a rule during an experiment. The deployment pattern is covered in [MLOps: From Experiment to Production Pipeline](/articles/mlops-from-experiment-to-production-pipeline); what matters here is that the panel is rebuilt around the prediction moment, not collected once and sliced afterwards.
 
-**Computing a statistic on the full dataset.** A target-encoded category built on all rows includes the validation labels. The fix is to compute it inside the training fold, using <Mark>out-of-fold encoding</Mark> for the training rows themselves.
+## How do you find out which features actually carry signal?
 
-**Using future values in a rolling window.** A 30-day average ending after the prediction date is <Mark>a lookahead</Mark>, even if it is only by one day. scikit-learn's `TimeSeriesSplit` supports a `gap` parameter precisely for the related case where recent data is not yet usable.
+Ablation removes one block at a time and watches the score. In the case study, dropping the month-to-date block cut accuracy by 5.26 points, from 92.48% to 87.22%. Removing all 71 event features raised it to 93.99%. The expensive machinery was not adding value that the simplest block already carried alone.
 
-**Creating a feature from an outcome that arrives late.** A "customer lifetime value to date" feature that includes events after the prediction moment is unavailable in production by definition. If an event cannot be observed at the moment of prediction, it cannot be a feature.
+Those figures are source-reported from the case study's output files, read on 18 November 2026, and they belong in one table rather than as isolated headlines. The full configuration scored 92.48%; without macro features it stayed at 92.48%; without events it rose to 93.99%; without the month-to-date block it fell to 87.22%. The ordering is the finding. The block that required the most care to compute correctly was the block that mattered, and the block with the most hand-curated content was the one the model did better without.
 
-<KeyPoint>
-The discipline is simple: every feature needs a stated answer to the question "at prediction time, could I have computed this exactly as I did in training?"
-</KeyPoint>
+The reading is bounded by timing. At day 25 the month's move is nearly settled, so the month-to-date block is close to a description of the outcome. That is why the study compares its 92.5% model with a zero-parameter sign rule at 94.0%, with Holm-adjusted p-values of 1.0 and a frozen holdout edge of 0.0. The ablation locates the signal; the baseline says what the signal is worth. [Classification Metrics Beyond Accuracy](/articles/classification-metrics-beyond-accuracy) works through that comparison. No economic claim is attached to any of these numbers.
 
-## Time makes the problem harder
+## Where can a feature silently leak the future?
 
-<Trap>
-Random splits are wrong for time-ordered data, and they are especially wrong for engineered features, because many of them are derived from neighbouring rows.
-</Trap>
+Three routes are common: computing a statistic on the full dataset, ending a rolling window after the prediction moment, and deriving a feature from an outcome that arrives late. scikit-learn states the rule plainly — do not use information unavailable at prediction time — and prescribes splitting before preprocessing. A pipeline object enforces it structurally.
 
-A rolling statistic computed across a random split can see values from the future fold.
+Target encoding computed on all rows folds validation labels into the feature; out-of-fold values are the fix. A 30-day average whose window closes a day after the forecast is a lookahead, and scikit-learn's `TimeSeriesSplit` exposes a `gap` parameter for the related case where recent labels are not yet usable. A feature built from an outcome that arrives after prediction is unavailable by definition, however natural it looks in a notebook.
 
-Expanding-window validation — training on earlier periods and testing on later ones — matches the deployment. scikit-learn's `TimeSeriesSplit` does this with documented folds in which the training set grows: an early fold trains on indices 0–5 and tests on 6–7, a later fold trains on 0–7 and tests on 8–9. Adding a gap inserts a period between training and test, which matters when labels take time to arrive.
+For feature work, that means the computation is refitted inside each fold, not computed once for the whole dataset. Random splits are especially wrong here because engineered features derive from neighbouring rows. Expanding-window validation matches deployment, and the gap handles delayed labels. A good audit question survives all three cases: at prediction time, could I have computed this exactly as I did in training? The time-series mechanics are set out in [Time Series Forecasting: ARIMA, Prophet and Deep Learning Models](/articles/time-series-forecasting-arima-prophet-and-deep-learning-models).
 
-The practical consequence for feature work is that the feature computation has to be refitted inside each fold, not computed once for the whole dataset. A pipeline object is the mechanism that makes this automatic rather than a matter of discipline.
+## When should you stop adding features?
 
-## When to stop
+Add a feature only when you can state its mechanism in one sentence and test its contribution in a clean validation, then stop when the contribution disappears. The Bitcoin ablation is the argument: the event block grew the panel and hurt the score. A counterargument deserves weight — features from pretrained models often resist a neat one-sentence story.
 
-Feature engineering has <Mark>diminishing and then negative returns</Mark>. More features increase the chance of finding a spurious relationship, complicate the pipeline, and create more places for a leak to hide.
+Additional features raise the chance of finding a spurious relationship, lengthen the pipeline and create more places for a leak to hide. The stopping rule is a heuristic for controlling noise, not a test of legitimacy. Kuhn and Johnson present tools for representing and selecting predictors; scikit-learn documents leakage and validation mechanics. Neither establishes that a useful feature must have a narratable mechanism, and the case study's own text and image features would sit awkwardly under that demand.
 
-A reasonable stopping rule is to add a feature only when you can state the mechanism in one sentence and test its contribution in a clean validation. If you cannot say why it should matter, it is a candidate for noise, and if you cannot measure its contribution, you do not know whether it helped.
-
-For the evaluation framework, see [MLOps](/articles/mlops-from-experiment-to-production-pipeline); for the broader modelling context, see [Data Analytics vs Data Science](/articles/data-analytics-vs-data-science-differences-workflows-and-when-to-use-each).
-
-## A worked example
-
-The following is hypothetical and illustrative. A team predicts weekly demand for a product and proposes a 30-day rolling average of recent orders as a feature. Check one, availability at prediction time: the team writes the feature's one-sentence mechanism and confirms the window ends at or before the prediction moment, so no future order leaks in - the rule scikit-learn states when it warns that data leakage uses information unavailable at prediction time. Check two, leakage inside the split: target encoding for the product category is computed only within the training fold, using out-of-fold values for training rows, because computing it on all rows folds validation labels into the feature. Check three, time-ordered validation: the pipeline refits inside each expanding fold via TimeSeriesSplit with a gap for late-arriving labels, rather than computing the rolling window once over the full dataset. The bounded outcome is a validation score the team can defend as honest and a deployed feature computed the same way; a higher score from a random split or a pre-split scaler would be treated as a leak, not a gain.
-
-For an application that ablates feature blocks under a leakage-controlled walk-forward protocol, see the [BTC Monthly ML case study](/projects/btc-monthly-ml): removing the month-to-date block cost 5.3 points, while removing event features improved accuracy.
-
-## A counterargument
-
-A reasonable critic can object that the article's stopping rule - add a feature only when its mechanism fits one sentence - is stricter than its sources support. Kuhn and Johnson present tools for re-representing predictors and for selection, and scikit-learn documents leakage and validation mechanics, but neither establishes that a useful feature must have a one-sentence human explanation. The article's own list includes text and image features from pretrained models, whose value often lies in representations no one can narrate simply.
-
-<PullQuote>
-The objection is not that unexplained features are safer; it is that the rule converts a heuristic for avoiding noise into a test of legitimacy the references do not provide.
-</PullQuote>
-
-Under conditions where a feature improves out-of-fold performance but resists a crisp story, the framework would discard a real signal in the name of interpretability.
+So the honest conclusion is conditional. When a feature improves out-of-fold performance but cannot be explained simply, the rule would discard a possible signal in the name of interpretability — a real cost. When the feature belongs to a hand-curated calendar that no ablation supports, the rule saves the model from a story it cannot check. The evidence available decides which situation you are in, which is why the ablation, not the intuition, gets the last word.
 
 ## References & Further Reading
 
-- Max Kuhn and Kjell Johnson, 2019. [Feature Engineering and Selection: A Practical Approach for Predictive Models](https://bookdown.org/max/FES/) — The closest thing to a reference text on feature construction, resampling, and selection.
-- scikit-learn developers, 2026. [Common pitfalls and recommended practices (scikit-learn)](https://scikit-learn.org/stable/common_pitfalls.html) — Data leakage, overfitting, and preprocessing mistakes that quietly inflate reported accuracy.
-- scikit-learn developers, 2026. [Cross-validation: evaluating estimator performance (scikit-learn)](https://scikit-learn.org/stable/modules/cross_validation.html) — Time-series splits and the validation design that keeps a backtest honest.
+- Max Kuhn and Kjell Johnson, 2019. [Feature Engineering and Selection: A Practical Approach for Predictive Models](https://bookdown.org/max/FES/) — predictor representation, resampling and selection in one open reference.
+- scikit-learn developers, 2026. [Common pitfalls and recommended practices](https://scikit-learn.org/stable/common_pitfalls.html) — data leakage and the rule about information unavailable at prediction time.
+- scikit-learn developers, 2026. [sklearn.model_selection.TimeSeriesSplit](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html) — expanding splits and the `gap` parameter for delayed labels.
+- [BTC Monthly ML case study](https://novandri.com/projects/btc-monthly-ml) — the release-dated panel, information sets and D25 ablation behind every source-reported figure above.
+- [Source repository: novanr511/btc-monthly-close-prediction](https://github.com/novanr511/btc-monthly-close-prediction) — reproducible outputs, including the feature and ablation files.

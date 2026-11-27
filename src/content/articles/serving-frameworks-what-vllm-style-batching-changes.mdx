@@ -1,99 +1,73 @@
 ---
 title: "Serving Frameworks: What vLLM-Style Batching Changes"
-description: "A serving framework is where throughput becomes real. Read continuous batching and paged memory, a worked example, and what still needs tuning."
-date: 2026-11-17
+description: "Continuous batching and paged KV memory change serving throughput, not model quality. Source-reported results, a worked utilisation example, and the limits of a framework."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - LLM
-  - Infrastructure
-  - Performance
-  - Engineering
+  - Machine Learning
+  - Evaluation
+  - Web Performance
 ---
 
-<Lead>
-A model's architecture sets the upper bound on serving performance; the serving framework determines <Mark>how much of that bound you reach</Mark>. Two ideas from vLLM — continuous batching and paged attention memory — changed the practical throughput of LLM serving without changing the models themselves.
-</Lead>
+I do not operate a serving framework, and I have not measured throughput on one. There is no latency log, no GPU-utilisation capture and no request-length distribution from my own deployment here. The one first-hand artifact I can describe is this site's `llms-full.txt` route, which turns curated MDX into plain text at build time; it shows where a generation step can sit, not how fast a model serves. The performance figures below are reported by their authors, and the worked example is labelled ASSUMED or DERIVED.
 
-**Direct answer:**
+## What does a serving framework actually change?
 
-<KeyPoint>
-Continuous batching replaces fixed batches with dynamic scheduling as requests finish, and paged memory allocates KV-cache space in blocks rather than contiguous reservations.
-</KeyPoint>
+A serving framework changes scheduling and memory management around a fixed model, not the model's outputs. Continuous batching admits a new request the moment a slot frees; paged attention stores the KV cache in blocks instead of one contiguous reservation. Both raise hardware utilisation without altering tokens.
 
-The vLLM paper reports substantial throughput improvements from these changes. The boundary: a framework improves hardware utilisation; it cannot fix a model that is too large for memory or a workload whose latency target is incompatible with batching.
+The model, its precision and the hardware set the ceiling. The framework decides how much of that ceiling a deployment reaches. That distinction matters when a result is reported: a throughput gain from scheduling is not a better model, and it cannot be cited as one. Both techniques are exact. They change which work runs when and where bytes live, not the arithmetic of the attention operation, so the output distribution is preserved. The trade-off is operational complexity instead of output quality — a framework is another component to configure, upgrade and watch.
 
-<Figure src="/images/articles/inline/serving-frameworks-what-vllm-style-batching-changes-1.png" alt="A four-step flow: schedule dynamically, allocate KV in blocks, measure utilisation, then tune the workload." caption="Conceptual: continuous batching and paged memory. The benefits of continuous batching grow with length variance." />
+## How does continuous batching keep hardware busy?
 
-## Two mechanisms
+Static batching groups requests and waits for the slowest member before starting the next group, so finished slots sit idle. Continuous batching replaces the fixed group with a scheduler that refills any slot as soon as its request completes. Idle time becomes capacity for queued work.
 
-**Continuous batching.** In static batching, a group of requests is processed together and the next group waits for all of them to finish. Short requests wait for long ones. Continuous batching admits new requests as soon as a slot frees, keeping the hardware busy and reducing the tail caused by stragglers.
+Autoregressive decoding is memory-bandwidth bound: each step reads the growing KV cache, and a short request that finishes early cannot release the accelerator on its own while its batch-mates continue. The scheduler works at the granularity of a decoding step rather than a whole batch, which is why length variance is the lever. This also exposes a precondition that is easy to skip: the gain needs a queue to draw from. A low-traffic service with no waiting requests gains little, because there is nothing to admit into the freed slot. Admission has a failure mode too. If new requests are accepted faster than caches can be held, the scheduler must preempt or swap work, and that policy is part of the framework's cost rather than a free consequence of batching. The wider throughput-versus-latency trade is set out in [Batch Inference Economics](/articles/batch-inference-economics-throughput-vs-latency).
 
-**Paged memory.** The KV cache grows during generation, and reserving a contiguous block for the maximum possible length wastes memory. Paged attention allocates fixed-size blocks on demand, like virtual memory in an operating system, so memory is used by tokens that actually exist. The KV-cache article covers the memory pressure this relieves.
+## How does paged attention reduce KV-cache waste?
 
-Three consequences follow:
+A KV cache grows with each generated token. Reserving one contiguous block for the maximum possible length wastes space that may never be used, and fragmentation blocks new admissions. Paged attention allocates fixed-size blocks on demand, so memory tracks tokens that actually exist.
 
-- **Higher throughput** from better utilisation.
-- **Less memory waste**, allowing more concurrent requests on the same hardware.
-- **No change to outputs** — these are scheduling and memory techniques, not approximations.
+The idea is borrowed from virtual memory in an operating system: logical sequences see contiguous storage while the allocator places physical blocks wherever they fit. The paper also describes sharing of cache blocks within and across requests, which reduces duplication when sequences have common prefixes. Those are mechanistic descriptions attributed to the source, not effects I observed. The practical coupling is what matters for a decision: memory freed by block allocation allows more sequences to be resident, and continuous batching is what turns those extra slots into work. The two mechanisms reinforce each other rather than adding independently.
 
-## A worked example of utilisation
+## What did the vLLM paper report?
 
-The following is hypothetical and illustrative.
+Kwon and colleagues report that vLLM reaches two to four times the throughput of FasterTransformer and Orca at the same latency, with near-zero KV-cache waste. The gain grows with longer sequences, larger models and more complex decoding. Those are the authors' measurements, not mine.
 
-A server has enough memory for 40 concurrent sequences at an average context length. Under static batching with a fixed batch of 8, a request that finishes early holds its slot until the longest request in the batch completes. If lengths vary from 200 to 2,000 tokens, average utilisation may be 50% because slots sit idle waiting.
+The work appeared at SOSP 2023 and is registered as arXiv:2309.06180. The qualifier is load-bearing: the comparison is at the same level of latency, so it is not a case of buying throughput with slower responses. The baselines were the state of the art in 2023, which makes the result a demonstration that memory management was a real bottleneck then; it is not a floor that every current stack must clear. Every number in this paragraph is source-reported and traces to the registered paper. I did not reproduce the experiment, and this article offers no throughput figure of my own.
 
-With continuous batching, <Mark>each finished slot is immediately filled</Mark>. Utilisation rises toward 90%, and effective throughput nearly doubles on the same hardware. Paged memory contributes by fitting more active sequences in the same memory budget, since it allocates for actual tokens rather than reserved maximums.
+## What does a worked utilisation example show?
 
-Three lessons follow:
+An ASSUMED eight-slot static batch of four short and four long requests leaves short slots idle after step 200 until step 2,000. DERIVED: 7,200 of 16,000 slot-steps are wasted, so utilisation is 55 percent. Refilling those slots is the mechanism; no throughput was measured here.
 
-1. **The gain comes from scheduling**, not from a faster model.
-2. **Length variance is the lever** — uniform requests gain little; mixed workloads gain a lot.
-3. **Memory management and batching interact** — more available memory permits more concurrent sequences, which continuous batching can exploit.
+The arithmetic is deliberately small enough to check. ASSUMED: all eight requests start together; four finish after 200 decoding steps and four after 2,000; every occupied slot is counted whether it is doing useful work or waiting. DERIVED: capacity is eight slots times 2,000 steps, or 16,000 slot-steps. Useful work is four times 200 plus four times 2,000, or 8,800. The remaining 7,200 idle slot-steps are 45 percent of capacity. With continuous batching those steps can be filled, but only if requests are waiting — DERIVED from the same assumption, a queue empty at step 200 produces no gain. The negative case is the useful one: make all eight lengths equal and static batching has no stragglers, so the lever disappears. A second precondition is memory: the extra waiting requests can only be admitted if their caches fit alongside the existing ones, which is where block allocation matters. Change the ASSUMED slot count or length mix and the percentage moves — the calculation is a way to see which inputs dominate, not a prediction. This toy is arithmetic, not the source's two-to-fourfold result.
 
-## Measuring the gain
+## What can a framework not fix?
 
-A serving framework's benefit is empirical for your workload. Three measurements matter:
+It cannot fit a model whose weights and active caches exceed memory, meet a latency target shorter than the model's own decode time, or remove the need to tune batch limits and precision. It is also a dependency: an upgrade can change behaviour.
 
-**Throughput at a fixed latency target.** Compare requests per second while holding the tail latency constant. A framework that doubles throughput at the same latency is a real gain; one that does so by tripling latency is a different trade, as the batching-economics article explains.
+Memory has to hold weights and live caches simultaneously, so a model that does not fit is a hardware or quantisation decision before it is a scheduling one. Latency has a floor set by the model and hardware; a scheduler rearranges work but cannot make a single decoding pass faster. The right configuration remains empirical and workload-specific, which is why a benchmark on synthetic uniform traffic can mislead. The counterargument deserves weight: for a team that does not host models, managed APIs make the whole question moot. Self-hosting is the precondition that gives a serving framework relevance.
 
-**Memory utilisation.** Track how much of the available memory is actually used by active sequences. Paged memory should raise this figure, especially with mixed request lengths.
+## What would I need to measure before trusting one?
 
-**Tail behaviour under bursts.** Steady-state throughput can hide poor behaviour when arrivals spike. Measure the 95th and 99th percentile latency during bursts, which the observability article recommends.
+Compare requests per second at a fixed tail-latency target on your own request-length distribution, then check memory headroom and p95 and p99 latency under bursts. I have not run that comparison. The `llms-full.txt` route I built is a build-time artifact, not a serving benchmark.
 
-Run the comparison on representative traffic — real request lengths and arrival patterns — not a synthetic uniform load.
+That route reads article and case-study bodies from the filesystem, strips frontmatter, emits plain markdown and returns with a cache header of `public, max-age=0, s-maxage=86400, stale-while-revalidate=604800`. It is prerendered during the build, so the generation sits outside the request path. That is a first-hand description of where a generated artifact can live and what it costs structurally — storage and invalidation rather than per-request computation. It says nothing about how a model serves traffic. Even here the trade is not free: moving generation into the build means the document must be rebuilt when a source changes, and a stale artifact is a correctness problem rather than a latency one. The same shape of question applies to a serving framework — which work was moved out of the hot path, and what now has to be kept consistent. A real check would be:
 
-<Trap>
-The benefits of continuous batching grow with length variance, so a uniform test will understate them.
-</Trap>
+1. Record the request-length distribution, because uniform traffic hides the gain.
+2. Hold tail latency fixed, then compare throughput across frameworks.
+3. Measure memory headroom for weights plus active caches under concurrency.
+4. Watch p95 and p99 during bursts, not just steady-state averages.
+5. Pin the version and repeat the check after any upgrade.
 
-## What the framework does not solve
+For a different way to buy speed without changing outputs, see [Speculative Decoding](/articles/speculative-decoding-how-draft-models-speed-up-inference).
 
-**It cannot make an oversized model fit.** Total memory still has to hold weights and active caches, as the GPU article explains.
+## What do these sources not establish?
 
-**It cannot meet an incompatible latency SLO.** If the workload needs a response in 20 ms and the model needs 40 ms per pass, scheduling cannot close the gap, as the batching-economics article shows.
+The two-to-fourfold result is measured against 2023 systems on the authors' workloads, at matched latency. It is not a floor for every deployment. Speculative decoding's two-to-threefold result on T5-XXL is a different mechanism that preserves the output distribution, not a batching gain.
 
-**It does not remove the need for measurement.** The right configuration — batch limits, memory settings, precision — is <Mark>empirical and workload-specific</Mark>, which the observability article covers.
-
-**It is a dependency.** Serving frameworks evolve, and an update can change behaviour. Pin versions and re-evaluate, as the build-versus-buy article recommends.
-
-The counterargument — that managed APIs make serving frameworks irrelevant — is fair for teams that do not host models.
-
-<PullQuote>
-For anyone running their own inference, the framework is the difference between theoretical and actual throughput.
-</PullQuote>
-
-## A decision test
-
-1. **Measure the request-length distribution** to estimate batching gains.
-2. **Check memory headroom** for weights and active KV caches.
-3. **Choose a framework with continuous batching** if you self-host.
-4. **Tune batch limits against your latency SLO**, not for maximum throughput.
-5. **Re-evaluate precision and memory settings** on your hardware.
-6. **Pin versions** and test updates on a labelled workload.
-7. **Watch utilisation and tail latency** as operating signals.
-
-For the batching trade-off, see [Batch Inference Economics](/articles/batch-inference-economics-throughput-vs-latency); for the speculative alternative, see [Speculative Decoding](/articles/speculative-decoding-how-draft-models-speed-up-inference).
+Neither paper measures traffic shaped like yours, and neither evaluates the current framework release. The ASSUMED example above explains a mechanism; it is not evidence that any particular deployment will improve. What survives those limits is a decision rule: treat a framework as a way to reclaim wasted utilisation, keep the latency target fixed while comparing, and decline to claim a gain you have not measured. The source-reported numbers are a reason to test, not a substitute for the test.
 
 ## References & Further Reading
 
 - Woosuk Kwon et al., 2023. [Efficient Memory Management for Large Language Model Serving with PagedAttention](https://arxiv.org/abs/2309.06180) — Continuous batching and paged KV-cache memory that raise serving throughput.
-- Yani Leviathan, Diego Alvarez, Francesco Nagle, 2022. [Fast Inference from Transformers via Speculative Decoding](https://arxiv.org/abs/2211.17192) — The paper showing how a draft model proposes tokens that a target model verifies, speeding up inference without changing output distribution.
+- Yaniv Leviathan, Matan Kalman, and Yossi Matias, 2022. [Fast Inference from Transformers via Speculative Decoding](https://arxiv.org/abs/2211.17192) — The paper showing how a draft model proposes tokens that a target model verifies, speeding up inference without changing output distribution.

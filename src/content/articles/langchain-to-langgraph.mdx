@@ -1,100 +1,66 @@
 ---
-title: "From LangChain to LangGraph: Building Stateful AI Agents That Don't Fall Apart"
-description: "Why linear chains break for real agents, how LangGraph models stateful workflows, and how checkpoints, human review, and subgraphs improve reliability."
-date: 2026-11-13
+title: "From LangChain to LangGraph: When a Chain Stops Being Enough"
+description: "Why linear chains fail on long-horizon state, how graphs model state and control flow, and what checkpoints and approval gates actually buy you."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - LangGraph
-  - LangChain
-  - Agents
-  - LLM
-  - Python
+  - Machine Learning
+  - RAG
+  - Evaluation
 ---
 
-<Lead>
-LangChain was the library that made LLM apps approachable: chains, prompts, memory, all composed in a few lines. And for prototypes, it still is. But somewhere between the demo and production, most agent systems built as linear chains fall apart — not because the models got worse, but because the architecture can't express what real agent workloads need: state that survives, flow that branches, and humans who step in at the right moment.
-</Lead>
+A linear chain is a good fit for one prompt and one answer. It becomes a poor fit the moment a task needs to remember where it got to, choose between paths, or stop for a person. LangGraph expresses those needs as a state machine rather than a sequence of calls. This article is written from official documentation and one first-hand RAG tool I built; I do not operate agent frameworks in production.
 
-LangGraph is the answer that emerged from that failure mode. This article explains what actually changed, why it changed, and how to build agents on the graph model that hold up when things go wrong.
+## Why do linear chains break on long-horizon work?
 
-**Direct answer:**
+A chain has no place to keep intermediate progress, so a failure part-way through destroys the run. Real tasks also branch on results, loop back after an observation, and pause for approval before an irreversible action. Those are state and control-flow problems, not model problems. A graph makes them explicit instead of hiding them in nested conditionals.
 
-<KeyPoint>
-Linear chains are adequate for single-turn, one-tool calls but cannot cleanly express long-horizon state, branching, loops, or approval gates.
-</KeyPoint>
+The first failure mode is the long horizon: a multi-step task loses everything completed when a transient error hits, unless state is persisted. The second is branching — a tool error may need different arguments, an empty retrieval a clarifying question, low confidence an escalation. An if/else ladder becomes hardest to read exactly when reliability matters. The third is iteration: agents plan, act, observe and replan, a loop by nature, and nesting chains to imitate one buries control flow in callbacks. The fourth is the human gate. These are not model shortcomings; they follow from a data structure that cannot represent them.
 
-LangGraph models an agent as a state machine with typed state, nodes, and conditional edges, adding checkpoints and interrupts for resumability and human review. The move is justified when those failure modes appear, not for every LLM application.
+## How do state, nodes and edges model an agent?
 
-<Figure src="/images/articles/inline/langchain-to-langgraph-1.png" alt="A four-step flow: model the state, define nodes and edges, checkpoint state, then add approval gates." caption="Conceptual: state, branches and checkpoints are architecture. Linear chains handle single-turn calls, not long-horizon state and loops." />
+LangGraph describes an agent as typed state plus functions that update it. Nodes are ordinary functions that call a model or tool; edges decide which node runs next, and conditional edges make that decision from state. The loop is then a graph edge back to the model, not a while-loop buried in a callback. These are the documented primitives.
 
-## Why chains break in production
+State holds messages, intermediate results and counters in a typed structure. Each node receives the current state and returns an update to merge into it, which keeps nodes small and testable. A reducer such as `add_messages` appends rather than overwrites, so the conversation accumulates without bookkeeping. A fixed edge names its successor; a conditional edge inspects state and names a route.
 
-A chain is a straight line: prompt in, response out, maybe a tool call in between. In a demo, every run is a gentle one-turn interaction. In production, agents face conditions chains structurally cannot represent:
-
-- **Long horizon.** A real task — "research these 40 companies and draft a report" — takes dozens of steps. Any single-step failure, transient API error, or context overflow destroys the whole run, because a chain has nowhere to keep intermediate progress.
-- **Branching control flow.** Real decisions aren't linear. "If the tool returned an error, retry with different parameters; if the retrieval came back empty, ask the user; if confidence is low, escalate." An if/else ladder sprawled across a chain becomes unreadable at exactly the moment reliability matters.
-- **Loops.** Agents are inherently iterative — plan, act, observe, replan. A chain's single-pass mental model means people end up nesting chains inside chains to fake a loop, and the code starts resembling spaghetti with dependency injection.
-- **Human in the loop.** The most valuable production agents aren't autonomous; they pause for approval before consequential actions — sending an email, deleting a record, spending money. A chain has no concept of "stop here and resume later."
-
-None of these are model problems. They are all *state and control flow* problems — which is to say, they are software architecture problems, and they deserve an architecture designed for them.
-
-## The core idea: state, nodes, edges
-
-LangGraph models an agent as a **state machine**. The primitives are deliberately small:
-
-- **State** — a typed dictionary (often a TypedDict or Pydantic model) holding everything the agent knows: messages, intermediate results, retry counts. Every node receives the current state and returns *updates* to merge into it.
-- **Nodes** — Python functions that do one thing: call a tool, run an LLM step, validate output. They're ordinary functions, which makes them trivially testable.
-- **Edges** — the wiring. Fixed edges go straight to a successor; **conditional edges** are functions that inspect state and route dynamically — this is where the if/else logic lives, as a first-class, inspectable structure rather than buried code.
-
-Here's a minimal but real agent — the canonical tool-calling loop — as a graph:
+The canonical tool-calling loop shows how little code this takes:
 
 ```python
-from typing import Annotated, Literal
-from langchain_core.messages import AnyMessage
+from typing import Literal
 from langchain_openai import ChatOpenAI
 from langgraph.graph import StateGraph, START, MessagesState
 from langgraph.prebuilt import ToolNode
 
 llm = ChatOpenAI(model="gpt-4o-mini").bind_tools(tools)
 
-# State: the running conversation. `add_messages` appends
-# instead of overwriting — the core of the memory model.
 class AgentState(MessagesState):
     pass
 
 def agent_node(state: AgentState):
     return {"messages": [llm.invoke(state["messages"])]}
 
-# A conditional edge IS the control flow: inspect state, name a route.
 def should_continue(state: AgentState) -> Literal["tools", "__end__"]:
-    last = state["messages"][-1]
-    if last.tool_calls:
+    if state["messages"][-1].tool_calls:
         return "tools"
     return "__end__"
 
 builder = StateGraph(AgentState)
 builder.add_node("agent", agent_node)
 builder.add_node("tools", ToolNode(tools))
-
 builder.add_edge(START, "agent")
 builder.add_conditional_edges("agent", should_continue)
-builder.add_edge("tools", "agent")   # the loop: back to the model
+builder.add_edge("tools", "agent")
 
 graph = builder.compile()
-
-result = graph.invoke({"messages": [("user", "Book me a table for 2 at 7pm")]})
 ```
 
-That last edge — `tools` back to `agent` — is the entire point. <Mark>The agent is a loop now, not a line.</Mark> Notice what you got for free: the state accumulates across iterations, every node is a pure function you can unit-test, and the control flow ("keep calling tools until the model stops requesting them") reads like documentation rather than an accident of nested callbacks.
+The last edge, from tools back to agent, makes the agent a loop rather than a line. State accumulates across iterations, nodes stay unit-testable, and the decision to keep calling tools is a named function. The gain is inspectability: you can read the routing rule without executing the program.
 
-## Checkpointing: state that survives
+## What does a checkpointer actually buy you?
 
-The single biggest production upgrade LangGraph offers is the **checkpointer**. Attach one — backed by SQLite, Postgres, or Redis — and every superstep of the graph is persisted against a thread ID.
+A checkpointer persists the graph's state after each superstep against a thread identifier. That gives you resumability after a crash, conversation memory without a hand-built session table, and the ability to inspect an earlier state while debugging. It is a persistence primitive, not a reliability measurement: storing state does not prove the run made good decisions.
 
-What this unlocks in practice:
-
-- **Resumability.** A run that crashed at step 14 of 20 resumes at step 15. For long-running tasks, this converts "the agent died and we lost everything" into "the agent continued where it left off."
-- **Conversation memory without manual bookkeeping.** Load a thread's checkpointed state, append the new user message, invoke. Multi-turn agents across sessions stop being a bespoke "memory" subsystem.
-- **Time travel.** You can inspect or replay any past state — invaluable for debugging ("what exactly did the agent see when it decided to delete that row?").
+The official pattern attaches a saver at compile time and supplies a thread identifier on each invocation:
 
 ```python
 from langgraph.checkpoint.postgres import PostgresSaver
@@ -105,69 +71,60 @@ with PostgresSaver.from_conn_string("postgresql://...") as checkpointer:
     config = {"configurable": {"thread_id": "user-42-session-7"}}
     result = graph.invoke(
         {"messages": [("user", "Where were we?")]},
-        config,  # state for this thread is loaded and extended
+        config,
     )
 ```
 
-If you've built agents before and remember gluing a message history to a session table by hand, this is the feature that retires all of that code.
+Resumability is the obvious benefit: a failed run continues from its last saved superstep instead of restarting, which matters when steps cost tokens. Multi-turn memory stops being a bespoke subsystem — load the thread, append, invoke. Time travel lets you inspect what the agent saw before a decision.
 
-## Human in the loop, as an architecture primitive
+The first-hand artifact is a local RAG research agent I built to keep a study's narrative traceable to its files. SQLite checkpoints let a run resume; a run registry compares answers after an index change. It is a single-user tool, not a production service, and its build log records the graph as a design decision separate from the consistency checks it could actually measure.
 
-Production agents that take consequential actions — payments, deletions, emails to real customers — need approval gates. In most frameworks this is a hack. In LangGraph it's built into the graph: **interrupts**.
+## Why put a human approval gate inside the graph?
 
-You mark nodes as requiring approval (`interrupt_before=["risky_action"]`), and the graph simply pauses before executing them, checkpointing its state. Your application shows the proposed action to a human; on approval, you re-invoke the graph with the same thread ID and it continues. On rejection, you inject a rejection message into the state and the agent re-plans.
+An interrupt pauses the graph before a named node and saves state, so an application can show the proposed action to a person and resume with the same thread identifier when approved. That makes the gate structural rather than a convention in a review checklist. It does not by itself make the action safe or the judgement correct.
 
-The reason this matters beyond convenience: it means the *architecture* enforces that irreversible actions require a human, rather than a convention in your code review checklist. That difference shows up exactly once — the day someone adds a new tool and the gate is simply, structurally, still there.
+Marking a node for approval stops the graph before it, persists the pending state, and waits. On approval the application re-invokes with the same thread; on rejection it can inject a message so the agent replans. The pause is part of the graph definition, so a reader can see which actions require a person without reading the whole codebase.
 
-## What LangChain is still for
+The boundary is that a gate covers only the nodes you placed behind it. Add a tool that bypasses the marked node and the structure will not save you. A structural gate is easier to inspect than a code-review convention, but it remains configuration that someone must maintain — a guardrail that makes policy visible, not proof of enforcement.
 
-<Trap>
-A common misreading of this story: "LangChain is deprecated."
-</Trap>
+## When is a chain still the right tool?
 
-It isn't. The libraries compose:
+If the work is one model call, or one call plus one tool, a chain is simpler and enough. ReAct itself is a reason–act–observe loop that does not require a graph, and LangChain components remain useful for model clients, prompts and retrievers. The graph earns its keep when state, branching, loops or approval gates are real requirements.
 
-- **LangChain** remains the toolkit for the components: model clients, prompt templates, retrievers, tool definitions. If you're building [a RAG pipeline](/articles/rag-explained), LangChain's retrievers and loaders are still an excellent, well-integrated way to assemble it.
-- **LangGraph** is the orchestration layer for anything with state, branching, or loops — which is to say, most agents beyond single-turn demos.
-- **LangSmith** (the observability product) matters more as systems grow: trace every node, see token spend and latency per step, replay failed runs.
+The clean-break story is too tidy. Those failure modes belong to a naive linear chain, not to chains as a category — nesting chains to fake a loop is a known workaround. Shunyu Yao and colleagues described ReAct as interleaved reasoning and tool use in 2022, and that loop needs no graph library. Checkpointing and interrupts are conveniences a disciplined team could build by hand; the graph makes them inspectable.
 
-A pragmatic decision rule: if your "agent" is one LLM call plus maybe one tool call, you don't need a graph — a chain is fine, and simpler. The moment you have a loop, multi-step state, or a human gate, reach for LangGraph.
+LangChain still supplies model clients, prompts, loaders and retrievers. For assembling the retrieval side, see [RAG explained](/articles/rag-explained). The division is practical rather than doctrinal — components for the pieces, a graph for control flow when control flow becomes complicated.
 
-## Patterns that make agents reliable
+## What does a worked refunds example show?
 
-Beyond the primitives, there are graph patterns worth knowing by name:
+The following is hypothetical and illustrative, with assumed numbers, not a system I built or measured. Assume an agent that processes refunds: it retrieves an order, checks policy, and may issue a credit. Three graph features map to three failure modes: a conditional edge for empty retrieval, a checkpointer for mid-run failure, and an interrupt before the credit node.
 
-- **ReAct** — the reason–act–observe loop above. The default agent topology; nearly everything else composes with it.
-- **Plan-and-execute** — a planner node produces a task list; an executor node runs tasks one at a time; a replanner node revises the plan after each result. Better for long tasks because the plan acts as a compass the agent can return to when a step fails.
-- **Supervisor / multi-agent** — a supervisor node routes between specialized sub-agents (retriever-agent, writer-agent, reviewer-agent). The payoff is context isolation: each sub-agent's context window stays focused instead of accreting everything.
-- **Reflection** — after drafting, a critic node reviews the output against criteria, and the graph loops back to revise. Costs tokens, buys correctness on high-stakes outputs.
+Assume a batch of forty refund requests, a figure chosen for illustration and not measured. The workflow is a reason–act–observe loop with typed state and a conditional edge. When retrieval returns nothing, the edge routes to a clarifying question rather than letting the model invent an order. Every superstep is written to a checkpointer, so if the third-party order API fails on, say, request twelve — again assumed — the run resumes from the last saved state instead of restarting the batch.
 
-And some engineering discipline that applies regardless of topology:
+The credit node sits behind an interrupt: approval shows the amount and order to a person, and only a resume with the same thread lets it execute. A recursion limit bounds the loop so retries cannot spend indefinitely. In this imagined case the failure costs one step, and the gate survives a new tool because the node arrangement has not changed. None of these figures are measured results.
 
-1. **Bound every loop.** A `recursion_limit` on the graph — <Mark>an unbounded agent loop is a bill generator</Mark>.
-2. **Make nodes pure and small.** If a node does "several things," it's two nodes. Testability comes free from the architecture if you respect it.
-3. **Keep state minimal and typed.** State is your agent's working memory; everything in it should be data the graph actually needs to route or resume.
-4. **Trace from day one.** Wire up observability before the first incident, not after.
+## What can't this article tell you about production agents?
 
-## The takeaway
+It cannot tell you that graphs are more reliable in production, because I have not operated one there. The mechanisms here are source-reported from official documentation; the worked numbers are assumed. The first-hand artifact is a local RAG tool whose own log separates design decisions from measured consistency checks, and it makes no claim about production behaviour.
 
-The move from chains to graphs mirrors a story every web developer already knows: from spaghetti scripts to frameworks with explicit state and routing. LangGraph is that same maturation, applied to agents — state as a first-class concept, control flow you can read, persistence you didn't have to build, and humans wired into the loop by design.
+The vocabulary borrows from reliability engineering, but a checkpoint is not an uptime guarantee, an interrupt is not a compliance control, and a graph is not a test suite. Official documentation describes what the primitives do; it does not show that systems built with them fail less in real traffic. Claims about production reliability need production measurements, and none are offered here.
 
-Start with the minimal tool-calling loop above, add a checkpointer the day you need multi-turn memory, add interrupts the day your agent touches anything irreversible. Build up exactly as fast as your failure modes demand, and no faster.
+The reading list is background, not evidence for the architecture here. Timo Schick and colleagues wrote about Toolformer, models learning to call APIs — context for tool use, not a framework benchmark. Nils Reimers and Iryna Gurevych introduced Sentence-BERT, the bi-encoder behind semantic retrieval. The local RAG tool deliberately used lexical BM25 and TF-IDF with reciprocal rank fusion, a design decision for a literal-heavy corpus, not a finding that embeddings are worse. For the build log, see the [RAG research agent](/projects/rag-research-agent); for the study, see [BTC Monthly ML](/projects/btc-monthly-ml).
 
-## A worked example
+## What test can you run before adding a graph?
 
-The following is hypothetical and illustrative. Consider an agent that processes support refunds: it retrieves an order, checks policy, and may issue a credit. Three checks map the failure modes to graph features. First, the workflow is built as a ReAct-style loop with typed state and a conditional edge, so an empty retrieval routes back to a clarifying question rather than crashing the run. Second, a Postgres checkpointer is attached under a thread ID, so a failure partway through a long batch resumes from the last superstep instead of restarting. Third, the credit-issuing node sits behind an interrupt, pausing for human approval before any irreversible action. In this imagined case a transient API error costs one step rather than the whole run, the approval gate survives a new tool being added, and the loop is bounded by a recursion limit so it cannot become a bill generator. The move to a graph is justified by those failure modes, not by fashion.
+Write down the failure you expect: a lost run, a branch that needs a decision, a loop, or an action that needs approval. If none of those apply, keep the chain. If one does, build the smallest graph that exhibits it, add a checkpointer only when you need to resume, and put irreversible nodes behind an interrupt.
 
-For an applied agent that uses LangGraph with SQLite checkpoints and an investigate node when accuracy regresses, see the [BTC Monthly ML case study](/projects/btc-monthly-ml).
+A short decision test keeps the complexity honest:
 
-## A counterargument
+1. State the failure mode in one sentence, with the condition that triggers it.
+2. Check whether a chain plus a try/except and a function call would handle it. If so, stop here.
+3. Model only the state the graph needs to route or resume; keep everything else out of it.
+4. Add a checkpointer when a lost run would be costly, and choose the store to match the deployment.
+5. Add an interrupt for actions you would be unwilling to let run unattended.
+6. Bound every loop so a retrying node cannot spend indefinitely.
 
-Reasonable critics could argue the piece sets up a straw version of chains. Its later sections concede that a one-call agent is fine as a chain and that LangChain components compose into RAG pipelines, while ReAct - the cited work by Yao and colleagues on interleaved reasoning and tool use - is a loop that need not require a graph. The four failure modes are real, but they are features of a naive linear chain, not of chains as a category; the article notes people nest chains to fake loops. Checkpointing and interrupts are conveniences, yet the claim that architecture alone enforces human gates understates what a code-review convention can do.
-
-<PullQuote>
-The move to graphs is one of degree, not the clean break the opening suggests.
-</PullQuote>
+Start with the minimal tool-calling loop, add persistence when you need multi-turn memory, and add an approval gate when the agent touches something irreversible. Build only as fast as the failure modes demand.
 
 ## References & Further Reading
 

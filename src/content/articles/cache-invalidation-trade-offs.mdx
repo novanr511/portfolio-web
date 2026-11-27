@@ -1,88 +1,101 @@
 ---
-title: "Cache Invalidation Trade-Offs"
-description: "A cache saves time until it serves stale data. Read how invalidation strategies map to freshness decisions, a worked example, and where a purge stops being a fix."
-date: 2026-11-18
+title: "Cache Invalidation Is a Freshness Contract"
+description: "Invalidation is a freshness contract, not a cache fix. Purge, short TTL, versioned URLs and stale-while-revalidate against real headers, with no latency measurements."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Technology
-  - Method
-  - Caching
-  - Verified
+  - Technical SEO
+  - Crawlability
+  - Web Performance
 ---
 
-<Lead>
-Caching stores a copy of data so the next request is faster, but that copy becomes wrong the moment the source changes. The Wikipedia entry on cache invalidation describes the act of declaring stored copies invalid so they can be refreshed, and the entry on content delivery networks describes the distributed edge servers that hold many such copies. The real problem is that teams treat invalidation as an afterthought, then discover that the mechanism they chose fixes how much staleness they can tolerate.
-</Lead>
+I treat cache invalidation as a contract decision on my own site, novandri.com. The rules below come from the Cache-Control values this site served on 22 November 2026 and from how the llms-full.txt endpoint is assembled at build time. They are engineering choices about how long a copy may lag behind its source, not observed performance results. I took no latency, traffic, or hit-rate measurements, so nothing here claims anything got faster.
 
-**Direct answer:** Invalidation is a decision about how much staleness is acceptable, not a switch that makes a cache correct. Time-based expiry, explicit purging, and versioned keys each trade freshness against cost and complexity. Pick the strategy that matches the data's rate of change, and accept that a purge is a blunt instrument with a real price.
+## What does invalidation actually decide?
 
-**Delta:** This article adds a claim-status table and a strategy-to-decision test beyond the sources: it maps each invalidation approach to a freshness decision, with claim status explicit.
+Invalidation decides how much staleness a system will tolerate, not whether a cache is correct. Every stored copy carries an implicit promise about freshness, and the invalidation rule is what keeps that promise honest. Without such a rule, a cache drifts away from its source while every request still looks fast.
 
-## The mechanism
+A single object can exist in several places at once: a browser, a shared cache, and intermediate proxies. A change at the origin does not propagate by itself. Each layer holds its own copy under its own rule, so a decision about invalidation is really a decision about which of those layers you are willing to leave behind for a while.
 
-Cache invalidation, as the reference entry describes it, is the process of declaring cached data no longer valid so it can be refreshed or evicted. Caching works by <Mark>trading correctness risk for speed</Mark>: serving a stored copy avoids a slower trip to the source.
+The useful output of a review is a stated freshness tolerance per data class, then a mechanism that meets it. A team that cannot say how stale a given object may be will default to whichever mechanism was easiest to implement last time.
 
-<KeyPoint>
-The practical consequence is that every cache carries an implicit promise about how fresh its copies are, and invalidation is the mechanism that keeps that promise honest.
-</KeyPoint>
+## When is an explicit purge the right tool?
 
-Without a rule for when a copy becomes invalid, a cache silently drifts away from its source while every request still appears fast.
+A purge removes a known object on demand, so it fits cases where you know exactly which bytes changed and when. Its price is a map of every copy that must be cleared. That map is itself a system to maintain, and it is rarely complete across browsers, shared caches, and intermediate proxies.
 
-<Figure src="/images/articles/inline/cache-invalidation-trade-offs-1.png" alt="Three ways a cache entry becomes stale: TTL expiry, an explicit invalidation event, or a changed versioned key." caption="Conceptual: invalidation by time, by event, or by key version." />
+The other cost is load. When a broad purge clears a popular object, the requests that were being absorbed at the edge can arrive at the origin together. A purge is a timed operation, not just a triggered one; staging matters as much as correctness.
 
-A content delivery network, the other reference entry explains, is a distributed set of servers that deliver content to users based on location, reducing latency and origin load by serving cached copies from edge nodes. This multiplies the invalidation problem, because one logical object may exist in many places at once. A change at the origin does not propagate by itself, so a purge or expiry rule must reach every edge that holds the object. The consequence is that invalidation cost grows with distribution, and a strategy that works for a single in-process cache may not survive a CDN.
+A purge also only manages copies. If the origin publishes a wrong value, a clean purge distributes that wrong value faster and to more places. Freshness and accuracy are different properties, and an invalidation event cannot supply the second.
 
-The sources describe the need for invalidation but do not prescribe one strategy. Common approaches include time-to-live expiry, explicit purging, and <Mark>versioned or content-addressed keys</Mark>. Time-based expiry bounds staleness without tracking individual objects, but it keeps serving old copies until the timer fires. Explicit purging removes a known object on demand, but it requires knowing which objects changed. Versioned keys sidestep invalidation by making a new version a new key. The mapping from approach to decision is a synthesis and is marked inferred.
+## When does a short lifetime beat a purge?
 
-The output of a cache design review is <Mark>a stated freshness tolerance per data class</Mark> and an invalidation rule that meets it. That statement is the decision instrument. A team that cannot say how stale a given object may be cannot choose between expiry, purging, and versioning, and will default to whichever is easiest to implement.
+A short lifetime bounds staleness without tracking individual objects, which suits data that changes often but tolerates a bounded lag. The cost is paid on every request rather than at the moment of an edit. On this site robots.txt is served with `public, max-age=0, must-revalidate`, a zero freshness window with revalidation.
 
-## A worked example
+That response was captured on 22 November 2026 as HTTP/2 200, with an etag, an age value, and `server: Vercel`. The etag gives the origin something to compare against, so a conditional request can return a small "not modified" answer. Those fields support revalidation; they are not freshness directives themselves.
 
-The following is hypothetical and illustrative. A product team caches a pricing page behind a CDN and reviews its invalidation strategy after a price change reaches some users late. Three checks frame the review. First, what is the maximum staleness the business will tolerate for a published price? Second, how many edge locations hold the object, and does the chosen purge reach all of them? Third, can the object be given a versioned key so a change becomes a new URL instead of an invalidation event? The review concludes that a one-hour expiry is acceptable for marketing copy but not for price, so the team adopts versioned asset keys for price data and keeps expiry for the rest. The outcome is a per-data-class decision, not a claim that all staleness disappears. The counts and pages are hypothetical; the verification method is the contribution.
+A zero lifetime is not the same as no caching. The file can still be stored and reused, but a cache that reuses it must check first. This is a conservative contract for a file that is small and must reflect the current crawler rules, and it keeps the decision visible in one header line.
 
-## Evidence status
+## What do versioned URLs change?
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| Cache invalidation declares stored copies invalid so they can be refreshed | `source-reported` | Wikipedia: Cache invalidation | 2026-11-18 | Article definition revised |
-| CDNs serve cached copies from distributed edge servers to reduce latency | `source-reported` | Wikipedia: Content delivery network | 2026-11-18 | CDN architecture guidance changes |
-| Choosing an invalidation strategy by freshness tolerance improves decisions | `inferred` | Derived from the sources | 2026-11-18 | Data change rate or architecture changes |
+A versioned URL turns an edit into a new object rather than an invalidation event. If the bytes change, the name changes, and no existing copy ever goes stale. That removes the purge problem entirely, but it moves the work into build conventions and deployment: every reference must point at the new name.
 
-The first two rows are factual descriptions from the reference entries and should be rechecked when those entries change. The third is an inference, because neither source defines a strategy-selection workflow. Recheck it when the rate of change in the data or the shape of the distribution changes.
+This option does not fit llms-full.txt. Its URL is stable, and the file is assembled from curated article and case-study bodies at build time under Cache Components. An edit to a prose body therefore needs a rebuild to be visible, and there is no per-edit URL to switch to. Versioning would require changing how the file is published, not just how it is expired.
 
-## What it cannot do
+That is the trade: versioning is strongest when the build can mint a new name, and weakest when the contract is tied to a fixed, well-known path. Choosing it late is a build change rather than a header change.
 
-Cache invalidation does not make data correct at the source. It only manages copies. If the origin publishes a wrong value, a perfect purge distributes that wrong value faster and to more places. The reference entries describe mechanisms for refreshing stored copies, not for validating what is stored in the first place. A team that treats a clean invalidation policy as a correctness guarantee has confused freshness with accuracy, and the confusion is expensive because the cache makes the error look fast rather than wrong.
+## How does stale-while-revalidate fit?
 
-The hidden cost is operational load. Explicit purging requires a map of which objects changed and a path to every edge that holds them, and that map is itself a system to maintain. Time-based expiry avoids the map but pays in stale windows. Versioned keys shift work onto build and naming conventions. Each option moves cost rather than removing it, and the cost is rarely visible in a latency dashboard, which is why teams underestimate it until an incident forces a purge under pressure.
+It lets a shared cache serve a stale copy while it fetches a replacement in the background. The llms-full.txt response sets `public, max-age=0, s-maxage=86400, stale-while-revalidate=604800`. Browsers must check each reuse, shared caches reuse for one day, and a copy older than a day can still be served for up to seven days during refresh.
 
-<Trap>
-A common failure mode is the thundering herd.
-</Trap>
+Before the 22 November change, that file was assembled on each request from roughly 7 MB of plain text and carried no cache header at all. Every fetch repeated the work. The new header does not change the assembly code or the content; it changes who is allowed to reuse the result and for how long.
 
-When many copies expire at once, or a broad purge clears a popular object, requests collapse onto the origin at the same instant. The CDN entry explains how edge caches absorb load, and losing that absorption for even a moment can overwhelm the source. Successful invalidation is therefore timed and staged, not simply triggered, and a policy that ignores load symmetry can turn a freshness fix into an availability problem.
+The header is a decision, not a discovery. One day of shared reuse and seven days of stale service express a willingness to let a shared copy lag behind an edit. Whether the change helped any visitor is a question for measurement, and none was taken. The directive vocabulary is covered in more detail in [Cache-Control as a Contract: What Each Directive Costs](/articles/cache-control-headers-costs-explained).
 
-There is a boundary around what invalidation can express. It cannot tell a team which data deserves freshness, only how to enforce a choice once made. That judgment is a business decision about the cost of a stale price versus the cost of a purge. Nor does a purge guarantee that intermediate caches, browsers, or client libraries have released the old copy, because each layer may hold its own copy with its own rule. A CDN purge is only one layer in a chain.
+## Which strategy fits each resource?
 
-Because data and architecture change, the mapping needs periodic review. Each data class should carry its freshness tolerance and a recheck condition, so a future reviewer can tell why expiry was chosen for one object and versioning for another. Without that record, invalidation rules accrete, and no one can say which are deliberate and which are leftovers from a past incident.
+Start from two questions: can a new version get a new URL, and how long may a copy lag behind the source? The table below maps each answer to a mechanism and names the cost you accept. It is a decision aid derived from the code choices above, not a set of measured outcomes.
 
-<PullQuote>
-The counterargument that a short global expiry is fair for simple sites is incomplete when data changes at different rates or copies live at many edges.
-</PullQuote>
+| If the resource… | Prefer | The contract you accept | Cost when the choice is wrong |
+| --- | --- | --- | --- |
+| Is built once and named by its content | Versioned URL, long lifetime | A change gets a new name, so no copy goes stale | Build and reference conventions must stay correct |
+| Has a stable URL and changes rarely | Short lifetime with revalidation | Every reuse is checked against the origin | More validation traffic; slower if the origin is slow |
+| Is costly to assemble but stable | s-maxage plus stale-while-revalidate | Shared caches reuse; older copies may be served briefly | An edit can lag by the shared lifetime |
+| Needs an immediate correction | Explicit purge | Known copies are cleared on demand | The copy map is incomplete; a broad purge spikes origin load |
+| Is private to one visitor | private or no-store | No shared copy holds the response | Shared reuse is lost by design |
 
-## A decision test
+The llms-full.txt header fits the third row and robots.txt fits the second. Neither was validated against traffic data. They are consistent with how often each resource changes, which is the most the observations support.
 
-1. Classify data by how costly staleness would be.
-2. State a maximum freshness window per class.
-3. Inventory where copies live, including edges and browsers.
-4. Choose expiry, purging, or versioning for each class.
-5. Check that the purge path reaches every relevant copy.
-6. Stage invalidation to avoid a simultaneous origin load spike.
-7. Record the rationale and a recheck condition per decision.
+## What does a too-long lifetime cost?
 
-Invalidation is a trade among freshness, cost, and complexity, and the right point depends on the data. The test forces a freshness decision before a mechanism is chosen, so a purge is not mistaken for a correctness fix and a global timer is not mistaken for a policy.
-For further reading, see [Decision Memos That Survive Review](/articles/decision-memos-that-survive-review).
+A long lifetime saves the most work right up to the moment a correction must appear. With the llms-full.txt header, a prose edit can take up to a day to reach a shared copy, and the stale window extends the period when an older copy may still be served. That is the price of not reassembling it on every request.
+
+The cost appears in three forms. Operationally, a purge needs a list of the caches holding the copy, which is rarely complete for shared and intermediate layers. Architecturally, a long lifetime is only safe when URL versioning exists, and adding it later changes the build. User-facing, a shortened lifetime returns work to the origin at peak times.
+
+None of these effects was measured on this site. They follow from how caches honour freshness, not from a before-and-after comparison. A long lifetime can be the right choice; the point is that it is chosen in the header rather than inherited by accident.
+
+## What does a too-short lifetime cost?
+
+A zero lifetime is not a correctness upgrade; it moves work back toward the origin. `max-age=0` on robots.txt means a cache reusing the file must check it first. The etag makes that check cheap, but it still costs a round trip. Without a shared cache to absorb repeats, the assembly cost would return on every request.
+
+Revalidation also assumes the origin can answer validation requests quickly. A policy that looks careful on paper becomes slow when the origin is slow, and shortening a lifetime globally raises work at the same moment traffic may be highest. Too-short and too-long are both costs, not a safe default and a risky one.
+
+A short lifetime does not make staleness vanish either. It bounds how long a copy can be reused without checking, and mechanisms such as stale-while-revalidate can still serve an older copy during the refresh. The contract is always a tolerance, never a guarantee of immediacy.
+
+## What can invalidation not tell you?
+
+It cannot make the source correct, reach every layer that holds a copy, or prove a speed change. A clean purge distributes a wrong origin value faster and wider. Browsers and intermediate proxies keep their own rules, so a purge at one layer is not a global reset. Any latency claim needs measurement, and none was taken here.
+
+It cannot choose which data deserves freshness, either. That is a decision about the cost of a stale value versus the cost of a purge, and the mechanism only enforces a choice once made. For the AI-facing files on this site, the broader question of how those formats are governed is separate from how long a copy may be reused; see [llms.txt, robots.txt and IETF drafts, sorted by evidence](/articles/llms-txt-robots-txt-and-ietf-drafts-sorting-ai-file-formats-by-evidence).
+
+## Should I record the decision with a recheck date?
+
+Yes. A lifetime chosen for today's build process can become wrong after a deployment change. Note the resource, the directives, the change frequency that justified them, and what would make them wrong. On this site the trigger for llms-full.txt would be a change in how the file is assembled; for robots.txt it would be a move off the current edge.
+
+A short note alongside the configuration is enough. The value is not documentation for its own sake but the ability for a later reviewer to tell a deliberate decision from a default copied once and forgotten. Invalidation rules accumulate quietly, and without a date and a reason, no one can say which ones still reflect the system they describe.
 
 ## References & Further Reading
 
-- Wikipedia contributors, 2026. [Cache invalidation - Wikipedia](https://en.wikipedia.org/wiki/Cache_invalidation) — Keeping cached data consistent with source data.
-- Wikipedia contributors, 2026. [Content delivery network - Wikipedia](https://en.wikipedia.org/wiki/Content_delivery_network) — How distributed delivery affects the loading of web resources.
+- IETF, [RFC 9111: HTTP Caching](https://www.rfc-editor.org/rfc/rfc9111.html) — normative definitions of freshness, validation, and cache-control directives.
+- MDN Web Docs, [Cache-Control header](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control) — directive reference with browser-oriented examples.
+- Google, [HTTP caching](https://web.dev/articles/http-cache) — practical treatment of private and shared cache lifetimes.
+- Cloudflare Docs, [Purge cache](https://developers.cloudflare.com/cache/how-to/purge-cache/) — what an explicit purge can and cannot clear at the edge.

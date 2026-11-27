@@ -1,223 +1,83 @@
 ---
 title: "Core Web Vitals: Diagnose LCP, INP, and CLS"
-description: "A developer's guide to Core Web Vitals: diagnose LCP, INP, and CLS, understand CrUX field data vs Lighthouse lab scores, and fix real user performance bottlenecks."
+description: "A symptom-to-cause decision tree for LCP, INP, and CLS — and why field data, not a Lighthouse score, decides which fix matters."
 date: 2026-11-13
+updated: 2026-11-22
 tags:
   - Technical SEO
-  - Core Web Vitals
-  - Performance
-  - User Experience
+  - Web Performance
+  - Crawlability
 ---
 
-<Lead>
-For years, measuring web performance meant tracking generic metrics like "Page Load Time" or "DOMContentLoaded." These legacy metrics failed to capture the actual user experience: a page could trigger `window.onload` while remaining a blank white screen, or load visibly while freezing the browser interface whenever a user attempted to click a button.
-</Lead>
+Core Web Vitals are three user-centred thresholds — LCP at 2.5 seconds, INP at 200 milliseconds, CLS at 0.1 — judged at the 75th percentile of real Chrome users over a rolling 28 days. Diagnosis means matching a symptom to a cause, then confirming the fix in field data instead of a Lighthouse score.
 
-To bridge the gap between technical network events and real human perception, Google introduced **Core Web Vitals (CWV)**.
+## What is the difference between field data and lab data?
 
-**Direct Answer:** Core Web Vitals are three standardized user-centric metrics: **Largest Contentful Paint (LCP)** measures loading velocity (target: ≤ 2.5s), **Interaction to Next Paint (INP)** measures interaction responsiveness (target: ≤ 200ms), and **Cumulative Layout Shift (CLS)** measures visual stability (target: ≤ 0.1). Google evaluates compliance at the **75th percentile of real users over a rolling 28-day window** via the Chrome User Experience Report (CrUX). While CWV serves as an official Google page experience ranking signal, its primary function is operational: fixing LCP, INP, and CLS eliminates <Mark>real user friction</Mark> and bounce rates.
+Field data comes from the Chrome User Experience Report (CrUX): telemetry from real Chrome users on real devices and networks, aggregated over a rolling 28-day window and read at the 75th percentile. A page passes when the slowest quarter of those experiences still meets the threshold. Lab data is a synthetic run — Lighthouse loading one URL under simulated throttling on one machine at one moment. It is useful for reproducing a problem under controlled conditions, but it cannot stand in for the distribution Google actually evaluates.
 
-<KeyPoint>
-Understanding the architectural root causes of these three metrics allows developers to diagnose and fix performance regressions systematically.
-</KeyPoint>
+That distinction explains the common frustration of a green Lighthouse report paired with a failing Search Console report. The two answer different questions. The lab asks whether a page can render quickly under a fixed set of assumptions; the field asks what the slowest quarter of visitors actually experienced. Only the second determines Core Web Vitals status. INP widens the gap: a scripted run performs the interactions it was told to perform, so it rarely reproduces the control a real visitor hammered on a mid-range phone.
 
-```text
-Core Web Vitals Trio (75th Percentile of Real Users)
-  ├── 1. Loading Performance: LCP (Largest Contentful Paint) ──► Target: ≤ 2.5s
-  │     └── When does the main above-the-fold content become visible?
-  │
-  ├── 2. Responsiveness: INP (Interaction to Next Paint)     ──► Target: ≤ 200ms
-  │     └── How quickly does the UI provide visual feedback after user input?
-  │
-  └── 3. Visual Stability: CLS (Cumulative Layout Shift)     ──► Target: ≤ 0.1
-        └── Does content jump unexpectedly while the document loads?
-```
+Google replaced First Input Delay with Interaction to Next Paint in March 2024. FID measured only the delay before the first event handler ran; INP looks at interactions across the visit and reports a representative slow one. Check the source before quoting a threshold or a fixed phase breakdown — the definitions move, and so should the diagnosis.
 
----
+## How do I read a Core Web Vitals decision tree?
 
-<Figure src="/images/articles/inline/core-web-vitals-diagnose-lcp-inp-cls-1.png" alt="A four-step flow: LCP for loading, INP for responsiveness, CLS for stability, then verify in field data." caption="Conceptual: field data beats a perfect lab score. Understanding the root cause of each metric allows systematic fixes, not score-chasing." />
+A decision tree starts with the symptom you can observe, moves to a likely cause, names the tool that can confirm it, and ends with a fix tied to that cause. The table below is a compact version; the sections after it unpack the rows that are easiest to get wrong.
 
-## 1. Core Web Vitals Defined: LCP, INP, and CLS
-
-Google evaluates pages against three specific thresholds:
-
-| Metric | Measures | "Good" Threshold | "Needs Improvement" | "Poor" Threshold |
-| :--- | :--- | :--- | :--- | :--- |
-| **LCP** | Perceived Loading Speed | ≤ 2.5 seconds | 2.5s - 4.0s | > 4.0 seconds |
-| **INP** | Interaction Latency | ≤ 200 milliseconds | 200ms - 500ms | > 500 milliseconds |
-| **CLS** | Visual Stability | ≤ 0.1 | 0.1 - 0.25 | > 0.25 |
-
-<KeyFigures items={[
-  { value: "≤ 2.5s", label: "LCP good threshold, Largest Contentful Paint", source: "web.dev, Web Vitals" },
-  { value: "≤ 200ms", label: "INP good threshold, Interaction to Next Paint", source: "web.dev, Web Vitals" },
-  { value: "≤ 0.1", label: "CLS good threshold, Cumulative Layout Shift", source: "web.dev, Web Vitals" },
-]} />
-
-### Why INP Replaced FID
-In March 2024, Google formally replaced **First Input Delay (FID)** with **Interaction to Next Paint (INP)**.
-* **FID (Legacy):** Measured only the initial input delay of the *very first* user interaction, ignoring the time taken to run event callbacks or update the screen.
-* **INP (Current Standard):** Evaluates *all* user interactions (clicks, taps, keystrokes) across the entire session lifecycle, reporting the latency of the worst interaction. This makes INP a far more rigorous measure of UI responsiveness.
-
----
-
-## 2. Lab Data vs Field Data (CrUX): Why Lighthouse Lies
-
-<Trap>
-A frequent point of frustration for engineering teams is achieving a 100/100 score in Google Lighthouse, only to fail Core Web Vitals in Google Search Console:
-</Trap>
-
-```text
-Lighthouse (Lab Data)                      vs   Chrome User Experience Report (Field Data)
-────────────────────────────────────────────────┼─────────────────────────────────────────────
-• Synthetic single run on a high-spec Mac       • Aggregated telemetry from millions of Chrome users
-• Simulated throttling (packet delay simulation)• Real cellular networks (3G, 4G, congested 5G)
-• No real human interactions (cannot test INP)  • Real user taps, clicks, and page scrolling
-• Snapshot in time                              • Rolling 28-day 75th percentile average
-```
-
-**Search Engine Rule:** Google Search does not rank pages based on Lighthouse lab scores. Google's ranking algorithms evaluate **Field Data** extracted from the Chrome User Experience Report (CrUX). If your 75th percentile mobile users on budget smartphones experience slow LCP or sluggish INP, your page fails Core Web Vitals regardless of your local lab score.
-
----
-
-## 3. Diagnosing Largest Contentful Paint (LCP)
-
-LCP measures the time required to render the largest visible element in the viewport—typically a <Mark>hero image</Mark>, video poster, or large heading block.
-
-To diagnose a slow LCP, decompose it into its **Four Sub-Phases**:
-
-```text
-Total LCP = TTFB + Resource Load Delay + Resource Load Duration + Element Render Delay
-```
-
-```text
-[Request Start]
-       │
-       ├─► 1. TTFB (Time to First Byte): Waiting for initial HTML stream (~20% of LCP)
-       │
-       ├─► 2. Resource Load Delay: Time before browser discovers the hero image (~10%)
-       │
-       ├─► 3. Resource Load Duration: Time spent downloading image bytes (~40%)
-       │
-       └─► 4. Element Render Delay: Time spent waiting for JS/CSS before painting (~30%)
-```
-
-### High-Impact LCP Fixes:
-1. **Eliminate Resource Load Delay with `fetchpriority="high"`:** By default, browsers treat images as low-priority resources. For hero images, tell the preload scanner to fetch the asset immediately:
-   ```html
-   <img src="/hero.webp" fetchpriority="high" alt="Hero banner" />
-   ```
-2. **Never Lazy-Load the LCP Element:** Adding `loading="lazy"` to your above-the-fold hero image prevents the browser from downloading the image until layout calculations finish, artificially inflating LCP by seconds.
-3. **Preload Critical Images:** If the LCP element is loaded via CSS (`background-image`), it is hidden from the HTML preload scanner. Declare it explicitly in the `<head>`:
-   ```html
-   <link rel="preload" fetchpriority="high" as="image" href="/hero.webp" type="image/webp" />
-   ```
-
----
-
-## 4. Diagnosing Interaction to Next Paint (INP)
-
-INP measures the duration from when a user interacts with the page (e.g., clicking a navigation accordion or adding an item to a cart) until the browser presents the next visual frame confirming the action.
-
-Every interaction comprises three phases:
-
-```text
-Total INP = Input Delay + Processing Duration + Presentation Delay
-```
-
-```text
-[User Clicks Button]
-         │
-         ▼ (1. Input Delay: Waiting for main thread to finish background tasks)
-[Event Listener Executes]
-         │
-         ▼ (2. Processing Duration: Time spent running JavaScript callbacks)
-[DOM Updates & Style Recalculations]
-         │
-         ▼ (3. Presentation Delay: Browser composites and paints pixels to screen)
-[Next Frame Rendered]
-```
-
-### High-Impact INP Fixes:
-1. **Break Up Long Tasks (> 50ms):** If a script runs continuously on the main thread for more than 50ms, the browser cannot process user clicks during that window. Yield execution back to the main thread using `scheduler.yield()` or `setTimeout`:
-   ```javascript
-   async function handleHeavyFilter() {
-     // Run first calculation
-     filterDatasetPartOne();
-
-     // Yield control to let browser paint or handle input
-     if ('scheduler' in window && 'yield' in scheduler) {
-       await scheduler.yield();
-     } else {
-       await new Promise(resolve => setTimeout(resolve, 0));
-     }
-
-     // Run second calculation
-     filterDatasetPartTwo();
-   }
-   ```
-2. **Avoid Heavy Re-rendering in Event Handlers:** Debounce expensive search filtering inputs and avoid synchronous DOM mutations that force layout thrashing.
-
----
-
-## 5. Diagnosing Cumulative Layout Shift (CLS)
-
-CLS measures <Mark>visual instability</Mark>: when visible elements change their starting position from one rendered frame to the next without user interaction.
-
-```text
-Layout Shift Score = Impact Fraction * Distance Fraction
-```
-
-```text
-Frame 1: User starts reading paragraph text
-Frame 2: Un-sized banner ad loads above paragraph ──► Pushes paragraph down by 300px!
-Result:  User loses reading place or accidentally clicks the wrong link (High CLS)
-```
-
-### High-Impact CLS Fixes:
-1. **Always Set Explicit `width` and `height` on Media:** Setting explicit dimensions (or CSS `aspect-ratio`) allows the browser to allocate the correct layout box *before* the image or video payload downloads:
-   ```html
-   <img src="/article-cover.jpg" width="1200" height="630" style="aspect-ratio: 1200 / 630; width: 100%; height: auto;" />
-   ```
-2. **Reserve Space for Dynamic Ad Slots and Embeds:** If your application injects third-party advertisements or cookie consent banners, reserve a placeholder container with fixed minimum heights (`min-height: 250px`) so content below does not shift when the ad renders.
-3. **Prevent Font Swapping Shifts (FOUT):** When custom web fonts load, they can render with different line heights than the system fallback font. Use `font-display: optional` or modern CSS `@font-face` overrides (`size-adjust`, `ascent-override`) to match fallback dimensions perfectly.
-
----
-
-## 6. The Core Web Vitals Remediation Matrix
-
-| Metric | Target | Dominant Root Causes | High-Impact Architectural Remedy |
+| Symptom | Likely cause | Tool that confirms it | Fix aimed at the cause |
 | :--- | :--- | :--- | :--- |
-| **LCP** | ≤ 2.5s | Slow TTFB; hidden hero images; `loading="lazy"` on hero. | Preload hero image; apply `fetchpriority="high"`; optimize edge caching. |
-| **INP** | ≤ 200ms | Long JavaScript tasks (> 50ms); heavy hydration callbacks. | Break tasks with `scheduler.yield()`; reduce third-party script overhead. |
-| **CLS** | ≤ 0.1 | Unsized images/video; dynamic ads injected without reserved containers; font shifts. | Define explicit `aspect-ratio`; reserve ad containers; use `font-display: optional`. |
+| Slow LCP, high TTFB | Origin compute, cache miss, network distance | DevTools waterfall, `curl -w` timings | Edge caching, faster origin, connection reuse |
+| Slow LCP, fast TTFB | Hero discovered late or lazy-loaded | DevTools Network panel | `fetchpriority="high"`, preload, remove lazy loading on the hero |
+| Hero arrives but paints late | Render delay behind CSS or hydration | DevTools Performance trace | Reduce render-blocking CSS, shrink hydration work |
+| High INP on one control | Long task in that event handler | Long-task markers, field element breakdown | Yield with `scheduler.yield()`, split the handler |
+| High INP across many controls | Third-party script or main-thread contention | Field data by interaction type, script inventory | Defer non-critical scripts, reduce work per event |
+| High CLS on image-heavy pages | Media without reserved dimensions | Layout Shift Regions in DevTools | Explicit `width` and `height`, or `aspect-ratio` |
+| High CLS after fonts load | Fallback and web font metrics differ | Font loading timeline | Match fallback metrics, choose a deliberate display strategy |
+| High CLS from injected content | Ads, embeds or banners without reserved space | Visual trace of the shift | Reserve a fixed container before injection |
 
----
+The discipline is to stop at the cause column before reaching for the fix. "Improve performance" is not a fix; "remove `loading="lazy"` from the LCP image" is, because it changes the specific discovery phase the waterfall showed to be slow. Field data tells you which metric to work on. The lab trace tells you which phase of that metric to work on. Neither alone names the line of code.
 
-## Summary & Next Steps
+One caution about the table: it maps common patterns, not certainties. A high TTFB can be a cold cache rather than a slow database, and a slow LCP can survive a preload if the render step is blocked. Treat each row as a hypothesis to test, then re-read the field data after the change.
 
-Core Web Vitals represent a fundamental shift in search engineering: moving from static document evaluation to live, user-perceived runtime quality. While high scores alone will not rescue irrelevant content, passing the 75th percentile CrUX threshold ensures your infrastructure meets Google's page experience baseline while eliminating user bounce rates.
+## Why is my LCP slow?
 
-Continue exploring infrastructure and performance diagnostics:
-* **[Web Performance from DNS to Browser: Find the Slow Layer](/articles/web-performance-from-dns-to-browser-find-the-slow-layer)** — Isolating network waterfall latency before frontend paint.
-* **[Google Search Console for Technical SEO: A Diagnostic Workflow](/articles/google-search-console-for-technical-seo-a-diagnostic-workflow)** — Navigating Search Console's Page Experience and Core Web Vitals reports.
-* **[JavaScript SEO: SSR, CSR, SSG, and ISR Explained](/articles/javascript-seo-ssr-csr-ssg-isr)** — Choosing rendering architectures that minimize main-thread execution overhead.
+Largest Contentful Paint measures when the largest visible element in the viewport becomes painted — usually a hero image, a video poster, or a large block of text. It is a single timestamp with several causes behind it, so decomposing it is more useful than staring at the total.
 
-## A worked example
+The phases run in order: time to first byte (the wait for the initial HTML), resource load delay (the gap before the browser discovers the LCP element), resource load duration (the transfer of its bytes), and element render delay (the wait for CSS, fonts, or JavaScript before the browser can paint it). A waterfall or a Performance trace assigns the delay to one of these phases, and each phase has its own remedy. Slow first byte points at the origin and its caching; a late discovery points at markup and hints; a long transfer points at image size and format; a render delay points at the critical path.
 
-The following is hypothetical and illustrative. A team sees a perfect Lighthouse score but a failing Core Web Vitals report in Search Console. Three checks follow the diagnostic order. First, trust field data over the lab: Google evaluates the 75th percentile of real users over a rolling 28-day window via CrUX, so a single simulated run on a fast machine cannot contradict what budget phones on congested networks experience. Second, decompose LCP into its four phases, from TTFB through resource delay, load duration, and render delay; a hero image that is lazy-loaded or hidden as a CSS background inflates the discovery or render phase, and preloading it with high fetch priority addresses that specific phase, not the metric in the abstract. Third, isolate INP and CLS: long tasks over 50ms block input, while unsized media and injected ads without reserved space shift layout. The bounded outcome is a fix targeted at the failing phase, with the result read from the next CrUX window rather than a new lab score; passing thresholds are treated as a baseline, not a guarantee.
+The site behind this article shows two small examples of phase-specific choices. The home page portrait is rendered with `next/image` using `fetchPriority="high"`, `loading="eager"`, and an explicit `sizes` value, so the above-the-fold image is both discoverable early and delivered at an appropriate width. In the custom WordPress theme built for this portfolio, the generated PNGs were converted to WebP, taking the asset folder from roughly 29 MB to about 500 KB, and the hero carries `fetchpriority="high"` while below-the-fold images are lazy-loaded with `decoding="async"`. Those are implementation details, not measured Core Web Vitals results — the distinction matters when reporting them.
 
-## A counterargument
+Two recurring mistakes are worth naming. Lazy-loading the LCP element delays discovery until layout settles, which can add seconds for no benefit. And an LCP element declared as a CSS background image is invisible to the HTML preload scanner; if that is your hero, an explicit preload in the document head is the way to surface it.
 
-A fair objection is that the article overstates what passing the thresholds guarantees. Its closing line claims a 75th percentile CrUX result eliminates user bounce rates, yet the same paragraph concedes that "high scores alone will not rescue irrelevant content" - the two claims cannot both hold, and web.dev defines the metrics without establishing a causal link to bounce.
+A quick diagnostic order: read the field metric first, capture a lab trace that reproduces it, split the timestamp into its phases, then change only the phase that is slow. For the earlier network boundaries — DNS, TCP, TLS and the first byte — see [Web Performance from DNS to Browser](/articles/web-performance-from-dns-to-browser-find-the-slow-layer).
 
-<PullQuote>
-The field-data framing has a blind spot: a rolling 28-day 75th percentile mixes devices and networks and lags fixes, so a page can pass in aggregate while failing for a segment.
-</PullQuote>
+## Why is my INP high?
 
-Even the LCP sub-phase split (~20%, ~10%, ~40%, ~30%) is unsupported by any listed reference. And "Why Lighthouse Lies" overstates the conflict: the cited SEO Starter Guide asks for crawlable, rendered, accessible pages, which lab testing verifies rather than contradicts.
+Interaction to Next Paint reports how quickly the page shows a visual response after an interaction, summarised across the interactions in a visit. Every interaction has three parts: input delay while the main thread finishes other work, processing time in the event handler and its DOM updates, and presentation delay while style, layout and paint catch up. A slow score can come from any of the three, which is why "optimize JavaScript" is too vague to be a fix.
+
+The most common cause of a slow tail is a long task — main-thread work that runs for more than about 50 ms and blocks input while it runs. The remedy is to break the work into pieces and yield between them, using `scheduler.yield()` where available and a `setTimeout` fallback otherwise. Debouncing expensive input handlers, avoiding synchronous DOM reads and writes that force layout, and deferring non-critical third-party scripts all target the same boundary: keep the main thread free to acknowledge input.
+
+On this site, Google Tag Manager is loaded with `afterInteractive` strategy in the root layout, so the tag script does not compete with the initial HTML parse or the first paint. Scroll reveals use `IntersectionObserver` and are gated on JavaScript being active and motion being allowed, with a `noscript` style rule that leaves content visible. These choices reduce unnecessary main-thread work, but they are design decisions, not evidence of a particular INP value.
+
+Finding the culprit matters more than applying a generic fix. Start from field data broken down by interaction type and element, identify the control that produces the slow tail, then trace that control to a specific handler or layout pass. The [INP optimization walkthrough](/articles/how-to-get-inp-optimization-right) covers that interaction-to-next-paint sequence in detail.
+
+## Why is my CLS high?
+
+Cumulative Layout Shift records unexpected movement of visible elements between frames. It is a symptom of layout being decided before its inputs are known. The classic case is an image or embed that occupies no space until it loads, then pushes everything below it down while the reader is already reading.
+
+The stable remedy is reservation. Give media explicit `width` and `height` attributes or a CSS `aspect-ratio` so the browser can allocate the box before the bytes arrive; give injected ads, banners and embeds a fixed minimum-height container; and avoid inserting content above existing content after first paint. The maison theme follows the first rule: images carry explicit dimensions, which prevents layout shift as they decode.
+
+Fonts are the subtler case. This site loads Inter and Instrument Serif through `next/font` with `display: "swap"`, which avoids invisible text while a web font downloads but can swap metrics and shift lines when it lands. The usual mitigation is to tune the fallback face with `size-adjust`, `ascent-override` and related descriptors so the two faces occupy similar space. A separate inline script in the document head applies the stored theme before paint, avoiding the flash of a wrong-colour theme — another instance of deciding a visual property before the browser renders rather than after.
+
+## Which fix should I ship first?
+
+Work in the order the evidence gives you. Choose the metric that fails in field data, decompose it to the slow phase, apply the smallest change aimed at that phase, and wait for the next field window to confirm the movement. A lab score can tell you that a change is mechanically sound; it cannot tell you that real users improved.
+
+Keep the thresholds as baselines rather than guarantees. Passing all three means the infrastructure meets a page-experience floor; it does not make weak content useful, and a 75th-percentile aggregate can hide a segment that still struggles. Record what changed and which phase it targeted, so the next regression is diagnosable rather than mysterious.
 
 ## References & Further Reading
 
-- web.dev, 2026. [Web Vitals](https://web.dev/articles/vitals) — The Core Web Vitals thresholds and what each metric measures.
-- Google, 2026. [SEO Starter Guide: The Basics](https://developers.google.com/search/docs/fundamentals/seo-starter-guide?hl=en) — The search engine's own description of what it needs from a site.
-- Chrome DevTools, 2026. [Inspect network activity | Chrome DevTools](https://developer.chrome.com/docs/devtools/network?hl=en) — The reference for the panel most of the diagnostic recipes use.
+- web.dev, [Web Vitals](https://web.dev/articles/vitals) — definitions and thresholds for LCP, INP and CLS.
+- web.dev, [Largest Contentful Paint (LCP)](https://web.dev/articles/lcp) — the Phases of LCP and how to optimise each one.
+- web.dev, [Interaction to Next Paint (INP)](https://web.dev/articles/inp) — what the metric measures and how it is reported.
+- web.dev, [Cumulative Layout Shift (CLS)](https://web.dev/articles/cls) — layout shift causes and mitigation.
+- Chrome for Developers, [Chrome User Experience Report](https://developer.chrome.com/docs/crux) — the field-data source behind Core Web Vitals.

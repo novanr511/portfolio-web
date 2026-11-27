@@ -1,113 +1,82 @@
 ---
 title: "Continued Pretraining for Domain Adaptation"
-description: "When a model does not know your domain, more pretraining on it can help. Read the method, a worked decision, and when fine-tuning is enough."
-date: 2026-11-17
+description: "Continued pretraining adapts representations to a domain, not a task. Read the mechanism, corpus caveat and worked decision — no training run; figures source-reported or assumed."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - AI
-  - Training
-  - LLM
-  - Data
+  - Machine Learning
+  - Evaluation
 ---
 
-<Lead>
-A general model knows a great deal about language and very little about your specific corpus — its terminology, its document formats, the way its experts reason. Fine-tuning on a small labelled set can teach a task, but it cannot teach a domain. Continued pretraining exposes the model to more of the domain's text before task-specific training.
-</Lead>
+A general model knows a great deal about language and little about the register, terminology and document structure of a specific corpus. Fine-tuning on a small labelled set can teach a task, but it cannot teach a domain. Continued pretraining exposes the model to more domain text under the same language-modelling objective before task-specific tuning. I have run no training run and report no measured loss, corpus count or GPU bill; the figures below are source-reported or assumed.
 
-**Direct answer:** Continued pretraining applies the language-modelling objective to additional domain text, adapting the model's representations before fine-tuning. The deduplication paper is relevant because the quality of that additional text determines whether the adaptation helps. The boundary: continued pretraining is expensive and can damage general capability if the domain corpus is narrow or low-quality — it is not a default step.
+## What does continued pretraining change about a model?
 
-<Figure src="/images/articles/inline/continued-pretraining-for-domain-adaptation-1.png" alt="A four-step flow: start general, add a domain corpus, continue language-model training, then pick a balanced checkpoint." caption="Conceptual: more domain text adapts representations first. The right checkpoint balances general and domain capability, not the domain score alone." />
+It runs the language-modelling objective over additional in-domain text, shifting representations and vocabulary toward that domain before any task tuning. BERT's pretraining uses masked tokens and sentence relationships, so more domain text can move the representation toward the domain's register. It does not teach the task, create labels, or guarantee an improvement on your metric.
 
-## When to consider it
+The mechanism is an objective, not a product feature. A language model learns by predicting text; giving it more text from a target domain continues that same learning with a different distribution. Devlin and colleagues describe a pretraining phase on unlabeled text with masked-language and next-sentence objectives, followed by task-specific fine-tuning (Devlin et al., 2019). Feeding the objective more in-domain text can shift the representation toward the vocabulary and structure it sees. What it cannot do is supply a decision rule for an application.
 
-Three conditions point toward continued pretraining:
+Keeping those two things separate is the core discipline. "The model will understand our documents better" is a plausible story about representations. "The held-out task metric improves against a fixed baseline" is an empirical claim that requires a measurement. The objective makes the first plausible; only a run can establish the second. There is no run here, so the article stays on the mechanism and the decision around it.
 
-**Vocabulary and concepts are unfamiliar.** Legal, biomedical, or engineering domains use terms and relationships that general pretraining barely covers.
+This is the domain-adaptation question, not a general introduction to training methods. The focus is what changes when the text itself is the bottleneck — vocabulary, register, document format — and how to decide honestly whether more of that text is worth the compute.
 
-**You have substantial unlabelled domain text.** Continued pretraining needs volume. A few thousand documents are not enough; millions of tokens may be.
+## Why does corpus quality decide whether adaptation helps?
 
-**Fine-tuning has plateaued.** If a task-specific set has been exhausted and performance is still poor, the bottleneck may be <Mark>domain knowledge rather than task format</Mark>.
+The additional text decides the result: duplicates and stale documents waste compute and bias the model toward memorised examples. Lee and colleagues report that removing exact and near-duplicates improves language models and reduces memorisation of training examples. That is a source-reported finding about curated corpora, not evidence that your corpus is clean — which stays assumed until you measure it.
 
-## A worked decision
+A domain corpus assembled from internal documents is rarely clean. The same memo appears in several folders, a template repeats across thousands of records, and older versions sit beside current ones. Training on that text spends compute on repetition and can make the model reproduce the duplication rather than the domain's structure. Deduplication and quality filtering address this before any tokens are consumed, which is why corpus preparation belongs inside a continued-pretraining decision rather than before it.
 
-The following is hypothetical and illustrative.
+The caveat is that the published result is not a guarantee about your data. The deduplication paper establishes what removing duplicates did in its setting; it does not tell you how many tokens your corpus will yield after cleaning, what fraction is near-duplicate, or whether the remaining text represents the task. Those are local facts, and with no run they stay assumed. A team that quotes a quality gain as if it were its own measurement is borrowing credibility it has not earned.
 
-A team has 500 million tokens of internal technical documentation and 10,000 labelled question-answer pairs. A fine-tuned general model reaches 78% accuracy on a held-out set.
+Corpus preparation is treated in detail in [Data Curation for LLM Pretraining](/articles/data-curation-for-llm-pretraining-deduplication-and-quality); the point here is narrower — that adaptation quality is a property of the text you feed the objective, not of the objective itself.
 
-Three options:
+## How do you keep general capability while adapting?
 
-- **More fine-tuning.** Re-run on the same 10,000 pairs with tuning changes. Likely small gains, since the labelled data is exhausted.
-- **Continued pretraining then fine-tuning.** Train on the 500 million tokens, then on the pairs. Expensive, but it may teach the terminology the pairs assume.
-- **Retrieval instead.** Index the documents and ground answers in retrieved passages, as the RAG article describes. Cheaper and often effective when the knowledge is in the documents.
+You protect it by mixing general text into the corpus, using a conservative learning rate and choosing a checkpoint on domain and general benchmarks. Continued pretraining on narrow text can degrade capability outside the domain. With no run, the mixing ratio, the learning rate and the checkpoint trade-off are assumed inputs, not tuned values I can report.
 
-Three checks decide:
+The model already knows language; the goal is adaptation, not relearning. Aggressive updates overwrite broad capability, so the usual practice is a low learning rate and a corpus that retains some general text alongside the domain material. The right ratio is empirical — it depends on the model, the domain and the task — and no general rule can supply it. Treating a published ratio as a default is a guess dressed as a method.
 
-1. **Is the knowledge in the corpus or in the model?** If answers can be retrieved from documents, retrieval is usually cheaper and more updatable than continued pretraining.
-2. **Is the corpus clean?** Training on duplicated or stale documents wastes compute and biases the model, which the data-curation article explains.
-3. **Does general capability survive?** Continued pretraining on narrow text can degrade performance outside the domain. Evaluate a general benchmark before and after, as the benchmarks article recommends.
+Checkpoint selection is where the trade-off becomes visible. Domain accuracy and general capability move at different rates during a run, so the checkpoint that maximises the domain score is not necessarily the one that leaves the model most useful. A team must evaluate both families of benchmark at intervals and choose the point where the domain gain is worth the general cost. The benchmarks are a way to see this, not a substitute for defining which capability you are willing to spend.
 
-Three conclusions follow:
+The evaluation framing is covered in [LLM Benchmarks Explained](/articles/llm-benchmarks-explained-without-the-hype). The decision-relevant point is that a single score cannot represent the trade-off: you need at least one domain measure and one general measure before you can say an adaptation helped.
 
-- **Retrieval is the first option** when the knowledge is documented and verifiable.
-- **Continued pretraining is justified** when the domain changes how language is used, not just what it refers to.
-- **General capability is a guardrail**, not an assumption — measure it.
+## What does a worked domain-adaptation decision look like without a run?
 
-## How to do it safely
+Here is a hypothetical with every figure assumed or derived. A team has 500 million tokens of internal technical documentation (ASSUMED) and 10,000 labelled question-answer pairs. A fine-tuned general model reaches an assumed 78 percent on a held-out set. The options are more fine-tuning, continued pretraining then fine-tuning, or retrieval; none was executed, so these are comparisons, not results.
 
-**Curate the corpus.** Remove duplicates, filter low-quality text, and record provenance, as [Data Curation for LLM Pretraining: Deduplication and Quality](/articles/data-curation-for-llm-pretraining-deduplication-and-quality) describes.
+Work the arithmetic as scaffolding. At seven billion parameters (ASSUMED) and one pass over 500 million tokens, the 6ND rule of thumb from the scaling literature implies roughly 2.1e19 training FLOPs (DERIVED). Accelerator throughput and tariff are assumed, so no bill can be computed — the number exists to show which inputs must be measured before a quote is possible. Kaplan and colleagues describe the training-compute scaling relationship behind that estimate (Kaplan et al., 2020).
 
-**Mix in general data.** A small fraction of general text helps prevent <Mark>catastrophic forgetting</Mark> of broad capability. The right ratio is empirical, not a rule.
+The decision turns on where the knowledge lives. If answers can be retrieved from documents, retrieval grounds responses in retrieved passages ([Retrieval-Augmented Generation](/articles/rag-explained)) and is cheaper to update than weights; the [decision guide](/articles/fine-tuning-vs-continued-pretraining-vs-rag-a-decision-guide) sets out the alternatives. Continued pretraining is justified when the domain changes how language is used — vocabulary, register, document structure — rather than what it refers to. If the labelled set is the bottleneck, a parameter-efficient method such as LoRA is a cheaper path to compare (Hu et al., 2021).
 
-**Use a low learning rate.** The model already knows language; the goal is adaptation, not relearning.
+The worked decision stays bounded: without a run, the honest output is the list of measurements needed — a post-tokenization token count, a measured baseline, a general-capability check — not a claimed improvement.
 
-<Trap>
-Aggressive updates damage what was there.
-</Trap>
+## What can continued pretraining not do?
 
-**Evaluate at checkpoints.** Domain accuracy and general capability <Mark>move at different rates</Mark>. The best checkpoint is a trade-off, which the evaluation article covers.
+It cannot create labels, replace an absent corpus, or attribute a gain when the corpus, objective and tuner all change together. It also cannot guarantee that a domain improvement reaches the downstream task. These are limits of the method and of attribution, not gaps in a particular implementation, and none is resolved by running another phase.
 
-## Evaluating the adapted model
+A phase over unlabeled text teaches the domain, not the task format or the behaviour an application needs. If the knowledge is not written down, there is nothing to train on; if the evaluation is weak, a gain cannot be recognised even if it occurs. Attribution fails in both directions: change the data, the objective and the task tuner between two measurements and a lift cannot be assigned to continued pretraining. A reviewer needs to see exactly which corpus was added and what stayed fixed.
 
-A successful adaptation improves the domain without destroying the general model. Three evaluations belong in the decision:
+Cost and staleness matter too. The compute is substantial, and weights become outdated as documents change, whereas an index can be updated in place. The cost structure is written up in [Continued Pretraining Costs](/articles/continued-pretraining-costs-explained), which likewise reports assumed inputs rather than a bill. The counterargument that a larger general model already knows the domain is fair for some domains and expensive at every request — a trade between moving knowledge into weights and paying for a frontier model each time.
 
-**Domain benchmark.** A labelled set of tasks in the target domain, scored before and after. This is the primary evidence that adaptation worked.
+## How would you decide whether domain adaptation is worth the compute?
 
-**General benchmark.** A standard set covering broad knowledge and reasoning, scored before and after. A drop here is the cost of specialisation, as the benchmarks article explains.
+Name the task and metric, measure a fixed baseline, and confirm clean in-domain text is the bottleneck. Try retrieval or a parameter-efficient method first. If you proceed, hold corpus, objective and tuner fixed, evaluate domain and general capability at checkpoints, and keep the result only if it improves. With no run, that is the honest output.
 
-**Downstream task metrics.** The fine-tuned system's actual performance — accuracy, error rate, escalation rate — on real work. Domain improvement that does not reach the task is not useful, which the evaluation article covers.
+A workable sequence for a team deciding honestly:
 
-The three can move in different directions.
+1. Define the downstream task and its metric in one sentence.
+2. Measure the current baseline on a held-out split.
+3. Check that clean, representative in-domain text exists and is not already in the model's training data.
+4. Try retrieval, prompting or a parameter-efficient method first.
+5. Run the extra phase once, with corpus, objective and tuner held fixed.
+6. Re-evaluate on the same metric and split; compare domain and general scores at several checkpoints.
+7. Re-check after the corpus changes rather than on a fixed schedule.
 
-<KeyPoint>
-The right checkpoint is a trade-off among them, not the one that maximises the domain score alone.
-</KeyPoint>
-
-## What continued pretraining cannot do
-
-**It cannot replace labelled task data.** It teaches the domain, not the specific task format or desired behaviour.
-
-**It cannot fix an absent corpus.** If the knowledge is not written down, there is nothing to train on.
-
-**It is not always cheaper than retrieval.** The compute cost is substantial, and the result becomes stale as documents change, whereas an index can be updated, as the RAG article explains.
-
-The counterargument — that a larger general model would know the domain already — is fair for some domains and expensive at every request.
-
-<PullQuote>
-Continued pretraining moves knowledge into the weights, which is a different trade from paying for a frontier model each time.
-</PullQuote>
-
-## A decision test
-
-1. **Ask whether retrieval can supply the knowledge** first.
-2. **Check corpus volume and quality** with deduplication applied.
-3. **Measure the fine-tuning plateau** before adding complexity.
-4. **Mix general data** to protect broad capability.
-5. **Use a conservative learning rate** and evaluate checkpoints.
-6. **Track domain accuracy and general capability** together.
-7. **Re-evaluate after corpus changes**, not on a fixed schedule.
-
-For the retrieval alternative, see [Retrieval-Augmented Generation](/articles/rag-explained); for corpus preparation, see [Data Curation](/articles/data-curation-for-llm-pretraining-deduplication-and-quality).
+Each step names what would overturn the decision. The lens is simple: does a reported domain gain survive a fixed comparison and leave general capability intact? Without a run to answer that, the article offers the decision and its required measurements rather than a result it did not produce.
 
 ## References & Further Reading
 
+- Jacob Devlin et al., 2019. [BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding](https://arxiv.org/abs/1810.04805) — Pretraining as a distinct phase over unlabeled text, with masked-language and next-sentence objectives.
 - Katherine Lee et al., 2021. [Deduplicating Training Data Makes Language Models Better](https://arxiv.org/abs/2107.06499) — Exact and near-duplicate removal improves language models and reduces memorisation of training examples.
-- Anthropic, 2026. [Models overview - Claude Platform Docs](https://docs.anthropic.com/en/docs/about-claude/models/overview) — The current Claude model lineup (Opus 5, Fable 5.2, Sonnet 5.5, Haiku 5.5), supported inputs and the official model-selection guidance.
+- Jared Kaplan et al., 2020. [Scaling Laws for Neural Language Models](https://arxiv.org/abs/2001.08361) — The training-compute scaling relationship behind the 6ND estimate used in the worked decision.
+- Edward Hu et al., 2021. [LoRA: Low-Rank Adaptation of Large Language Models](https://arxiv.org/abs/2106.09685) — A parameter-efficient adaptation path to compare against a full continued-pretraining run.

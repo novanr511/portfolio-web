@@ -1,58 +1,99 @@
 ---
 title: "Conformal Prediction: Prediction Intervals That Keep Their Promise"
-description: "Quantile regression gives you a range; conformal calibration gives that range a coverage guarantee. How conformalized quantile regression works, why CRPS matters, and when a simple baseline still wins."
+description: "Conformal calibration adds a coverage guarantee to a quantile model. In a 133-month Bitcoin study, the learned bands lost to a calibrated Gaussian baseline at both cut-offs."
 date: 2026-11-18
+updated: 2026-11-22
 tags:
   - Machine Learning
-  - Statistics
-  - Model Evaluation
-  - Analytics
+  - Evaluation
 ---
 
-A point forecast is almost never the thing a decision maker needs. They need a range: what is plausible, what is unlikely, and how confident they should be. The problem is that most machine learning models do not produce ranges — they produce a number and a hope.
+Conformal calibration wraps a model's raw interval in a finite-sample coverage guarantee under exchangeability, not a promise that every subgroup is right. In a 133-month Bitcoin study, a conformalized quantile-range model lost to a conformally calibrated Gaussian band at both published cut-offs. Coverage on average is a weaker claim than it sounds.
 
-**Direct answer:** Conformal prediction turns a model's raw output into a prediction interval with a finite-sample coverage guarantee, under a much weaker assumption than "the errors are normal". It does not make the underlying model better, and it does not guarantee conditional correctness for every subgroup. It guarantees coverage on average over exchangeable data.
+## What does a prediction interval promise?
 
-<Figure src="/images/articles/inline/conformal-prediction-and-prediction-intervals-1.png" alt="A four-step flow: get a point forecast, form a raw interval, calibrate on held-out data, then state the coverage level." caption="Conceptual: coverage holds on average over exchangeable data. It guarantees coverage on average over exchangeable data, not conditional correctness for every subgroup." />
+A regression model minimises a loss and returns a point. A decision maker usually needs a range: what is plausible, what is unlikely, and how confident to be. The common workaround assumes Gaussian errors and builds a band from a mean and a variance. That band can be badly wrong when errors are skewed, fat-tailed, or heteroskedastic, which covers much of the data people actually care about.
 
-## The gap between a point forecast and a promise
+A quantile model closes part of the gap. It predicts the 10th, 50th, and 90th percentiles directly, producing an asymmetric interval that can widen when uncertainty rises. What it does not supply by itself is a guarantee that the interval contains the outcome 80% of the time. That guarantee is what conformal calibration adds, under stated assumptions.
 
-A regression model minimises a loss. A forecaster needs a distribution. The usual workaround is to assume Gaussian errors and build a band from the mean and variance. That band can be badly wrong when errors are skewed, fat-tailed, or heteroskedastic — which is most interesting data.
+## How does conformal calibration work?
 
-A quantile model closes the first half of the gap. Instead of predicting a single conditional mean, it predicts the 10th, 50th, and 90th percentiles directly. The result is an asymmetric interval that can widen when uncertainty rises. What it does not provide is a guarantee that the interval contains the outcome 80% of the time.
+The data is split into a fitting set and a calibration set that the fitting process never sees. A model is trained on the first part and asked to produce raw intervals — in conformalized quantile regression, quantiles at several levels. On the calibration set, a nonconformity score measures how far each observation sits outside its raw interval. The empirical quantile of those scores, with a finite-sample correction, becomes the width added to every future interval.
 
-## What conformal calibration actually guarantees
+The result has a marginal coverage guarantee: over future data from the same process, the interval contains the outcome at least `1 - alpha` of the time. The guarantee does not require normal errors, which is why it is attractive, and it holds at finite sample size rather than only asymptotically. Romano, Patterson, and Candès introduced conformalized quantile regression in 2019; the idea applies the conformal wrapper to a quantile model while keeping the interval's asymmetric shape.
 
-Conformal prediction uses a calibration set that was not used to fit the model. For each calibration point, it measures how badly the interval missed, then expands or contracts the interval so that the desired coverage is achieved on that held-out sample. The guarantee is marginal: over future data drawn from the same process, the interval will contain the outcome at least the requested fraction of the time.
+## What exactly is a nonconformity score?
 
-Two caveats matter in practice. First, the guarantee relies on exchangeability — roughly, that calibration and future data come from the same distribution. Under distribution shift, coverage can degrade. Second, marginal coverage is not conditional coverage: the interval may be well-calibrated overall and poorly calibrated in a particular regime. Evaluating coverage by subgroup is therefore part of the work, not an optional extra.
+A nonconformity score turns "how wrong was this interval?" into a single number. For a raw interval with lower and upper bounds, a common score is how far the observed value sits outside those bounds — zero when the value is inside, positive when it is outside, larger for a bigger miss. The calibration set supplies one such score per held-out observation.
 
-Conformalized quantile regression, introduced by Romano, Correa, and Candès, applies this idea to quantile models. It is a small change with a large practical benefit: the interval keeps the quantile model's shape while gaining a coverage guarantee.
+The conformal step is then mechanical. Sort the calibration scores and take the empirical quantile at the requested level, applying a finite-sample correction so the guarantee holds at the stated sample size rather than only in the limit. That quantile becomes the amount added to each future interval's upper bound and subtracted from its lower bound. The shape still comes from the model; the width comes from calibration.
 
-## CRPS: scoring a distribution, not a point
+Two practical details decide whether this works. The calibration rows must be excluded from fitting, otherwise the scores are optimistic and the coverage guarantee is void. And the calibration rows should resemble the future rows: if volatility regimes differ, a single global width will under-cover in the turbulent periods and over-cover in the calm ones. Refitting and re-calibrating before each evaluation origin, as the Bitcoin study does for its path forecast, is a direct response to that risk.
 
-If the output is a distribution, a point metric such as mean absolute error throws away most of the information. CRPS — the continuous ranked probability score — compares the predicted cumulative distribution with the observed outcome. Lower is better, and it rewards both sharpness and correct placement.
+## What does the coverage guarantee not promise?
 
-CRPS is especially useful for the comparison that matters: does the learned distribution actually beat a simple baseline band? A model can produce beautifully shaped intervals and still score worse than a Gaussian band with the right width. That is a negative result worth publishing, because it tells you where the signal is not.
+The assumption behind the guarantee is exchangeability — roughly, that calibration data and future data come from the same distribution. Under distribution shift, coverage can degrade, often without warning. A rolling backtest that refits before each origin is one way to keep the calibration distribution close to the evaluation distribution; the Bitcoin study's path forecast used 24 origins with a refit before each one for exactly this reason.
 
-## When the simple band wins
+Marginal coverage is not conditional coverage. An interval can contain 90% of outcomes overall and still miss badly in a particular regime — a high-volatility stretch, for instance. Checking coverage by subgroup or regime is part of the work, not an optional extra. The guarantee also says nothing about interval width: a trivially wide interval satisfies coverage and carries no information. Sharpness has to be measured separately, and it is what a scoring rule such as CRPS captures.
 
-In small-sample, noisy settings, a conformally calibrated Gaussian band is surprisingly hard to beat. It has few parameters, no training instability, and a coverage guarantee of its own. A gradient-boosted quantile model needs enough data to learn the shape of the conditional distribution; with a few hundred observations, it may mostly learn noise.
+Finally, a coverage guarantee is not an economic claim. The study makes no PnL, Sharpe, slippage, or transaction-cost evaluation, and therefore claims no tradable edge from its intervals. Keeping the statistical promise distinct from the trading claim is what lets the negative result be reported plainly.
 
-The right protocol is to let both methods compete on the same chronological splits and report both CRPS and empirical coverage. If the learned model loses, ship the baseline. For the broader question of why a simpler model can be the right choice, see [Why Data Quality Matters More Than Model Complexity](/articles/why-data-quality-matters-more-than-model-complexity).
+## Why is conditional coverage so hard?
 
-## A decision test
+Marginal coverage averages over the whole calibration distribution. Conditional coverage asks for the same guarantee inside each meaningful subgroup — each volatility regime, each month of the year, each side of a release event. These are different claims. An interval can cover 90% of all outcomes and only 70% of the high-volatility ones, with the shortfall hidden by the easier majority.
 
-Before using prediction intervals in a decision:
+Getting conditional coverage without assumptions is difficult; with finite samples and no distributional model, exact guarantees for every subgroup are generally out of reach. The practical response is to choose the subgroups that matter before looking at the results and report empirical coverage for each, alongside the overall figure. That report is a diagnostic, not a second guarantee. If a regime under-covers, the choices are to widen intervals there, to re-calibrate more locally, or to admit that the model is not reliable in that regime.
+
+The same distinction applies to point probabilities. The Bitcoin study's 12-month forecast keeps probability bias between −0.32 and +0.01 percentage points, which is a statement about averages, while directional accuracy sits at 30–65%. Aggregate calibration and useful conditional information are not the same thing.
+
+## How do you score a distribution rather than a point?
+
+Mean absolute error throws away most of a distributional forecast. CRPS — the continuous ranked probability score — compares the predicted cumulative distribution with the observed outcome, rewarding both sharpness and correct placement; lower is better. Gneiting and Raftery's work on strictly proper scoring rules is the standard reference for why such scores reward honest distributions.
+
+The protocol that matters is a fair contest: both methods calibrated on the same held-out data, both scored on the same chronological splits, with empirical coverage reported alongside the score. Without that, a model can look good because it was calibrated on easier periods.
+
+A proper scoring rule is arranged so that a forecaster minimises its expected value by reporting the distribution they actually believe. That property is why CRPS is preferred to ad hoc interval scores: a model cannot improve its score by hiding uncertainty or by inflating a band to look safe. Reporting CRPS next to empirical coverage keeps the two goals honest — coverage tells you whether the promise was kept, and the score tells you whether the promise was kept with a useful interval.
+
+## What happened when a quantile model met a simple band?
+
+The price-range component of the case study used LightGBM quantile regression at the 5, 10, 25, 50, 75, 90, and 95 percent levels, wrapped with conformal calibration, and compared it against a Gaussian band calibrated conformally in the same way.
+
+| Cut-off | Model CRPS | Naive band CRPS | Winner |
+|---|---|---|---|
+| D13 | 8.547 | 8.204 | naive band |
+| D25 | 3.542 | 3.481 | naive band |
+
+The learned model lost at both published timings, so the deployed baseline is the Gaussian band. An earlier version of the project README showed only the cut-off where the model won; that was corrected. Reporting both is the difference between a case study and cherry-picking.
+
+This is not an argument against conformal calibration — both bands carried the same coverage correction. It is a result about where the signal was not: with a few hundred observations, a gradient-boosted quantile model can spend its capacity learning noise, while a band with few parameters has little to get wrong. The decision rule is unglamorous: let both methods compete on identical splits, then ship the baseline when the learned model loses.
+
+The comparison is also a reminder of what conformal calibration does not do. Both methods received the same coverage correction, so the difference was in the shape and placement of the bands, not in their nominal promise. A gradient-boosted quantile model at seven levels can express asymmetry that a Gaussian band cannot, but it needs enough data to estimate those levels stably. Over 133 out-of-sample months that flexibility was not an advantage. The result is reported because it is informative about the task, not because it vindicates a preferred algorithm.
+
+## What did the 12-month path forecast reveal?
+
+A second model generated 300 Monte Carlo paths from a 30-day block bootstrap of log returns, with de-meaning after volatility scaling and macro features carried forward. Across 24 origins, with a refit before each, directional accuracy landed between 30% and 65% — close to a coin flip — while probability bias stayed between −0.32 and +0.01 percentage points.
+
+Those two numbers sit together for a reason. The predicted probabilities were, on average, close to the observed GREEN share, yet the direction calls were barely better than chance. A well-calibrated probability can still be uninformative if the underlying signal is weak; conformal calibration cannot manufacture signal that is not in the features. In the study only the price ranges were used; the directional probabilities were not.
+
+The construction matters for interpretation. A 30-day block bootstrap preserves short-range dependence that an i.i.d. resampling of daily returns would destroy, and de-meaning is applied after volatility scaling so the resampled paths do not inherit a spurious drift. Carrying macro features forward preserves the information available at each origin. These are careful choices, but they change the distribution the calibration must cover; a conformal wrapper calibrated under a different construction would not transfer automatically.
+
+## When should you ship the baseline instead?
+
+Before using prediction intervals in a decision, ask:
 
 - Was the calibration set excluded from model fitting?
-- Is the requested coverage reported alongside empirical coverage?
-- Did you check coverage in the regimes that matter, not just overall?
-- Did a simple baseline band compete on the same splits?
-- Is the score appropriate for a distribution (CRPS), or are you scoring a point?
+- Is the requested coverage reported next to the empirical coverage?
+- Did you check coverage in the regimes that matter, not only overall?
+- Did a simple baseline band compete on the same splits, with the same calibration?
+- Is the score appropriate for a distribution, such as CRPS, rather than a point metric?
+- Did anything refit or re-calibrate before each evaluation origin?
+- Has anyone checked interval width, so that coverage is not bought with useless width?
+
+The full protocol, figures, and reproduction commands are in the [case study](/projects/btc-monthly-ml). The parallel problem on classification outputs is covered in [Classification Metrics Beyond Accuracy](/articles/classification-metrics-beyond-accuracy).
 
 ## References & Further Reading
 
-- Romano, Y., Correa, J. & Candès, E. J. (2019). *Conformalized quantile regression*. NeurIPS.
-- [Classification Metrics Beyond Accuracy](/articles/classification-metrics-beyond-accuracy) — the parallel problem on classification outputs.
-- [Time Series Forecasting: ARIMA, Prophet, and Deep Learning Models](/articles/time-series-forecasting-arima-prophet-and-deep-learning-models).
+- Romano, Y., Patterson, E. & Candès, E. J. (2019). *Conformalized quantile regression*. arXiv:1905.03222. https://arxiv.org/abs/1905.03222
+- Angelopoulos, A. N. & Bates, S. (2023). *Conformal Prediction: A Gentle Introduction*. arXiv:2307.02561. https://arxiv.org/abs/2307.02561
+- Gneiting, T. & Raftery, A. E. (2007). *Strictly proper scoring rules, prediction, and estimation*. Journal of the American Statistical Association. https://doi.org/10.1198/016214506000001437
+- novanr511/btc-monthly-close-prediction — public reproduction package with the quantile/conformal range model and evaluation outputs. https://github.com/novanr511/btc-monthly-close-prediction

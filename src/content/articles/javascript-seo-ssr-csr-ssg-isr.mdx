@@ -1,219 +1,73 @@
 ---
-title: "JavaScript SEO: SSR, CSR, SSG, and ISR Explained"
-description: "A developer's guide to JavaScript SEO: comparing SSR, CSR, SSG, and ISR, how Google's Web Rendering Service processes client-side code, and avoiding indexing traps."
-date: 2026-11-13
+title: "JavaScript SEO: SSR, CSR, SSG, ISR, and Cache Components"
+description: "Compare SSR, SSG, ISR and client rendering, see where Next.js Cache Components fits, and learn from this repo's build-time list, disk reads and request-time redirect."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
   - Technical SEO
-  - JavaScript
-  - Web Infrastructure
-  - Rendering
+  - Crawlability
+  - Web Performance
 ---
 
-<Lead>
-For decades, search engine crawlers operated on a simple contract: send an HTTP GET request, receive a complete HTML document, parse the text, extract links, and index the content. The widespread adoption of modern JavaScript frameworks (React, Vue, Angular, Svelte) fundamentally disrupted this contract by <Mark>shifting document compilation from origin servers to client-side browsers</Mark>.
-</Lead>
+A rendering strategy decides which bytes exist in the first HTML response. SSR builds them per request, SSG builds them at deploy, ISR rebuilds cached pages later, and client rendering defers to the browser. This site prerenders article pages at build, reads content from disk, and replaced a per-request shuffle that left a fallback string in the initial HTML.
 
-**Direct Answer:** JavaScript SEO is the engineering discipline of ensuring search engine crawlers can efficiently discover, execute, and index client-rendered content. While Googlebot renders JavaScript using an evergreen headless Chromium browser, client-side rendering (CSR) introduces significant latency because rendering is deferred to a secondary queue. Pre-rendered architectures—Server-Side Rendering (SSR), Static Site Generation (SSG), and Incremental Static Regeneration (ISR)—eliminate this delay by delivering complete HTML on the initial network response, ensuring predictable indexation.
+## What does each rendering strategy actually return?
 
-Choosing the right rendering architecture requires balancing content velocity, server infrastructure costs, and search crawler reliability.
+The distinction that matters for a crawler is not where the framework runs, but what the raw HTTP body contains before any script executes. Google documents three phases — crawling, rendering, indexing — and says it parses the response for `href` links before queuing a page for rendering. Every page with a `200` status enters the rendering queue, no matter whether JavaScript is present, but the initial parse happens first.
 
-```text
-1. Client-Side Rendering (CSR):
-Crawler ──► [GET /page] ──► Returns Empty <div id="root"></div> ──► [Queued for Render] ──► Weeks to Index
+| Model | First response contains | Where content is assembled | Typical cost |
+|---|---|---|---|
+| Client rendering | An application shell and script bundles | Browser, after JavaScript runs | Deferred discovery; depends on the render queue |
+| SSR | A populated document generated for that request | Origin, per request | Origin compute on every fetch |
+| SSG | A populated document generated at build | Build step, then served as a static file | Rebuild or redeploy to change content |
+| ISR | A populated document generated at build and refreshed later | Build step, then background regeneration | A cache policy layered on static generation |
 
-2. Server-Side Rendering (SSR):
-Crawler ──► [GET /page] ──► Origin Server Compiles HTML on Request ──► Returns Complete HTML ──► Immediate Index
+Client rendering is not invisible to Google: the documentation says JavaScript-injected links can be followed when they use crawlable link patterns, and the rendered HTML is used for indexing. The catch is ordering. A page whose links and headings appear only after a script runs has to wait for the rendering queue, and Google says that wait can be a few seconds or considerably longer. The same guide still favors server-side or pre-rendering because not all bots execute JavaScript.
 
-3. Static Site Generation (SSG):
-Crawler ──► [GET /page] ──► Edge CDN Delivers Pre-Compiled HTML ────► Returns Complete HTML ──► Immediate Index
+SSR puts complete text, metadata, and canonical tags in the first response at the price of running the origin on every request. SSG pays that cost once during the build and serves a stored file afterward. ISR is best understood as a refresh rule on top of static generation: the stored file is served first, and a stale copy triggers regeneration in the background. None of these labels describes a different wire format; they describe when the HTML was produced and who paid for it. The earlier stages of that exchange are covered in [How Crawlers Actually Fetch Pages](/articles/how-crawlers-actually-fetch-pages-protocol-limits-and-caching).
 
-4. Incremental Static Regeneration (ISR):
-Crawler ──► [GET /page] ──► Edge CDN Serves Cached Static HTML ─────► Revalidates in Background ──► Immediate Index
-```
+## Where does Cache Components fit in that picture?
 
----
+Cache Components is a Next.js 16 configuration flag, not a rendering engine. The documentation says data fetching is dynamic by default and you opt into caching at the page, component, or function level with the `use cache` directive. Enabling it also makes Partial Prerendering the default App Router behavior: a static HTML shell is served immediately while dynamic sections stream in when ready. This site sets `cacheComponents: true` and `partialPrefetching: true` in `next.config.ts`, and leaves `partialPrefetching` explicit because the docs warn that an unset value logs a warning.
 
-<Figure src="/images/articles/inline/javascript-seo-ssr-csr-ssg-isr-1.png" alt="A four-step flow: SSR at origin, CSR in browser, SSG built ahead, then ISR rebuilt on demand." caption="Conceptual: the rendering choice decides what crawlers see. Modern engines execute JavaScript, but relying on client-side rendering risks crawl timing." />
+The practical distinction is between the shell and its contents. A route can be prerendered as a shell while a component inside it waits for request-time data. `connection()` is the API that stops prerendering at a call and waits for an incoming request; the Next.js reference notes that with Cache Components the component calling it should sit inside a `Suspense` boundary, otherwise navigation to the route blocks instead of being instant. For content that only needs to stay out of the static shell, the docs now prefer `io()` over `connection()`.
 
-## 1. The Four Rendering Paradigms: Trade-offs for SEO
+So Cache Components does not convert client-only content into server HTML. If a heading or link exists only after hydration, enabling it changes when the surrounding shell is served, not what the first parse sees. Treating it as an indexing switch would be a category error.
 
-Modern web frameworks offer four distinct architectural strategies for assembling HTML and executing JavaScript.
+This repo also exports `instant = false` on the dynamic routes. The comment on the article route says this skips instant-UI validation for static content; the comment on the articles index says the inventory is read from the filesystem at build and the list is stable for crawlers. That is a property of these pages as written, not a general claim about what the flag does on every route.
 
-### Client-Side Rendering (CSR)
+## Where does this site place each page?
 
-In a pure Client-Side Rendered application (traditional Single-Page Application or SPA), the web server returns an almost empty HTML shell containing little more than a root container (e.g., `<div id="root"></div>`) and script bundles:
+Article pages are fully prerendered. `generateStaticParams()` in `src/app/articles/[slug]/page.tsx` returns every curated slug from `getSortedArticles()`, so every published path gets a build-time page. The loader reads MDX from disk, filtered by the curated allowlist. Metadata, the `Article` and `BreadcrumbList` JSON-LD, and the FAQPage JSON-LD derived from question-formatted H2s are all assembled in that build. The prose body is rendered directly into the document rather than placed behind an intersection observer; the source comment says long content must never be gated behind a threshold it can never reach. Headers and navigation use a `Reveal` wrapper, but the article text does not depend on an observer firing.
 
-```html
-<!DOCTYPE html>
-<html>
-  <head>
-    <title>My Application</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script src="/static/js/bundle.a1b2c3.js"></script>
-  </body>
-</html>
-```
+The articles index follows the same pattern. `getSortedArticles()` supplies a stable list, and the Blog and ItemList JSON-LD is generated from that same list, so the inventory and its structured description come from one source at build time. The home page takes its three latest entries and its topic counts from the same loader.
 
-The browser downloads the bundle, executes the JavaScript, queries backend REST or GraphQL APIs, and dynamically injects DOM nodes.
+Two other artifacts belong in this picture. `llms-full.txt` is assembled at build time and served with Cache-Control headers; it is an answer-surface file, not a ranking lever. And `src/middleware.ts` compares the `host` header, returning a `308` from `www.novandri.com` to the apex before the route renders. Next.js 16 has renamed that convention to `proxy`, but the behavior here is a request-time redirect that runs ahead of rendering. A crawler requesting the `www` host sees the redirect, not the page.
 
-* **SEO Consequence:** Highly vulnerable. If a search engine crawler cannot or does not execute the JavaScript bundle—due to resource limits, network timeouts, or JavaScript syntax errors—the page appears entirely blank to the crawler, leading to indexing failures or soft 404 classifications.
+## Why did the per-request shuffle hurt crawlability?
 
-### Server-Side Rendering (SSR)
+The earlier articles index called `connection()` and then applied a Fisher-Yates shuffle to the article list on every request. Two things followed from that choice, and they are worth separating.
 
-With Server-Side Rendering, every incoming request triggers the origin server (typically a Node.js runtime) to fetch required data, render the React/Vue component tree into an HTML string, and stream the fully populated document back to the client.
+First, the list did not exist at build time. It was produced only after an incoming request, and the initial HTML carried the fallback string "Arranging articles…" while that happened. Since Google parses the first response for links before rendering, the article URLs were not part of that first pass. Discovery had to come from a later render or from another surface such as the sitemap. The Blog and ItemList structured data built from the list had the same problem: it was not in the raw document a first pass could read.
 
-* **SEO Consequence:** Excellent indexability. The crawler receives all text, metadata, canonical links, and structured data in the initial HTTP response stream.
-* **Infrastructure Trade-off:** High server compute demand. Every crawler request consumes CPU cycles and memory on your origin server, potentially increasing Time to First Byte (TTFB) during traffic spikes.
+Second, shuffling made the response non-deterministic. The same URL returned a different order on each request, which is harmless for a canonical tag but pointless for readers and awkward when you are trying to compare two responses. Replacing it with a stable build-time list put the inventory, its links, and its structured data in the initial HTML and removed the fallback text. The change is structural: I did not measure a ranking or traffic effect, and none should be inferred from it.
 
-### Static Site Generation (SSG)
+## What should you verify before choosing a model?
 
-Static Site Generation compiles your entire application into static HTML, CSS, and client-side JavaScript assets at build time. When a user or crawler requests a URL, the edge CDN serves the pre-built HTML file directly from storage.
+Fetch the page with `curl` and a Googlebot user agent, then look for the heading, canonical tag, article links, and JSON-LD in the raw response. If they appear only in the browser's live DOM, the page is relying on the render queue for those elements. Compare view-source with the elements panel to make that visible, then check the rendered result in Search Console's live test.
 
-* **SEO Consequence:** Optimal. Near-instantaneous TTFB, minimal origin server load, and guaranteed complete HTML payloads for search crawlers on the very first hop.
-* **Infrastructure Trade-off:** Build time scales with the number of pages. Modifying a single typo or updating a stock status requires rebuilding and redeploying the site (or utilizing dynamic webhooks).
+Check status codes separately from content. A `308` on `www` is expected here; a `200` on the apex with an empty body is not. Because Cache Components can mix a prerendered shell with streamed sections, inspect where the boundary sits rather than assuming the whole route is static. A build-time artifact such as `llms-full.txt` should be checked on its own endpoint with its own headers.
 
-### Incremental Static Regeneration (ISR)
+## What can a prerendered page still not guarantee?
 
-Pioneered in modern meta-frameworks like Next.js, ISR combines the performance of SSG with the elasticity of SSR. Pages are pre-rendered at build time and cached at the edge. When an incoming request arrives after a defined revalidation period (e.g., `revalidate: 3600`), the edge immediately serves the cached static page while triggering a background regeneration of the HTML.
+Complete HTML in the first response removes one source of delay; it does not remove the other stages. Google says all pages with a `200` still enter the rendering queue, so prerendering does not skip rendering. A page can be fully built and still be held back by `robots.txt`, a `noindex` directive, or a canonical pointing elsewhere. Structured data derived from headings is real markup in the document, but valid markup is not a promise of a rich result, and the FAQ entries here should be judged against the visible text rather than as a visibility tactic.
 
-* **SEO Consequence:** The gold standard for content-heavy sites. Crawlers always receive a fast, fully rendered static HTML response with zero origin compute bottlenecks, while content stays fresh.
-
----
-
-## 2. Googlebot’s Two-Wave Rendering Pipeline
-
-To understand why client-side JavaScript creates search visibility risks, we must look at how Google processes web documents. Googlebot uses a multi-tier ingestion architecture known as **Two-Wave Indexing**:
-
-```text
-[HTTP Response: Initial HTML Payload]
-              │
-              ▼
-   (Wave 1: First-Pass Parsing)
-   ├── Status & Header Evaluation
-   ├── Parse Raw HTML Text & Title
-   └── Extract Raw <a href="..."> Links ──► Queued to Crawl Frontier
-              │
-              ├─ Did the page rely heavily on JS?
-              │     NO  ──► Indexed Immediately
-              │     YES ──▼
-              │   [Web Rendering Service (WRS) Queue]
-              │     │  (May sit in queue hours to days)
-              │     ▼
-   (Wave 2: Chromium Headless Execution)
-   ├── Download JS, CSS, and Fonts
-   ├── Execute Script Bundles & Fetch APIs
-   ├── Compute Rendered DOM
-   └── Re-index Text, Links & Canonical Directives
-```
-
-### Wave 1: The Initial Fast Path
-In the first wave, Googlebot treats the response like a traditional document. It reads the raw HTTP headers and parses the static HTML string. If links are declared using standard `<a href="/target-url">` tags within the initial HTML, they are immediately scheduled into the crawl queue.
-
-### Wave 2: The Deferred Web Rendering Service (WRS)
-If the document requires client-side JavaScript execution to display core content, Googlebot defers the page to its <Mark>Web Rendering Service (WRS)</Mark>. WRS executes an evergreen, headless version of Chromium.
-
-Because running a full browser engine to execute JavaScript across billions of pages requires immense compute power, **Wave 2 does not run in real time with crawling**. Rendering can be delayed anywhere from several minutes to days after the initial fetch. If your site publishes breaking news, dynamic catalog updates, or time-sensitive inventory, relying on Wave 2 introduces unacceptable indexing latency.
-
----
-
-## 3. High-Risk JavaScript SEO Anti-Patterns
-
-When building modern web applications, subtle coding patterns frequently cause catastrophic indexing failures:
-
-### 1. Client-Side Only Canonical and Meta Tags
-If your application sets `<title>`, `<meta name="description">`, or `<link rel="canonical">` using client-side libraries (like `react-helmet`) that run after component mounting, Googlebot evaluates Wave 1 without that metadata. If the initial HTML contains a generic fallback title or lacks canonical tags, search engines may pick an incorrect canonical URL or misclassify the page before Wave 2 ever executes.
-
-### 2. Client-Side Navigation Links Without Standard Hrefs
-Search crawlers navigate the web by finding valid URLs in the `href` attribute of anchor tags.
-* **Bad:** `<button onClick={() => navigate('/category/shoes')}>Shoes</button>` or `<a onClick="fetchData()">Shoes</a>`
-* **Good:** `<a href="/category/shoes">Shoes</a>`
-
-Crawlers do not trigger mouse clicks, scroll events, or interactive form submissions. If navigation relies on JavaScript event handlers without valid anchor tags, the crawler's link extraction engine cannot discover child pages.
-
-### 3. API Latency and Sub-Request Timeouts
-When WRS renders a page, it places strict timeouts on network sub-requests (such as third-party APIs or microservice queries). If your client-side bundle depends on an un-cached API that takes more than 3 to 5 seconds to resolve, WRS terminates the execution context and renders the page in whatever partial state it has reached, resulting in missing content or broken layouts.
-
-### 4. Client-Side 404 Routing
-In Single-Page Applications, route resolution often happens in the client-side router (`react-router` or `vue-router`). When an invalid URL is accessed, the server still responds with an HTTP `200 OK` serving the SPA shell, and the client router displays a *"Page Not Found"* component. As established in [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx), this produces a **Soft 404** that pollutes search engine crawl budgets.
-
----
-
-## 4. How to Inspect and Debug JavaScript Rendering
-
-<Trap>
-Never rely on browser inspection alone to determine what search engines see.
-</Trap>
-
-Use this structured verification process:
-
-### Step 1: Inspect the Raw Initial HTML via Terminal
-Run `curl` to examine exactly what is delivered during Wave 1:
-
-```bash
-curl -s -A "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)" \
-  https://example.com/product-page | grep -i "<h1"
-```
-
-* **Pass:** The command outputs the complete `<h1>Product Name</h1>` with real content.
-* **Fail:** The command returns empty, or shows `<div id="root"></div>`. This confirms you are relying 100% on Wave 2 deferred rendering.
-
-### Step 2: Compare View-Source vs DevTools Elements
-* **View-Source (`view-source:https://example.com`):** Displays the raw byte stream returned by the server (Wave 1 equivalent).
-* **DevTools Elements Tab:** Displays the live, dynamic DOM after JavaScript has executed and mutated nodes (Wave 2 equivalent).
-
-If critical paragraphs, links, or product details exist in the Elements Tab but are absent in View-Source, they depend on client execution.
-
-### Step 3: Google Search Console URL Inspection Live Test
-Open Google Search Console, input the target URL, and run the **Live Test**.
-1. Click **View Tested Page**.
-2. Inspect the **Screenshot** to ensure lazy-loaded or API-driven elements rendered properly.
-3. Review the **HTML tab** to verify that your target content is present in Googlebot's parsed DOM.
-4. Check the **More Info > Page Resources** panel to identify if any crucial JavaScript bundles or API endpoints were blocked by `robots.txt` or timed out.
-
----
-
-## 5. Architectural Decision Matrix for Web Rendering
-
-Use the following framework to choose the appropriate rendering model based on business and technical constraints:
-
-| Rendering Model | Initial HTML Content | Server / Compute Overhead | Indexing Reliability | Ideal Content & Use Case |
-| :--- | :--- | :--- | :--- | :--- |
-| **Pure CSR** | Empty shell (`<div id="root">`) | Lowest (Static object storage) | High Risk (100% dependent on Wave 2 WRS) | Private dashboards, logged-in SaaS applications, account settings. |
-| **Full SSR** | Fully populated document | Highest (Every request invokes runtime CPU/RAM) | Optimal (Immediate Wave 1 indexation) | Real-time auctions, live stock pricing, highly personalized user feeds. |
-| **SSG** | Fully populated document | Low (Compute incurred once during CI/CD build) | Optimal (Fastest TTFB, immediate Wave 1 indexation) | Documentation, marketing landing pages, company blogs, static guides. |
-| **ISR** | Fully populated document | Moderate (Compute incurred only on cache expiration) | Optimal (Immediate Wave 1 indexation with fresh content) | High-volume e-commerce catalogs, news publications, large knowledge hubs. |
-
----
-
-## Summary & Next Steps
-
-<KeyPoint>
-Modern search engines can execute JavaScript, but relying on client-side rendering is an architectural gamble with crawl timing and server resource caps.
-</KeyPoint>
-
-By embracing pre-rendered paradigms like SSR, SSG, or ISR, engineering teams ensure their web applications deliver complete, crawlable HTML on <Mark>the very first network response</Mark>.
-
-To continue through the Technical SEO series, explore:
-* **[What Happens When a Crawler Requests a URL?](/articles/what-happens-when-a-crawler-requests-a-url)** — Understanding network protocols and initial socket negotiation.
-* **[HTTP Status Codes for SEO: Diagnose 200, Redirects, 404, and 5xx](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx)** — Ensuring clean HTTP status signaling across your rendering pipeline.
-* **[Technical SEO for Next.js and Headless CMS](/articles/technical-seo-nextjs-headless-cms)** — Practical implementation of SSR, ISR, and metadata APIs in modern frameworks.
-
-## A worked example
-
-The following is hypothetical and illustrative. Suppose a team ships a documentation site whose product pages are pure client-side rendered, with titles and canonicals set after mount and navigation through click handlers. Three checks test the article's claims. First, a curl request with a Googlebot user agent returns an empty root container rather than an h1, confirming reliance on deferred Wave 2 rendering. Second, view-source is compared with the DevTools Elements tab, and the paragraphs and links that appear only in the live DOM are flagged as client-dependent. Third, Search Console's Live Test shows the screenshot and parsed HTML, with the Page Resources panel checked for blocked bundles and timed-out API calls. In this imagined case the team adds server-side rendering for those pages, so complete HTML arrives on the first response and links use real href attributes. The pages become eligible for immediate Wave 1 indexing rather than waiting on the rendering queue.
-
-## A counterargument
-
-A fair objection is that the article treats client-side rendering as a near-fatal indexing risk when its own primary source, Google's "Understand JavaScript and SEO", documents that Googlebot executes JavaScript and indexes rendered content. The Two-Wave model with "weeks to index" is presented as fixed, yet Google's crawler documentation describes rendering as a normal part of processing, not an exceptional failure state. The case for SSR and ISR as "optimal" also underweights the cost the article itself names: SSR raises TTFB, and the origin compute that guarantees complete HTML in Wave 1 is the same compute that can degrade the page-speed signals search rewards.
-
-<PullQuote>
-For content that is neither time-sensitive nor crawl-bound, the pre-rendering premium may buy little over a CSR page that the renderer handles correctly.
-</PullQuote>
+None of this is a ranking claim. The evidence in this article is the repository's own configuration and a documented description of how rendering works. What the build-time choices buy is a predictable first response; what they cannot buy is a guarantee about indexing, and no traffic numbers were measured to suggest otherwise. Details on how structured data relates to the visible page are in [Structured Data and Schema.org](/articles/structured-data-and-schema-org-what-it-can-and-cannot-do).
 
 ## References & Further Reading
 
-- Google, 2026. [Understand JavaScript and SEO](https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics?hl=en) — How the rendering process decides what is read.
-- M. Bishop, 2022. [HTTP/3 (RFC 9114)](https://www.rfc-editor.org/rfc/rfc9114) — HTTP semantics mapped onto QUIC.
-- Google, 2026. [Google Crawler (User Agent) Overview](https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers?hl=en) — How Google discovers, crawls, renders, and indexes pages.
+- Google Search Central, [Understand JavaScript and SEO](https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics). The crawl, render, and index phases, link extraction from raw HTML, and the render-queue caveat.
+- Next.js, [cacheComponents configuration](https://nextjs.org/docs/app/api-reference/config/next-config-js/cacheComponents). Static shells, `use cache`, `partialPrefetching`, and Partial Prerendering as the App Router default.
+- Next.js, [generateStaticParams](https://nextjs.org/docs/app/api-reference/functions/generate-static-params). Build-time generation of dynamic routes and the requirement to return at least one param with Cache Components.
+- Next.js, [connection](https://nextjs.org/docs/app/api-reference/functions/connection). Where prerendering stops, why a `Suspense` boundary is needed, and when `io()` is preferred.
+- Next.js, [Proxy (formerly middleware)](https://nextjs.org/docs/app/api-reference/file-conventions/proxy). Request-time redirects and their position ahead of route rendering.

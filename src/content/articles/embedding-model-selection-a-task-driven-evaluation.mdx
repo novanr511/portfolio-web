@@ -1,116 +1,72 @@
 ---
 title: "Embedding Model Selection: A Task-Driven Evaluation"
-description: "A leaderboard rank is not a choice. Read how to evaluate an embedding model on your retrieval task with a worked example."
-date: 2026-11-17
+description: "An exact-string requirement decided a RAG agent's stack: lexical over dense. Read why no embedding benchmark was run and what that leaves unknown."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Embeddings
   - RAG
-  - AI
   - Evaluation
+  - Machine Learning
 ---
 
-<Lead>
-Embedding models are often chosen by leaderboard position. That is <Mark>a reasonable shortlist, not a decision</Mark>, because a benchmark averages across tasks and your application has one. The MTEB benchmark exists precisely because different models excel at different things — no single model wins everything.
-</Lead>
+Embedding models are usually shortlisted by benchmark rank. That is a reasonable way to find candidates and a poor way to make a decision, because a benchmark averages across tasks while a system has one. This article takes the opposite route: it starts from a retrieval requirement, records what was chosen and why, and states plainly what was never measured. No embedding benchmark was run for the agent described here.
 
-**Direct answer:** Select an embedding model by measuring retrieval quality on <Mark>your own queries and documents</Mark>, with a defined metric and a fixed corpus. MTEB provides the broad comparison; the SBERT paper established the bi-encoder pattern most retrieval embeddings use. The boundary: a model that wins on a public benchmark may underperform on your domain, language, or document length — the only direct evidence is your own evaluation.
+## Does a leaderboard rank decide an embedding model?
 
-<Figure src="/images/articles/inline/embedding-model-selection-a-task-driven-evaluation-1.png" alt="A four-step flow: shortlist from MTEB, fix your corpus, define the metric, then score the candidates." caption="Conceptual: evaluate on your own queries and documents. Use MTEB to build a shortlist of three to five candidates, then stop relying on it." />
+No. A public benchmark compares models across many tasks and reports an average; your application has one task, one corpus and one query distribution. MTEB exists because different models win different tasks. Use such results to shortlist three or five candidates, then decide on evidence from the system you are actually building.
 
-## What the benchmark tells you
+Muennighoff and colleagues built MTEB precisely because a single score hides task-level variation: retrieval, semantic similarity and classification reward different properties. An average over those tasks is a description of the benchmark, not a prediction about one corpus. A rank is also a snapshot; it ages as new models appear. None of that makes the benchmark useless. It makes the benchmark a source of candidates rather than a substitute for a decision, and it is the reason the decision below starts with the task.
 
-MTEB evaluates embedding models across many tasks — retrieval, semantic similarity, classification, and others. Three lessons follow:
+## What did the retrieval task actually require?
 
-**Different tasks, different winners.** A model optimised for symmetric similarity may be poor at asymmetric retrieval, where a short query must match a long document.
+The agent answers questions about a research project's artifacts. The terms that matter are literals: `p_Holm`, `mtd_ret`, `D25`, `EOM`, file names such as `information_curve.csv`, provider names like Returnsview and Bitstamp. A query containing `p_Holm` wants the document containing that exact token, not a document about a nearby concept.
 
-**Averages hide domains.** Performance on general text says little about legal contracts, medical notes, or code.
+This is a corpus of metrics JSON, ablation tables and code notes, not general prose. Dense retrieval smooths exact strings into approximate meanings, which is useful for ordinary language and damaging here: a product code or a parameter name loses its identity when it becomes a vector. The build log for the agent records the constraint directly — semantic similarity is actively unhelpful when the answer is a specific string. The wider trade-off between dense and lexical retrieval is described in [Vector Databases: Embeddings, ANN Search and RAG Applications](/articles/vector-databases-embeddings-ann-search-and-rag-applications).
 
-**The benchmark is a snapshot.** New models appear, and a rank from an older evaluation may be outdated.
+## Which retrieval method was chosen, and on what evidence?
 
-<KeyPoint>
-Use MTEB to build a shortlist of three to five candidates, then stop relying on it.
-</KeyPoint>
+Lexical retrieval: BM25 and TF-IDF, merged with reciprocal rank fusion. The evidence was the shape of the corpus and the need to inspect why a chunk was retrieved, not a comparison of retrieval methods. No embedding benchmark was run for this agent, so the choice is recorded as a design decision with a known ceiling, not a measured winner.
 
-## A worked evaluation
+Reciprocal rank fusion combines rank positions rather than raw scores, so the two scorers' incomparable scales never need normalising. Using two weightings is itself a hedge: where BM25 and TF-IDF disagree about ordering, fusion avoids betting everything on one scheme. It remains lexical retrieval, not a semantic upgrade in disguise. Inspectability carried real weight in the decision — a lexical score is a transparent function of term frequency and inverse document frequency, while the useful signal in an embedding sits inside a vector. Cormack, Clarke and Buettcher supply the rank-fusion method; the agent's own log labels the whole choice a design decision, explicitly not a finding that embeddings are bad. That label is the honest part.
 
-The following is hypothetical and illustrative.
+## What would an embedding add, and what would it cost?
 
-A company has 20,000 internal documents and 300 real user queries with known relevant documents. It compares three embedding models on the same corpus and the same queries.
+A dense model can match a paraphrase to an artifact that shares no tokens — the case the lexical agent misses. "how often was the model right late in the month" does not match "accuracy at D25" without overlap. Reimers and Gurevych's bi-encoder makes matching cheap at query time, but it hides the retrieval signal inside a vector.
 
-**Metrics:**
+The ceiling is stated rather than hidden. The agent works well when a question uses the project's vocabulary and degrades when it does not; that problem was not solved. An embedding index could help with paraphrased questions, but adding one would reintroduce the opacity the lexical stack was chosen to avoid. It is a proposal, not an implemented change and not a measured improvement.
 
-- Recall@10 — is the relevant document in the top ten?
-- MRR — how high does it rank?
-- Latency — milliseconds to embed a query and search the index.
-- Cost — per million tokens embedded.
+The bi-encoder trade-off is source-reported from Reimers and Gurevych (2019): finding the most similar pair among 10,000 sentences took roughly 65 hours with BERT and about 5 seconds with Sentence-BERT at comparable accuracy. That figure is theirs, not a result of this agent, and it is cited for the mechanism — precomputable document vectors make retrieval fast — rather than transferred as a number this system would achieve. The pipeline context is in [RAG Explained](/articles/rag-explained).
 
-Three results:
+## What would a fair embedding evaluation hold constant?
 
-- Model A: Recall@10 92%, MRR 0.71, 40 ms, highest cost.
-- Model B: Recall@10 88%, MRR 0.65, 15 ms, medium cost.
-- Model C: Recall@10 84%, MRR 0.60, 12 ms, lowest cost.
+A fair comparison fixes the corpus, chunks, distance metric and query preprocessing across every candidate, and keeps a held-out set of queries for final confirmation. Recall@10, ranking quality, latency and cost are candidate measures. None of these were measured for the agent; they describe the evaluation that a future change would require.
 
-Three decisions follow:
+If such an evaluation is run, the query set is the fragile part. Queries should come from real traffic or support tickets with sensitive details removed, not from examples the team invented. Relevance needs a written rule agreed before scoring — this document contains the answer, not merely a related topic — and disagreements resolved before any comparison. A held-out portion must stay untouched by tuning. A smaller set of well-labelled queries is more useful than a larger careless one because the labels, not the count, bound the conclusion.
 
-1. **If recall@10 is the priority**, Model A wins, and the cost may be justified by fewer retrieval misses — as the RAG article explains, a miss cannot be fixed by the generator.
-2. **If latency dominates**, Model B offers a middle ground with a small recall loss.
-3. **The gap between A and C is only eight points** on this set. If the set is small or the labels noisy, that difference may not be stable — repeat with more queries before deciding.
+Latency and cost deserve the same care: measure them on the same hardware and corpus, with the index warmed in the same way, or the comparison measures the setup rather than the model. Recording the exact configuration beside every score lets a later reader reproduce the decision instead of trusting the conclusion.
 
-Three cautions apply: the 300 queries must represent real traffic, not convenient examples; the relevant-document labels must be agreed by someone who knows the domain; and the index configuration (distance metric, chunking) must be identical across models.
+Holding the index configuration constant matters just as much. A different chunk size changes the corpus; a different distance metric changes the ranking. Either one would make two models look different for reasons unrelated to the models. The evaluation discipline is covered in [Agent Evaluation Examples](/articles/agent-evaluation-examples).
 
-## What to hold constant
+## What can retrieval evaluation never tell you?
 
-**Chunking strategy.** A different chunk size changes the corpus, which changes the result. Use the same chunks for all candidates.
+It cannot establish that the whole system answers well, that a choice transfers to another language or corpus, or that a passing check means the method is right. The agent's number audit checks prose against retrieved artifacts, not artifacts against reality. Consistency with sources is not validity, and RAG cannot repair a flawed corpus.
 
-**Distance metric.** Cosine similarity is common, but if a model expects a different metric, document that and apply it consistently.
+A better embedding model in a weak pipeline can produce worse answers than a weaker model in a strong one; the reranking and prompt stages sit downstream of retrieval. A model chosen for English queries may behave differently elsewhere even when a benchmark includes multilingual tasks. Corpus and traffic change, so any measured advantage goes stale. These limits apply to an evaluation that has actually been run, and they apply with more force to one that has not. The downstream stage is treated in [Reranking in Retrieval Pipelines: When and Why It Pays](/articles/reranking-in-retrieval-pipelines-when-and-why-it-pays).
 
-**Query preprocessing.** If you expand or rewrite queries, do so identically for all models.
+The build log records a measured consistency result with a date: on 18 November 2026, the wider pipeline's 193-check audit reported zero failed checks. That figure is source-reported from the log, and it says the dashboard and reports matched the pipeline files on that day. It does not say the retrieval choice was optimal, because the audit never compares a chosen model against an unchosen one.
 
-**The evaluation set.** Keep a held-out portion that is not used for any tuning. A model tuned on the full set will score well there by construction, as the evaluation article warns.
+## How do you decide when the evidence is incomplete?
 
-## Building the evaluation set
+Choose on the constraint you can defend, record what you did not test, and revisit only when new evidence arrives. The agent's lexical choice was driven by exact-token requirements and inspectability, not by a benchmark. A hybrid embedding index remains a proposal: it needs its own evaluation before anyone calls it an improvement.
 
-The quality of the decision depends on the quality of the queries and labels. Three practices make the set defensible:
+That is a decision procedure rather than a ranking of models. First name the queries the system must answer and the form the correct answer takes. Then pick the retrieval method whose failure modes you can see and explain. Then write down the untested alternative and the condition that would justify revisiting it — here, a paraphrase-heavy query pattern that lexical overlap cannot catch. Only an evaluation on that pattern would license a change, and it would have to hold the rest of the pipeline fixed.
 
-**Sample from real traffic.** Take queries from logs or support tickets, with sensitive details removed.
-
-<Trap>
-A set invented by the team reflects what the team thinks users ask, which is often wrong.
-</Trap>
-
-**Agree on relevance before scoring.** Two reviewers will disagree about whether a document answers a query. Define a rule — this document contains the answer, not merely a related topic — and resolve disagreements before comparing models.
-
-**Keep a held-out portion.** Reserve a share of queries that is not used for any tuning or threshold choice. A model selected on the full set has been optimised on the test, which inflates the result — the same leakage problem the data-pipeline article warns about.
-
-A set of 200 <Mark>well-labelled queries</Mark> is more useful than 2,000 careless ones. The effort spent on labels is repaid every time a model or index configuration changes.
-
-## What evaluation cannot tell you
-
-**It does not measure the full system.** A better embedding model with a poor reranker or prompt may produce worse answers than a worse model in a better pipeline. The reranking article covers the next stage.
-
-**It does not guarantee transfer.** A model chosen for English queries may behave differently in another language, even if the benchmark includes multilingual tasks.
-
-**It goes stale.** Documents and queries change. Re-run the evaluation when the corpus or the traffic changes materially.
-
-The counterargument — that a public benchmark is good enough for most teams — is fair when the task is generic and the stakes are low.
-
-<PullQuote>
-It stops being fair when retrieval quality determines whether the system can answer at all.
-</PullQuote>
-
-## A decision test
-
-1. **Collect real queries** with known relevant documents.
-2. **Build a shortlist** from MTEB, not a winner.
-3. **Hold corpus, chunking and metrics constant** across candidates.
-4. **Measure recall and ranking quality** plus latency and cost.
-5. **Keep a held-out set** for final confirmation.
-6. **Evaluate the full pipeline**, not only retrieval.
-7. **Re-run on change** in corpus, language, or traffic.
-
-For the retrieval system, see [Vector Databases](/articles/vector-databases-embeddings-ann-search-and-rag-applications); for the next stage, see [Reranking](/articles/reranking-in-retrieval-pipelines-when-and-why-it-pays).
+The alternative — waiting for a benchmark that settles the question — is attractive and unavailable. Public averages cannot price a corpus of parameter names, and no external score can tell you whether an opaque vector helped you find `p_Holm`. Publishing the constraint, the choice and the gap is the decision. A leaderboard can still shortlist the candidates when the day comes to test it.
 
 ## References & Further Reading
 
-- Niklas Muennighoff et al., 2022. [MTEB: Massive Text Embedding Benchmark](https://arxiv.org/abs/2210.07316) — A broad benchmark of embedding models across retrieval and semantic tasks, showing that no single model wins everything.
-- Nils Reimers and Iryna Gurevych, 2019. [Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks](https://arxiv.org/abs/1908.10084) — The bi-encoder recipe behind modern semantic search and RAG retrieval.
+- Gordon Cormack, Charles Clarke and Stefan Buettcher, 2009. [Reciprocal Rank Fusion outperforms Condorcet and individual Rank Learning Methods](https://doi.org/10.1145/1571941.1572114) — the rank-based merge used for the agent's two lexical lists.
+- Nils Reimers and Iryna Gurevych, 2019. [Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks](https://arxiv.org/abs/1908.10084) — source of the bi-encoder trade-off and the 10,000-sentence timing cited above.
+- Niklas Muennighoff et al., 2022. [MTEB: Massive Text Embedding Benchmark](https://arxiv.org/abs/2210.07316) — why task averages hide domain differences; no MTEB-style evaluation was run for this agent.
+- [RAG research agent build log](https://novandri.com/projects/rag-research-agent) — first-hand record of the exact-token requirement, the lexical decision and the audit's scope.
+- [Source repository: novanr511/btc-monthly-close-prediction](https://github.com/novanr511/btc-monthly-close-prediction) — the agent lives in `agent/`; the audit script in `scripts/`.

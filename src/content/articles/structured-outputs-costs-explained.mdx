@@ -1,88 +1,65 @@
 ---
 title: "Structured Outputs Costs Explained"
-description: "Structured outputs trade reliability for token and schema overhead. Learn the source mechanisms, a worked cost example, and where the approach breaks."
-date: 2026-11-18
+description: "Schema-constrained responses buy a parseable shape with tokens, latency and upkeep. Price a schema by its consumer, retries and recheck triggers."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - AI
-  - Explanation
-  - Structured outputs
-  - Verified
+  - Machine Learning
+  - Evaluation
 ---
 
-<Lead>
-Structured outputs are often adopted as <Mark>a free reliability upgrade</Mark>, but every constrained response carries a cost. The OpenAI guide documents structured model outputs, and the Anthropic documentation describes tool use with a defined input schema. The real problem is that teams see the cleaner data and miss <Mark>the token overhead, latency, and schema upkeep</Mark> behind it.
-</Lead>
+A structured output is a paid constraint, not a free upgrade. Every schema sent with a request occupies context, every stricter decode can add processing time, and every schema that mirrors a changing business object creates upkeep. The reliability it buys is syntactic: downstream code can parse the result. Whether the values are right is a separate question with separate evidence.
 
-**Direct answer:** Structured outputs force a model to return data that matches a supplied schema, which raises reliability for downstream code. The sources document the two mechanisms. The bounded answer is that this reliability is paid for with schema tokens, added latency, and maintenance, so it should be applied selectively.
+Four dated records set the standard for how to weigh that trade-off. On 22 November 2026 the [content curation](/projects/seo-content-curation) reduced a 1,004-article templated archive to a curated set behind an allowlist and stated that no traffic outcome was measured — a rule about what enters by default, not a performance claim. The [RAG research agent](/projects/rag-research-agent) reported 193 consistency checks with zero failures, read 18 November 2026, and noted that consistency is not validity. The [BTC monthly study](/projects/btc-monthly-ml) recorded 92.5% accuracy against a zero-parameter rule at 94.0% with Holm-adjusted *p* = 1.0, and refused to claim tradability. A header capture on 22 November 2026 showed `www` returning [one HTTP 308 to the apex](/articles/redirect-chains-and-what-they-hide): a status, a Location and a timestamp. Those figures are source-reported or documented events with dates, not measurements made for this article.
 
-**Delta:** This article adds a claim-status table and a cost decision test beyond the sources: it maps each schema choice to a reliability versus cost decision, with claim status explicit.
+> **Educational only.** The Bitcoin figures above come from a finished research study used here as an artifact for reasoning about evidence. This article names no security, claims no return and reports no tradable edge or author position.
 
-## The mechanism
+## What do structured output costs change?
 
-The OpenAI guide describes structured model outputs as responses constrained to a supplied schema, often a JSON Schema. Constrained decoding makes the model produce text that conforms to the definition, so a parser can rely on the shape of the result. The practical consequence is that downstream code no longer needs to repair malformed output. The cost is that the schema is part of the request, consuming tokens, and that decoding to a strict format can add processing time.
+They change the threshold at which a schema is worth using. Constrained decoding buys a parseable shape, and that shape costs tokens on every call, possible added latency, validation code and schema maintenance. Price those against the consumer of the output: a machine parser may justify them, a human reader usually does not.
 
-<Figure src="/images/articles/inline/structured-outputs-costs-explained-1.png" alt="A flow from a supplied schema through constrained decoding to parseable output, with a retry path on mismatch." caption="Conceptual: a reliable shape costs tokens, latency, and upkeep." />
+OpenAI's [structured outputs guide](https://platform.openai.com/docs/guides/structured-outputs) describes generation constrained to a supplied schema, and Anthropic's [tool use documentation](https://docs.anthropic.com/en/docs/build-with-claude/tool-use/overview) describes arguments that must match a declared input schema. Both are source-reported interface descriptions: they define shape, not truth, and neither sets a budget. That is where this article parts company with a tutorial. The decoding mechanism itself is set out in [Structured Output and Constrained Decoding for Production APIs](/articles/structured-output-and-constrained-decoding-for-production-apis); the question here is what the constraint costs and when it is worth paying. A team that adopts structure everywhere pays on every call, including the low-value ones where nothing downstream parses the result. The honest comparison is strict versus loose on the same inputs, with the fields the consumer actually uses as the denominator. Figures in the worked sections are ASSUMED inputs with DERIVED totals; no provider invoice, latency trace or retry log was measured for this article.
 
-The Anthropic documentation describes tool use, where a model is given tools with defined input schemas and returns arguments that fit those definitions. The mechanism is similar: the tool definition tells the model what valid input looks like, and the response is meant to match it. The practical consequence is that an agent can call software with structured arguments rather than free text. Again, the definitions consume context, and a mismatch can trigger a retry.
+## Where does the token overhead come from?
 
-A team that adopts structure everywhere pays for it on every call. A simple classification that could return one word may carry a large schema, a longer prompt, and a validation step. The mechanism that makes the trade-off manageable is to <Mark>match the strictness to the consumer</Mark>: strict schemas where code must parse the result, loose formats where a human reads it. Each layer of constraint has a price in tokens and latency, and each layer buys a specific kind of reliability.
+The schema travels with the request. Field names, types, descriptions and enumerations occupy input tokens before the model answers, and a strict format can constrain how many output tokens the response needs. At low volume the overhead is invisible; multiplied across calls it becomes a line item that no per-call price displays.
 
-The output is a decision about where structure is worth its cost. The sources document the mechanisms; they do not set a budget or a threshold. Those are local choices. The discipline is to record why a schema exists, what it costs, and when it should be revisited, so a reviewer can tell whether the constraint is earning its keep.
+A longer schema is not a neutral description of the data — it is repeated context. The [models documentation](https://platform.openai.com/docs/models) publishes per-token rates, which change, so no rate is quoted here as current; the mechanism is what matters. **ASSUMED:** an invoice schema consumes 120 schema tokens on each call and the pipeline runs 50,000 calls in a month. **DERIVED:** that is 6,000,000 schema tokens before a single document is interpreted, and the same schema sent through a retry is paid twice. Trim the fields to what the ledger reads, and the overhead falls without changing the decision. The wider principle — price an inference by the decision it supports rather than by the token in isolation — is worked out in [Inference Cost per Decision](/articles/inference-cost-per-decision-not-per-token). Nothing in this arithmetic estimates a real bill for any named pipeline; it shows which input to put under measurement.
 
-## A worked example
+## How does constrained decoding add latency?
 
-The following is hypothetical and illustrative. A hypothetical pipeline extracts invoice fields from documents and feeds a ledger. Three checks frame the review. First, does the schema include only fields the ledger needs, rather than every field on the page? Second, how many input tokens does the schema add to each call, and how does that scale across volume? Third, what retry rate follows from validation failures when the document is incomplete? The review finds a large schema driving extra tokens and frequent retries on blank fields. The team trims optional fields and retries only on parse failure. The outcome is a cost decision, not a model change. The numbers are hypothetical; the verification method is the contribution.
+Constrained decoding restricts each token choice to those that can still satisfy the schema, which narrows the sampling distribution at every step. That extra work can add processing time per response, especially under strict formats or long enumerations. The guides describe the mechanism; neither publishes a universal latency figure for every schema.
 
-## Evidence status
+This is a cost claim with a boundary, not a benchmark. No latency was measured here, and the providers' guides do not supply a number that transfers to an arbitrary schema. **ASSUMED:** a strict format adds 40 ms to a call in a 50,000-call month. **DERIVED:** that accumulates to 2,000,000 ms, roughly 33 minutes of added processing across the month, before any retry. The figure is an illustration of scale, not evidence about a model. Whether the extra time is tolerable depends on where the call sits: a synchronous user-facing path feels it directly, while a batch pipeline may absorb it into a window that already exists. The throughput and latency trade-off is treated in [Batch Inference Economics](/articles/batch-inference-economics-throughput-vs-latency). The header capture of 22 November 2026 is a useful analogy for where to look: a `www` request failed at TLS before a 308 could be tested, so measuring the redirect while the certificate was wrong would have spent effort at the wrong layer. Measure the call that actually carries the constraint.
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| Structured outputs constrain responses to a supplied schema | `source-reported` | OpenAI, Structured outputs | 2026-11-18 | API behavior changes |
-| Tool use sends structured arguments defined by a tool schema | `source-reported` | Anthropic, Tool use | 2026-11-18 | Tool API changes |
-| Stricter schemas raise reliability at a token and latency cost | `inferred` | Derived from the sources | 2026-11-18 | Pricing or decoding changes |
+## What does a validation retry cost?
 
-The first two rows report the mechanisms as documented by each provider. The third is an inference about the cost side, because neither guide states a budget or measures latency for every schema. Recheck the first two claims when the provider documentation changes and the inferred claim when pricing or decoding behavior changes.
+A retry is a second full call, so its token cost is close to the first plus the validation work that detected the failure. Strict schemas that a model cannot satisfy on awkward inputs raise the retry rate, and the retry bill lands on the same requests that were hardest to answer. Count failures, not just successful calls.
 
-## What it cannot do
+Anthropic's tool use documentation describes a call whose input must match a declared schema; a mismatch leaves the application to handle the error, and a retry repeats the request. **ASSUMED:** three percent of 50,000 monthly calls fail validation and are retried once. **DERIVED:** that is 1,500 extra calls, a three percent uplift on token spend plus the validation work, concentrated in the awkward cases. No retry rate was observed in any pipeline for this article. The local `number_audit` is a reminder of what a check does and does not buy: its 193 comparisons, figures read on 18 November 2026 and source-reported from the [build log](/projects/rag-research-agent), proved prose matched files, not that the files were right. A retry that finally satisfies the schema fixes the shape; it does not fix a wrong value inside it. Retry behaviour in agent systems is examined in [Tool Calling Reliability Under Retries](/articles/tool-calling-reliability-under-retries).
 
-Structured outputs do not make a model correct. They constrain the shape of a response, not its truth. A field can be perfectly formed and still contain a wrong value, because the schema says nothing about the facts. The sources document format constraints, not accuracy guarantees. Treating a valid JSON object as a verified answer is a category error. The reliability gained is syntactic: downstream code stops breaking on malformed text, but the content still needs independent checking.
+## Why does schema upkeep dominate a low-value call?
 
-The hidden cost is schema maintenance. A schema that mirrors a changing business object must be updated whenever that object changes, and every change can ripple through prompts, validators, and tests. There is also a retry cost: when a model fails to satisfy a strict schema, the call is repeated, and repeated calls multiply token spend.
+A schema that mirrors a business object changes whenever that object changes, and each edit ripples through prompts, validators, tests and stored records. That engineering time is the larger cost on a cheap call. Where the consumer is a person who can read prose, the constraint buys reliability nobody uses and upkeep nobody budgeted.
 
-<Trap>
-Teams often count only the successful call and miss the retries.
-</Trap>
+In the invoice example, adding a field is cheap in tokens and expensive in ownership: every consumer that reads the stored object must agree on what the new field means, and old records need an interpretation rule. This is a structural inference from how contracts between systems change, not a measured maintenance cost. The BTC comparison makes the same point about effort spent in the wrong place. Source-reported figures read on 18 November 2026 put a model at 92.5% accuracy across 133 out-of-sample months and a zero-parameter `sign(mtd_ret)` rule at 94.0%, with Holm-adjusted *p* = 1.0; the study computed no PnL or transaction cost and made no tradability claim. A sophisticated schema on a low-value call can lose to a cheap check in the same way. The curation of 22 November 2026 changed a default so nothing entered without a reason; a schema register needs the same default, with a recheck date rather than a permanent exemption.
 
-The expense is paid in engineering time and in quiet token waste.
+## When is a strict schema not worth paying for?
 
-A common failure mode is over-constraint. A schema that is too strict for the task can cause the model to refuse, truncate, or invent values to satisfy the format. The result is clean-looking data that is worse than a loose answer. A related failure is applying structure to a task where a human reads the output, so the constraint buys nothing that matters. Both failures come from treating the schema as free rather than as a design choice with a cost.
+Not when the output is read by a person, not when the shape is still being discovered, and not when no check exists for the values it contains. A strict schema on an unstable task can force refusals, truncations or invented values to satisfy the format, producing clean-looking records that are worse than loose text.
 
-There is a boundary around the approach. It covers the format of a response, not the quality of the underlying reasoning, the correctness of a tool implementation, or the safety of the action a tool performs. It does not replace input validation, access control, or a review step before an output is used. A structured argument that fits the schema can still instruct a tool to do the wrong thing, so the boundary must be enforced outside the schema.
+Format validity and value correctness are separate properties, and only one is supplied by the interface. A conformant response can hold the wrong date or the wrong amount; the schema says nothing about the facts. The RAG build log makes the limit concrete: a wrong number in a source file would have been reproduced faithfully by a check that only compares a memo with its artifacts. [What Structured Outputs Actually Measures](/articles/what-structured-outputs-actually-measures) draws that boundary in detail. Over-constraint is the other failure. A tightly enumerated currency field with no escape value can force a wrong choice on a document that uses an unlisted currency, and the parser will still report success. Where the consumer is exploratory rather than programmatic, free text stays more expressive until the shape of the answer is stable. None of this is a measurement of provider behaviour; it is the consequence of what a shape guarantee can and cannot express.
 
-Because models and pricing change, the cost decision needs revisiting. A schema that was expensive under one model may be cheap under another, and a format that once needed retries may become stable. Each schema should carry a recheck condition tied to a model or pricing change, and the retry rate should be watched as a live signal. Without that review, a team keeps paying for constraints that no longer buy reliability.
+## How do you decide whether a schema earns its keep?
 
-<PullQuote>
-The counterargument that strict schemas are fair for machine-parsed pipelines is incomplete when the added tokens and retries dominate a low-value call.
-</PullQuote>
+Name the consumer, list only the fields it uses, and price the schema tokens, retries and upkeep against that consumer. Compare a strict and a loose version on the same inputs, record the retry rate as a live signal, and attach a recheck condition to the next model or pricing change. Keep the cheaper option that still supports the decision.
 
-## A decision test
-
-1. Identify what consumes the model output and whether it needs a strict schema.
-2. List only the fields the consumer actually uses.
-3. Measure the token cost of the schema per call.
-4. Measure validation failures and the resulting retry rate.
-5. Compare strict and loose versions on the same task.
-6. Set a recheck condition tied to a model or pricing change.
-7. Record why each constraint exists and who owns it.
-
-<KeyPoint>
-Structure is worth paying for only when the consumer needs it.
-</KeyPoint>
-
-The test turns a default choice into a reviewable trade-off between reliability and cost, so a reviewer can see which constraint earns its tokens.
-For further reading, see [Data Quality in Practice](/articles/data-quality-in-practice).
+A recheck condition matters because a schema that was expensive under one model may be cheap under another, and a format that once needed retries may become stable. Anthropic's [prompt caching documentation](https://docs.anthropic.com/en/docs/build-with-claude/prompt-caching) describes how a repeated prefix can be reused rather than resent, which is a source-reported mitigation for the schema-token line; it does not remove the need to measure a hit rate. The practical route is to keep the schema version, the validation date and the retry observation beside each stored record, so a regression looks like a change with a cause. Traffic, latency and spend outcomes for any pipeline were not measured here, and the comparison is a method for making the trade-off reviewable. For the caching side of repeated context, see [Prompt Caching: Reducing Cost on Repeated Context](/articles/prompt-caching-reducing-cost-on-repeated-context). Structure is worth its price only when the consumer genuinely needs the shape it buys.
 
 ## References & Further Reading
 
-- OpenAI, 2026. [Structured model outputs | OpenAI API](https://platform.openai.com/docs/guides/structured-outputs) — The official guide to constrained decoding and schema-enforced model outputs.
-- Anthropic, 2026. [Tool use with Claude - Claude Platform Docs](https://docs.anthropic.com/en/docs/build-with-claude/tool-use/overview) — How client tools are defined, called and validated in an agent loop.
+- OpenAI, 2026. [Structured model outputs | OpenAI API](https://platform.openai.com/docs/guides/structured-outputs) — source-reported description of schema-constrained decoding; no latency or cost figure is quoted from it.
+- Anthropic, 2026. [Tool use with Claude — Claude Platform Docs](https://docs.anthropic.com/en/docs/build-with-claude/tool-use/overview) — source-reported definition of tool input schemas and caller-side validation.
+- OpenAI, 2026. [Models | OpenAI API](https://platform.openai.com/docs/models) — published per-token rates used as an input to the ASSUMED cost arithmetic; no rate quoted as current.
+- Anthropic, 2026. [Prompt caching — Claude Platform Docs](https://docs.anthropic.com/en/docs/build-with-claude/prompt-caching) — source-reported prefix reuse as a mitigation for repeated schema context.
+- novanr511, 2026. [BTC monthly study reproduction package](https://github.com/novanr511/btc-monthly-close-prediction) — figures read 18 November 2026, including the 92.5%/94.0% comparison and Holm-adjusted *p* = 1.0.

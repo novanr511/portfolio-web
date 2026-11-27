@@ -1,100 +1,94 @@
 ---
 title: "Getting Started with Indexing Diagnostics"
-description: "A page can be crawled and still not indexed. Read where to start, a worked diagnosis, and why the stages must be kept separate."
-date: 2026-11-18
+description: "A starting method for a missing page: request, crawl, render, index, serve. Grounded in real curl captures from one site, with the unmeasured parts stated plainly."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - SEO
-  - Method
-  - Technical
-  - Verified
+  - Technical SEO
+  - Crawlability
+  - Evaluation
 ---
 
-<Lead>
-Indexing problems are often described as ranking problems, which mixes stages that need different fixes. Google's SEO starter guide covers the basics of site quality, and the crawler documentation describes how Googlebot accesses pages. The diagnosis starts by <Mark>separating discovery, crawling, rendering, and indexing</Mark>.
-</Lead>
+A page missing from search is not one problem with one fix. The failure can sit at any of five stages: request, crawl, render, index, or serve. This article is a method for locating the stage, using response captures taken from this site on 22 November 2026. It is not a results report: no Search Console export, no indexing outcome, and no measured crawl data are available here.
 
-**Direct answer:**
+## Where do you begin when a page is missing?
 
-<KeyPoint>
-Diagnose indexing by checking each stage in order, with evidence at each one, before considering ranking.
-</KeyPoint>
+Begin at the earliest stage that can fail, not at the one you suspect. Walk request, crawl, render, index, and serve in order, and record what each check eliminates. A result that clears a stage removes a whole class of causes, so the next check is narrower than the last.
 
-The sources describe the stages; the sequence is a synthesis.
+Each stage leaves a different artifact. The request stage yields a connection or certificate error. The crawl stage yields a status line and redirect chain. Rendering yields a post-execution document, indexing an eligibility label, and serving a result listing. Keeping those artifacts separate is the method; mixing them is how a fetch failure becomes a content problem.
 
-**Delta:** This article adds a claim-status table and a worked diagnosis, separating documented stages from local choices about which check comes first.
+The alternative is the familiar phrase "we have an indexing problem," which collapses five distinct failures into one and sends the team toward whichever remedy is most familiar. The output you want is a label per URL: the stage it stalled at and the action that follows. The stage model behind that sequence is set out in [Discovered, Crawled, Rendered, Indexed](/articles/discovered-crawled-rendered-indexed-why-stages-differ).
 
-## The mechanism
+## What does the request stage rule out?
 
-The first stage is discovery. The starter guide describes how pages are found, often through links and sitemaps. A page that is not discovered cannot be considered, and the fix is different from a problem at a later stage.
+The request stage covers resolution, TLS, and connection, before any HTTP status exists. A failure there means there is no response to diagnose and no redirect to follow. On 22 November 2026 a check of the www host failed TLS with a certificate name mismatch, placing the fault one layer before HTTP.
 
-<Figure src="/images/articles/inline/getting-started-with-indexing-diagnostics-1.png" alt="Four ordered stages of indexing diagnosis: discovery, crawling, rendering, and indexing, each with its own evidence" caption="Conceptual: indexing diagnosis checks each stage in order before considering ranking" />
+That failure is easy to misfile. "The crawler did not index the www version" sounds like an indexing complaint, but the event happened earlier: the certificate did not cover that host, so no HTTP exchange took place. A `curl -v` handshake test places the fault precisely, and no sitemap edit can touch it.
 
-The second stage is crawling. The crawler documentation describes access, which can be blocked by rules, errors, or resource constraints. A 404 or a redirect changes what a crawler sees, and the status code is the evidence.
+The certificate was later corrected, and middleware then sent www to the apex with a 308. Those are two states of the same host, not one snapshot. A note that records only "www redirects" loses the fact that no redirect existed during the failed check. When the request succeeds, DNS, TLS, and connection are eliminated for that URL at that time, and the investigation moves to the response.
 
-The third stage is indexing. A page that was crawled may still be excluded, often because of its content or canonical signals. Rendering can also intervene, because a page that depends on JavaScript may present differently to a crawler.
+## What does the crawl stage tell you?
 
-The sequence is: verify discovery, check crawling, check rendering, then check indexing. Each stage has its own evidence, and <Mark>skipping one leads to a fix aimed at the wrong problem</Mark>.
+Crawl checks ask whether the server returned something usable: directives, status codes, redirect hops, and validators. On this site a robots.txt request returned HTTP/2 200 with an etag and cache headers, while a nonexistent URL returned HTTP/2 404 with `x-matched-path: /404` and a cache hit. Both rule out a soft 404.
 
-## A worked diagnosis
+The 404 carried a complete HTML body, which is fine: the status line is the signal, and an edge cache hit means a repeat request does not spend origin time. The opposite pattern — a 200 whose body says the item is missing — is the soft-404 shape, and it belongs to the application. The `x-matched-path` header names the internal route that answered, and `x-vercel-cache` names the platform layer; those fields identify which tier produced a response that looks wrong on the wire.
 
-*Illustrative.* A product page is absent from search results.
+These are response observations, not crawl measurements. A header says nothing about how often a crawler visited or whether it came back. The raw responses, with the status line read first, are recorded in [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx).
 
-Three checks decide. First, is the page in the sitemap and linked from elsewhere, satisfying discovery? Second, does it return a clean status when requested, with no blocking rule? Third, does the rendered content contain the information the page is meant to show?
+## How do redirects fit into the diagnosis?
 
-The outcome is a stage-specific cause rather than a general SEO review. The scenario is hypothetical; the method is the contribution.
+Redirects belong at the crawl stage because they change what a crawler receives. A plain HTTP request to the apex returned a single 308 to HTTPS, so the scheme upgrade costs one hop. A 308 is permanent and preserves the request method; the check is that the chain reaches a document cleanly.
 
-## Evidence status
+There was no www hop on that upgrade, so the redirect did not wander through an intermediate host. A long chain is a different finding from a clean one hop, even when both end at a 200: each extra step is another response a crawler must fetch and another place a stale rule can hide. A cache can keep serving an old redirect after the origin was corrected, which is why the live response outranks the configuration file.
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| Search basics cover discovery and quality | `source-reported` | Google SEO Starter Guide | 2026-11-18 | Guide updated |
-| Crawler docs describe access stages | `source-reported` | Google crawler docs | 2026-11-18 | Docs updated |
-| Diagnose stages in order | `inferred` | Derived from the stage model | 2026-11-18 | Site changes |
+Redirects also shape the map a crawler builds. Routing a retired URL permanently to a hub is a discovery decision; it does not make any surviving page more eligible. That distinction matters when a migration is used as evidence that visibility improved — a route change is not a traffic outcome, and no such outcome is measured here.
 
-## Why the stages matter
+## What does the render stage add?
 
-A fix applied at the wrong stage cannot help. Adding internal links does not repair a server error, and fixing a server error does not resolve a canonical conflict. The order of checks is the method, and it saves more time than any single tool.
+A 200 can deliver an empty or partial document, so the status line alone cannot clear rendering. Check the post-execution DOM, failed scripts and stylesheets, and whether main text appears only after JavaScript runs. A blank screenshot with a failed bundle is a rendering fault, not an indexing verdict.
 
-A further consideration is that the stages interact. A rendering problem can look like an indexing problem, and a crawl error can be caused by a change that also affected content. Working through the stages in order does not remove the interaction, but it makes the evidence easier to interpret because each check narrows the possibilities.
+Referenced resources are fetched independently of the main document, so a page can lose content without the primary request showing an error. A clean status line certifies delivery of one file, not that the evaluated page is whole. Google documents how a separate rendering queue executes scripts before the page is processed, which is why the rendered document can differ from the one your server emitted.
 
-The diagnostic also needs a record. A finding noted in a message and then forgotten will be rediscovered in the next review, which is why the stage, the evidence, and the date belong in a document. That record also makes it possible to tell whether a fix worked when the page is checked again.
+A correct DOM paired with "crawled, currently not indexed" is a different finding: the document was read and rejected on other grounds. If the rendered document contains the intended main text and metadata, rendering is eliminated and the failure sits at an eligibility decision. No script change repairs a decision made about content that was already visible.
 
-None of this guarantees that a page will be indexed. The stages describe what must happen for indexing to be possible, which is <Mark>a necessary condition rather than a sufficient one</Mark>. Treating a clean diagnosis as a promise is the mistake to avoid.
+## What does the index stage decide?
 
-A clean diagnosis is a necessary condition for indexing, not a guarantee that it will happen.
+Indexing is an eligibility decision made after a page is fetched and understood. Canonical hints, noindex directives, and content evaluation live here. Response hygiene removes waste but cannot force inclusion. A clean 200 is an input to the decision, not a command that a page must be stored.
 
-The stage should be recorded with its evidence, so the next review starts from what was observed.
+Canonical hints are signals rather than orders. A page can carry a self-referencing canonical while the sitemap and internal links point elsewhere, and the disagreement weakens the signal rather than settling it. The remedy is to make the strong signals agree, not to add more of them; [Canonical Tags and Duplicate URLs](/articles/canonical-tags-and-duplicate-urls-signals-not-commands) examines how those signals interact.
 
-Rendering should be checked before concluding that a page's content is missing from the index.
+The noindex directive makes the ordering concrete. It must be reachable: if robots.txt blocks the crawl, a crawler never sees the meta tag or header, and the page can still appear when other pages link to it. Blocking a fetch and removing a document are different operations, and confusing them produces a fix that never takes effect.
 
-<Trap>
-Fixing the wrong stage is the most common cause of a long and unsuccessful investigation.
-</Trap>
+None of the captures in this article demonstrate inclusion. They describe delivery only. Treating a clean status line as evidence that a page was, or will be, indexed would turn an observation into a promise the data cannot support.
 
-A stage check without a record has to be repeated the next time the question arises.
+## What does the serve stage confirm — and what is missing here?
 
-A clean stage check is necessary, not sufficient, for indexing to follow.
+The serve stage asks what appears in results, and it is the one stage this article cannot complete. No Search Console export was taken, so there is no indexing outcome, no traffic figure, and no measured crawl data to report. The sequence can clear delivery, not visibility.
 
-## What it cannot do
+When that data exists, the checks are distinct. A live URL test reports the current response, rendered document, and failed resources. The indexed view is a snapshot from the last successful crawl, so a fix deployed minutes ago can pass the first and be absent from the second. Reports also aggregate and delay: a status label can lag a deployment, and a dashboard row can fold several URLs into one canonical.
 
-It cannot guarantee indexing. It does not address ranking directly. And it cannot replace observing actual requests in logs.
+For this article that export is deliberately absent. The honest end state is a sequence that clears request, crawl, and render for the URLs checked, with the final stage left unmeasured rather than assumed. [Google Search Console as a diagnostic workflow](/articles/google-search-console-for-technical-seo-a-diagnostic-workflow) sets out what to do once a dated report is available.
 
-<PullQuote>
-The counterargument that indexing is automatic is fair for simple sites and incomplete where a specific page is absent.
-</PullQuote>
+## How do you record a diagnosis that survives the next deploy?
 
-## A decision test
+Write down the stage, the evidence, the date, and the condition that would change your mind. A finding kept only in a message is rediscovered at the next review. The record also tells you whether a fix worked when the same URL is checked again later.
 
-1. Verify discovery through links and sitemap.
-2. Check status and crawl rules.
-3. Check rendering.
-4. Check indexing signals.
-5. Record the stage and evidence.
-6. Set a recheck condition.
+Form the cheapest test that could falsify your current explanation. If the theory is crawl capacity, a flat response-time graph is disconfirming; if the theory is content quality, a unique and substantive rendered body is disconfirming. Writing that expectation before a deploy keeps the investigation from drifting toward whichever fix is easiest to ship.
 
-For the workflow, see [Search Console for Technical SEO](/articles/google-search-console-for-technical-seo-a-diagnostic-workflow).
+The stages also interact. A deploy can emit server errors, reduce how much a host is fetched, and then reveal that the pages finally fetched are near-duplicates of one another. Three labels can describe three moments in the same incident. Tying each observation to a stage and a time is less dramatic than a single verdict, but it still holds after the next release.
+
+## Where does this method stop being useful?
+
+The sequence clears infrastructure and delivery questions, not questions of merit. A page can pass every stage and still rank poorly, because none of these checks is a ranking model. A clean capture is a necessary condition for visibility, never a promise that a page will appear.
+
+A single snapshot can also mislead. Recently changed pages may not have been revisited, while older ones reflect an earlier structure, so one glance invites an overreaction to noise. The recurring cost is interpretation: status lines and headers need repeated reading, and the same label can cover several causes.
+
+The main failure mode is conflation. A falling count can follow removals, canonical choices, crawl delays, or reporting changes, and reading it as one signal sends the investigation to the wrong layer. What remains is a discipline rather than a result: check in order, record what each answer rules out, and leave the final stage blank until someone exports the data and attaches a date.
 
 ## References & Further Reading
 
-- Google, 2026. [SEO Starter Guide: The Basics](https://developers.google.com/search/docs/fundamentals/seo-starter-guide?hl=en) — The search engine's own description of what it needs from a site.
-- Google, 2026. [Google Crawler (User Agent) Overview](https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers?hl=en) — How Google discovers, crawls, renders, and indexes pages.
+- Google Search Central, [In-depth guide to how Google Search works](https://developers.google.com/search/docs/fundamentals/how-search-works). Discovery, crawling, rendering, and the best-effort language behind each stage.
+- Google Search Central, [How HTTP status codes, and network and DNS errors affect Google Search](https://developers.google.com/search/docs/crawling-indexing/http-network-errors). How crawlers react to status codes and connection failures.
+- Google Search Central, [Understanding JavaScript SEO basics](https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics). Why rendering happens after the initial fetch.
+- Google Search Central, [Canonicalization](https://developers.google.com/search/docs/crawling-indexing/canonicalization). How canonical signals and duplicate URLs are consolidated.
+- Google Search Central, [Block Search indexing with noindex](https://developers.google.com/search/docs/crawling-indexing/block-indexing). Why a noindex directive must be reachable to be seen.

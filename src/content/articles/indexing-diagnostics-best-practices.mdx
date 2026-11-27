@@ -1,93 +1,87 @@
 ---
 title: "Indexing Diagnostics Best Practices"
-description: "A two-pass routine for separating crawl failures from index exclusions, with a worked diagnostic and explicit claim status."
-date: 2026-11-18
+description: "A two-pass diagnostic separates a failed fetch from an index exclusion, using real curl captures and labelled source claims, with no crawl or ranking data collected."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - SEO
-  - Diagnostics
-  - Indexing
-  - Verified
+  - Technical SEO
+  - Crawlability
+  - Evaluation
 ---
 
-<Lead>
-Site owners often treat indexing as one switch that either works or fails. In practice, <Mark>crawling and indexing are distinct stages with different controls</Mark>, and a page can be fetched successfully yet never appear in search results. The Google Search Central crawler overview and the Google SEO Starter Guide describe the stages, but neither turns them into a repeatable diagnostic routine.
-</Lead>
+An absent page is usually reported as an indexing problem, but the symptom sits at one of two stages. This article offers a two-pass diagnostic: confirm the crawler can fetch the URL, then ask whether the fetched page is eligible. It uses the Google crawler and starter-guide documentation for the concepts and this site's own curl captures for evidence. No crawl-rate, index-count or ranking data was collected, so every claim is labelled by what it actually rests on.
 
-**Direct answer:**
+## What is the first split in an indexing diagnosis?
 
-<KeyPoint>
-Diagnose indexing in two passes: first confirm the crawler can discover and fetch the URL, then confirm the page is eligible and useful enough to include.
-</KeyPoint>
+The first split is between fetching and including. A crawler must discover and request a URL before any question of inclusion arises, and a page can be fetched successfully yet never enter the index. Diagnose the request first, then the directives and content that decide eligibility. Treating them as one sends a team to rewrite content for a blocked request.
 
-The sources document crawler behavior and basic site hygiene; the ordering is a synthesis offered for practice, not a quotation from either document.
+The Google crawler overview describes discovery, fetching and processing before ranking is discussed. That sequence is source-reported; the decision to check in that order is a synthesis, not a quotation. The starter guide adds the site-side conditions that make inclusion more reliable: a clear structure, internal links that expose important pages, and content that is distinctive and useful. Many complaints labelled indexing are really structure or content issues surfaced at the inclusion stage. A page buried behind weak links may be fetched rarely, and one that repeats another offers little reason to include it.
 
-**Delta:** This article adds a claim-status table and a worked diagnostic, mapping crawler concepts to a specific inspection decision while marking which statements come from the sources and which are inferred.
+The two stages also have different levers, which is why the order matters at all. A request fault and an inclusion fault are fixed in different files, and the first pass tells you which file to open.
 
-## The mechanism
+## What can this site's curl captures establish?
 
-The Google Search Central crawler overview describes how search crawlers discover, fetch, and process pages before any question of ranking arises. That description carries a practical consequence: <Mark>a fetch problem and an index problem are different failures requiring different fixes</Mark>. Treating them as one condition leads teams to rewrite content when the real issue is a blocked request, or to study server logs when the content itself is the obstacle.
+On 22 November 2026 this site's robots.txt returned HTTP/2 200 with cache-control public, max-age=0, must-revalidate, an etag, an age value and x-vercel-cache HIT. A nonexistent URL returned 404 with x-matched-path /404. De-listed paths and the www host returned 308s, while www once failed TLS with curl (60) before any status line. These are delivery facts, not crawl or index outcomes.
 
-<Figure src="/images/articles/inline/indexing-diagnostics-best-practices-1.png" alt="A three-step flow: check fetch access, then robots or noindex instructions, then content value." caption="Conceptual: diagnose an absent page in order - access, instructions, then content value." />
+Read each field for what it is. The status line is first: a 200 delivered a body, and a 404 carried a real error status rather than a friendly page wearing a 200. The cache directives and etag describe revalidation, so a client can ask whether its stored copy still holds; `age` measures time in an edge cache, not time in a crawler queue. `x-vercel-cache: HIT` names the layer that answered, and `x-matched-path: /404` names the matched route.
 
-The Google SEO Starter Guide covers the site-side conditions that make crawling and inclusion more reliable: a clear structure, internal links that expose important pages, and content that is distinctive and useful. The practical consequence is that many issues labeled "indexing" are really structure or content problems surfaced at the indexing stage. A page buried behind weak internal links may be crawled rarely, and a page that merely repeats another offers little reason for inclusion.
+The TLS failure matters because it happened before HTTP existed. A certificate covering the apex but not `www` ended the connection with curl (60), so no redirect could be inspected. The certificate was reissued and a 308 then added; both states are real, at different times. None of these captures shows how often a crawler requested a URL or which pages entered the index. The layer order is set out in [How Crawlers Actually Fetch Pages](/articles/how-crawlers-actually-fetch-pages-protocol-limits-and-caching).
 
-The two stages also have different levers. Robots directives govern whether a URL may be fetched, while noindex directives act after a page has been fetched to keep it out of the index. Duplicate or thin content affects inclusion without being a technical block at all. Because the levers differ, diagnostic order matters: <Mark>check access, then instructions, then content value</Mark>, in that sequence. Starting with content quality risks solving the wrong problem, and starting with directives can miss a site-wide access fault.
+## How do directives change the two passes?
 
-The concepts of crawling, fetching, and indexing are reported by the sources; the decision sequence and its priority ordering are inferred from those concepts.
+Robots directives govern whether a URL may be fetched; a noindex directive acts after a page has been fetched to keep it out of the index. That difference places them in different passes. A robots block fails the first pass, while noindex passes fetching and fails inclusion. Duplicate or thin content affects inclusion without being a technical block at all.
 
-## A worked example
+Because the levers differ, the order of checks matters. Checking content quality first risks solving a problem the crawler never reached; checking directives first can miss a site-wide access fault. The distinction between robots.txt and noindex is documented by Google, and the [robots.txt, noindex and sitemap comparison](/articles/robots-txt-vs-noindex-vs-sitemap) keeps the three mechanisms separate.
 
-The following is hypothetical and illustrative. A site reports that a newly published product page is absent from search results, and the team suspects a penalty.
+A coverage report can say a page is available to crawl but not indexed. That label is a state with several causes, not a diagnosis. Reading it as a verdict collapses distinct failures and sends the team toward one fix when several are possible. It belongs beside the access, directive and content signals, not in place of them.
 
-Three checks decide. First, access: can the crawler request the URL, or does a robots directive or server response prevent a fetch? Second, instruction: does the page carry a noindex directive that would keep a fetched page out of the index? Third, value: is the page distinct from existing pages, or does it repeat content already indexed elsewhere?
+## What does a worked diagnostic actually decide?
 
-The outcome is that the page is fetched but carries an unintended noindex tag left from a staging template, so the fix is a template correction rather than a content rewrite or a penalty appeal. The scenario is hypothetical; the contribution is the ordered check, not the invented page.
+The following scenario is hypothetical and illustrative. A new product page is absent from search results and the team suspects a penalty. Three checks decide the case: can the crawler fetch the URL, does a directive block inclusion after fetching, and is the page distinct from what is already indexed. The contribution is the ordered check, not an invented page.
 
-## Evidence status
+Work the checks in order. Access: the wire shows what the server returned for robots.txt and a representative template, and whether the URL is blocked. Directive: a noindex left from a staging template keeps a fetched page out of the index, and a fix to that template is a different job from a content rewrite. Value: a page that repeats another gives the index little reason to include it.
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| Crawlers discover and fetch pages before ranking | `source-reported` | Google Search Central, crawler overview | 2026-11-18 | Crawler documentation changes |
-| Clear structure and useful content support inclusion | `source-reported` | Google, SEO Starter Guide | 2026-11-18 | Starter Guide guidance changes |
-| Check access, then instructions, then content value | `inferred` | Derived from the sources | 2026-11-18 | Site architecture or directives change |
+In the scenario, the page is fetched and carries an unintended noindex, so the fix is a template correction rather than a penalty appeal. That outcome is invented for illustration and is not a measured result. The point is that the check order determines which file you edit.
 
-The first two rows are descriptive claims taken from the documentation. The third row is a local synthesis: it follows from the separation of stages but is not stated as a procedure by either source. Recheck it when the site's architecture or directive scheme changes materially.
+## Which claims come from sources, and which are inferred?
 
-## What it cannot do
+Two descriptive claims come from Google's documentation: crawlers discover and fetch before ranking, and a clear structure with useful content supports inclusion. The ordered two-pass routine is a local synthesis. It follows from the separation of stages but neither source states it as a procedure. Marking that difference keeps a recommendation from being mistaken for a quotation.
 
-A diagnostic routine cannot guarantee inclusion or ranking. The sources describe how crawling and indexing work, not a threshold a page must cross to appear. A page can pass every check and still be absent because the index is selective and competitive.
+| Claim | Status | Source | Recheck when |
+| --- | --- | --- | --- |
+| Crawlers discover and fetch pages before ranking | source-reported | Google crawler overview | Crawler documentation changes |
+| Clear structure and useful content support inclusion | source-reported | Google SEO Starter Guide | Starter Guide guidance changes |
+| Check access, then directives, then content value | inferred | Derived from the two sections above | Site structure or directive scheme changes |
+| The captures show healthy delivery at one moment | observed | Curl captures, 22 Nov 2026 | Hosting platform or routes change |
 
-<Trap>
-Reading a routine as a guarantee is the most common misuse, and it produces false confidence when results do not follow from the work.
-</Trap>
+The first two rows are descriptions taken from the documentation. The third is a synthesis; recheck it when the site's architecture changes. The fourth is an observation with a date, not a time series. Keeping provenance in the article is what lets a later reader tell a decision from a fact.
 
-It cannot substitute for content quality. Diagnostics tell a team where a failure sits, but a page that offers little distinct value may be excluded for that reason alone. No amount of log inspection or directive checking converts duplicate content into a reason to include it. The practical cost is that teams prefer technical checks because they feel objective, while the harder content work stays undone and the same exclusion recurs on the next set of pages.
+## What can a coverage report tell you?
 
-There is a hidden cost in large sites. Crawl attention is finite, so structure and internal linking influence which pages get fetched often enough to be evaluated. A diagnostic that inspects only individual URLs misses the systemic problem that important pages are starved of internal links while trivial pages consume requests. Fixing one URL in that situation treats a symptom and leaves the cause in place, so the team repeats the same investigation next quarter.
+A coverage report is evidence to interpret, not a verdict. An entry can say a page is available to crawl but not indexed, a state with several causes and different remedies each. Treat the label as one signal beside access, directives and content. Collapsing it into a diagnosis sends the team toward a single fix which may be wrong.
 
-A failure mode is misreading coverage reports. A report entry can indicate that a page is available to crawl but not indexed, and that state has several causes with different remedies. Treating the label as a diagnosis collapses distinct problems into one and sends the team toward the wrong fix. The report is evidence to interpret alongside access, directives, and content, not a verdict to act on without checking those other signals.
+The report also invites a scale error. Crawl attention is finite, so structure and internal linking influence which pages are fetched often enough to be evaluated. A routine that inspects single URLs can miss the systemic case: important pages starved of links while trivial pages consume requests. Fixing one URL treats a symptom and the same investigation returns next quarter.
 
-The boundary is between indexing and ranking. Passing the checks makes a page eligible; it does not make it visible for a particular query. Teams that blur this boundary keep re-auditing indexing after a ranking complaint, repeating work that cannot answer the question actually asked. Review the routine when site structure, directives, or the reporting interface changes, since each can alter what the checks mean and which order is most efficient.
+Diagnostics also cannot substitute for content quality. They locate a failure; they do not turn a duplicate page into a reason to include it. Teams often prefer technical checks because they feel objective, while the harder content work stays undone.
 
-<PullQuote>
-Counterargument: the claim that indexing checks are overrated is fair when content is clearly strong and site structure simple, and incomplete when access faults or stray directives are quietly suppressing pages.
-</PullQuote>
+## Where does the routine stop?
 
-## A decision test
+The boundary is eligibility, not visibility. Passing the checks makes a page able to be indexed; it does not make it appear for a particular query. A routine cannot guarantee inclusion or ranking, because the index is selective and competitive. Blurring that boundary keeps teams re-auditing indexing after a ranking complaint, repeating work that cannot answer the question asked.
 
-1. State the symptom precisely and separate absence from low position.
-2. Verify the crawler can request and fetch the URL.
-3. Check for directives that block fetching or instruct non-inclusion.
-4. Assess whether the page is distinct from existing indexed pages.
-5. Confirm internal links expose the page within the site structure.
-6. Apply the smallest fix that addresses the failing stage.
-7. Recheck after the change and record the condition that would trigger review.
+The sources describe how crawling and indexing work; they do not publish a threshold a page must cross. A page can pass every check and still be absent. That is a property of the index, not a defect in the checklist. Review the routine when site structure, directives or the reporting interface change, since each changes what the checks mean and which order is cheapest. For a related framing of what diagnostics can and cannot prove, see [Indexing Diagnostics Trade-offs](/articles/indexing-diagnostics-trade-offs).
 
-The test turns a vague complaint into a sequence of bounded observations. Its value is the ordering: each step rules out a class of causes before the next begins.
+## What evidence would change the diagnosis?
 
-For further reading, see [AI search measurement](/articles/what-ai-search-actually-measures).
+The diagnosis would change with data this article does not have. A crawl-rate series, server logs for the affected URL and a dated Search Console record could show whether a fix restored fetching or inclusion. None was collected here. The honest output is a bounded sequence of checks and a recheck trigger, not a claim that visibility recovered.
+
+The decision test is deliberately small. State the symptom, separate absence from low position, verify the fetch, check directives, assess distinctness, confirm internal links, apply the smallest fix, then recheck and record what would trigger review. Each step rules out a class of cause before the next begins.
+
+On this site the captures support only the first pass at one moment: a cacheable 200, a real 404 and redirects to canonical hosts. They say nothing about frequency over a day. Recheck when the platform or the routes change. That limit is the evidence, and naming it is the decision this article supports.
 
 ## References & Further Reading
 
-- Google, 2026. [Google Crawler (User Agent) Overview](https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers?hl=en) — How Google discovers, crawls, renders, and indexes pages.
-- Google, 2026. [SEO Starter Guide: The Basics](https://developers.google.com/search/docs/fundamentals/seo-starter-guide?hl=en) — The search engine's own description of what it needs from a site.
+- Google, 2026. [Google Crawler (User Agent) Overview](https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers) — how Google discovers, crawls and processes pages before ranking.
+- Google, 2026. [SEO Starter Guide: The Basics](https://developers.google.com/search/docs/fundamentals/seo-starter-guide) — the search engine's own description of structure, links and useful content.
+- Google, 2026. [Introduction to robots.txt](https://developers.google.com/search/docs/crawling-indexing/robots/intro) — how a robots directive governs whether a URL may be fetched.
+- Google, 2026. [Prevent Google from indexing specific pages](https://developers.google.com/search/docs/crawling-indexing/block-indexing) — how noindex acts after a page is fetched.
+- Google, 2026. [How HTTP status codes and network errors affect Google Search](https://developers.google.com/search/docs/crawling-indexing/http-network-errors) — documented crawler behaviour without numeric back-off guarantees.

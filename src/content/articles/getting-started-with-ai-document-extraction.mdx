@@ -1,73 +1,69 @@
 ---
 title: "Getting Started with AI Document Extraction"
-description: "Document extraction is a data-quality problem before it is an AI problem. Read the starting steps, a worked example, and why a confident wrong field is costly."
-date: 2026-11-18
+description: "Extraction starts with which fields may flow unattended. Google and Microsoft docs, LayoutLM and an in-repo validation pipeline show where a source-span check belongs."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - AI
-  - Data
-  - Automation
-  - Engineering
+  - Evaluation
+  - Machine Learning
+  - Data Engineering
+  - RAG
 ---
 
-<Lead>
-AI document extraction looks like a clean win: feed in invoices or forms, get structured fields out. The difficulty is that a plausible wrong field is worse than an obvious miss, because downstream systems act on it, which the structured-output article treats as a reliability problem, as the data-quality article warns about bad inputs, as [How to Reduce Hallucinations in LLM Applications](/articles/how-to-reduce-hallucinations-in-llm-applications) warns about confident invented detail.
-</Lead>
+Document extraction begins with a decision about which fields may flow downstream unattended, not with a choice of model. Google's [Document AI overview](https://cloud.google.com/document-ai/docs/overview) and Microsoft's [Document Intelligence overview](https://learn.microsoft.com/en-us/azure/ai-services/document-intelligence/overview) define the OCR, classification and typed-field primitives, and [LayoutLM](https://arxiv.org/abs/1912.13318) reports source-reported gains on form and receipt understanding by modelling text and layout together. The local artifact is adjacent: two in-repo check scripts and a build-time route that assemble and validate a text corpus, a pipeline that extracts no invoice fields. A valid JSON object is still not a faithful one, so the field that matters is which values get a source-span check before they are trusted. Every figure is labelled source-reported or ASSUMED.
 
-**Direct answer:**
+## What decision are you actually making?
 
-<KeyPoint>
-Start with a narrow document type, a defined schema, a measured baseline, and a human check on low-confidence fields.
-</KeyPoint>
+The decision is not which model to call. It is which fields may flow into a downstream system unattended, which must be checked against their source, and which must go to a person. A pipeline is right only relative to a named decision, a document type, and an error tolerance someone owns.
 
-Anthropic's use-case guides cover extraction patterns, and OpenAI's structured-output guide covers schema-enforced results. The boundary: this is educational orientation, not a guarantee — extraction accuracy depends on document quality and definition, which the data-governance article requires you to source and date, as the publication standard forbids guaranteed outcomes.
+That framing changes what counts as evidence. A demo that turns one clean PDF into tidy JSON answers the easy half of the question. It says nothing about the shifted table column, the total copied from the wrong line, or the date read from a stamp instead of the invoice body, because each can arrive with the correct types and keys. Ask what a wrong value would do downstream. A typo in a marketing summary is cheap; the same typo in a ledger posting is not. The tolerance, the check, and the review path should follow from that asymmetry rather than from a benchmark table. The [extraction-right guide](/articles/how-to-get-ai-document-extraction-right) develops the same distinction from the build-or-buy angle.
 
-<Figure src="/images/articles/inline/getting-started-with-ai-document-extraction-1.png" alt="A four-step flow: pick one document type, define the schema, measure a baseline, then check low-confidence fields." caption="Conceptual: extraction is a data-quality problem first. Start with a narrow document type, a defined schema, a measured baseline, and a human check." />
+Write that decision down before you see any scores. An error tolerance chosen after a demo tends to match whatever the demo produced, which makes the number useless as a gate. Name the downstream system that will consume the field and the person who can stop a bad value. If nobody owns the consequence, there is no sensible threshold to set, only a confidence score waiting to be mistaken for one. A decision record with a cost, an owner, and a tolerance is more useful at this stage than a model comparison.
 
-## The starting steps
+## Have I measured extraction accuracy here?
 
-**Define the fields.** What exactly must be extracted, with what type and what rule, which the structured-output article requires for a schema, as the evaluation-rubric article demands for concrete criteria? A vague "extract the total" invites inconsistent results, as the data-governance article requires for a defined record.
+No extraction pipeline was run for this article, so there is no measured accuracy, latency, or cost per field. The closest first-hand artifact is the content pipeline behind this site: the check scripts validate a markdown corpus, and the `llms-full.txt` route assembles it at build time. Neither reads a document field.
 
-**Start with one document type.** A narrow set makes errors visible, as the integration blueprint recommends for bounded experiments, as the evaluation article advises for a fixed test set.
+The two scripts are concrete. `check-mdx.mjs` compiles every article with the site's MDX pipeline and reports failures together. `check-articles.mjs` checks frontmatter, description length, a reading list, an internal link that resolves to an on-disk slug, and a baseline of legacy exceptions. The `llms-full.txt` route reads curated MDX bodies, strips frontmatter, and emits plain markdown with canonical URLs at build time. These are observable facts about a text workflow. They establish that a pipeline can be first-hand without being the pipeline you are deciding about. No number from them transfers to extraction, and I will not dress them up as an accuracy result. Evaluation design is the bridge; see [how to write an AI evaluation rubric](/articles/how-to-write-an-ai-evaluation-rubric).
 
-<Trap>
-Broadening too early hides failures, as the benchmarks article warns about applying results beyond conditions.
-</Trap>
+A measured result here would require a labelled sample of real documents, a defined rule for each field, and a score computed against those labels. I have none of those for extraction. What I can describe is the habit: a pipeline that emits pass or fail signals from a known corpus, with the exceptions recorded rather than hidden. That habit transfers. The specific numbers do not, and presenting them as extraction evidence would be a category error.
 
-**Measure against a baseline.** Have a labelled sample and score field-level accuracy, which the evaluation-rubric article requires, as the data-quality article advises for a quality bar, as the dashboard article argues for metrics tied to a decision.
+## What do the official document-AI docs promise?
 
-**Keep a human check.** <Mark>Route low-confidence or high-cost fields to a person</Mark>, which the human-in-the-loop article treats as meaningful review, as [How to Reduce Hallucinations in LLM Applications](/articles/how-to-reduce-hallucinations-in-llm-applications) warns about confident wrong output, as the decision-memo article requires for a recorded judgement.
+Google's Document AI overview describes digitising with OCR, extracting key-value pairs and tables, classifying and splitting documents, and returning structured objects. Microsoft's Azure Document Intelligence overview lists Read and Layout models, prebuilt extractors, custom models, and strongly typed fields. Both document capabilities; neither promises correct values on your documents.
 
-Three consequences follow. <Mark>The schema is the contract</Mark>, which the structured-output article advises, as the data-governance article requires for provenance. <Mark>The field-level score matters more than a document-level average</Mark>, as the evaluation-rubric article requires, as the risk article requires residual risk to be stated. And the process should be reviewed when document types change, as the monitoring article treats as a trigger.
+Read side by side, the two pages make the same split explicit. Google groups processors into Digitize, Extract, and Classify, and notes OCR add-ons such as image-quality analysis and deskewing. Microsoft maps common invoice fields to declared types, with `InvoiceDate` returned as a date and `SubTotal` as a currency, and requires labelled documents for a custom model. Those are source-reported descriptions of what the services do, read 22 November 2026. They are orientation for a decision, not a measurement on your forms. A feature list tells you what a service can attempt; only a labelled sample from your own stream tells you how often it succeeds.
 
-## A worked example
+The OCR step is worth separating from the extraction step. Google's overview links readability analysis and deskewing to the digitise stage, which is an admission that input quality varies before any field is read. A blurred scan or a shifted table can break a value even when the model and schema are unchanged. Treating that as an extraction failure misses where the error entered, and treating it as a reason to abandon the pipeline misses that it can be checked at the source.
 
-The following is hypothetical and illustrative. A team extracts totals and dates from a single invoice format.
+## Why is well-formed output not enough?
 
-Three checks decide the start. First, is each field defined with a type and a rule, as [Structured Outputs: Common Questions](/articles/structured-outputs-common-questions) requires, with a schema the system must follow, as the OpenAI guide describes? Second, is there a labelled sample and a field-level score, as the rubric article requires, as the data-quality article advises? Third, are low-confidence fields routed to a person, as the oversight article advises, with a record of the decision, as the decision-memo article requires?
+Structured outputs constrain shape, not truth. OpenAI and Anthropic both document schema-enforced JSON: required fields, supported types, and no parsing errors. Neither guide claims the extracted value matches the source document. A field can be typed correctly and still be wrong.
 
-Three conclusions follow. A schema makes the output testable, which the structured-output article argues. Field-level accuracy reveals which fields need a human, as the evaluation-rubric article advises. And the design should be reviewed after a format change, as the monitoring article recommends.
+OpenAI's [structured model outputs](https://platform.openai.com/docs/guides/structured-outputs) guide states that Structured Outputs constrains completed, non-refusal output to a supplied JSON Schema, while the application still must handle refusals, incomplete responses, API errors, and business rules the schema does not express. Anthropic's [structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) page describes guaranteed schema compliance through constrained decoding. Both are format guarantees. The [LayoutLM paper](https://arxiv.org/abs/1912.13318) reports gains on form understanding, receipt understanding, and document image classification by modelling text and layout together, with those tasks named in the source. That is a source-reported result on those benchmarks, not a rate for your invoices. The gap between a valid object and a faithful one is where a source-span check belongs, and it is the same gap behind [confident wrong output](/articles/how-to-reduce-hallucinations-in-llm-applications).
 
-## What document extraction cannot do
+Two checks close most of that gap in practice. The first points each value back to a span in the source document, so a value with no span can be held. The second recomputes an independent quantity, such as a total from line items, and compares it with the extracted total. Neither requires a new model. Both require that the schema keep room for provenance, which is why a field-only JSON object is often the wrong output contract for a high-stakes document.
 
-It cannot create information missing from the document, which the data-quality article treats as an upstream problem, as [How to Reduce Hallucinations in LLM Applications](/articles/how-to-reduce-hallucinations-in-llm-applications) warns about invented detail. It does not remove the need for a human check on high-cost fields, which the oversight article treats as meaningful review, as the decision-memo article requires. And it cannot guarantee accuracy across new formats, which the benchmarks article warns about, as the publication standard forbids guaranteed outcomes.
+## How do you start on a single document type?
 
-<PullQuote>
-The counterargument that extraction is fully solved by a model is fair on clean, defined formats and incomplete where documents vary or fields are ambiguous, which the worked example shows, as the data-quality and hallucination articles advise.
-</PullQuote>
+Choose one format, define each field with a type and a rule, build a labelled sample, score errors per field, and route uncertain or high-cost fields to a person. Keep the first run small enough to inspect every mistake before widening the document set.
 
-## A decision test
+A worked illustration makes the sequence concrete. Assume one supplier invoice format and three fields: total, date, and vendor. None of the figures in this scenario is measured; all are ASSUMED. The schema check confirms the keys exist and parse. The source check finds the span in the document for each value and recomputes the total from line items. The escalation check applies a locally owned tolerance and holds uncertain or high-stakes fields for review. Where no span can be found, the field stays empty and is flagged rather than filled with a plausible guess. Per-field scores show which field needs attention; a document-level average hides it. The schema itself is treated as a contract in [Structured Outputs: Common Questions](/articles/structured-outputs-common-questions), and the input-side discipline is the subject of [data quality in practice](/articles/data-quality-in-practice).
 
-1. Define each field with a type and rule, as [Structured Outputs: Common Questions](/articles/structured-outputs-common-questions) requires.
-2. Start with one document type, as the integration blueprint recommends.
-3. Build a labelled sample, as the evaluation-rubric article requires.
-4. Score field-level accuracy, as the rubric article requires.
-5. Route low-confidence fields to a person, as the oversight article advises.
-6. Source and date any relied-upon records, as the data-governance article requires.
-7. Record the decision and review on format change, as the decision-memo article requires.
+Labelling is the cost people most often skip in this estimate. A sample only earns its keep if it resembles the documents you will actually process and if the labels are consistent enough that two reviewers mostly agree. Score errors field by field: a perfect vendor field and a broken total field average into a reassuring document-level number that hides the one that matters. Keep the held items in the sample, because they are where the next rule will come from.
 
-For the output contract, see [Structured Outputs](/articles/structured-outputs-common-questions); for the failure mode, see [Reducing Hallucinations](/articles/how-to-reduce-hallucinations-in-llm-applications).
+## When should you revisit the pipeline?
+
+Revisit on a new template, a model change, or a shift in document mix, not on a calendar. Drift changes the error profile without changing the code. Record who owns each hold rule and what observation would trigger a fresh measurement.
+
+A clean pass on today's templates says little about photographed forms, a new supplier's layout, or a scanned page with broken text. Each is a change in the input distribution, and each can leave the schema untouched while making last month's tolerance wrong. An owner matters because a threshold with nobody responsible becomes a default nobody remembers choosing. An explicit trigger matters because it converts a vague intention to recheck into an event you can observe. A short decision test follows: name the decision and the cost of a wrong field; define the schema and source span for each value; build a labelled sample from the real stream; score per field; add a source comparison and a documented hold rule; name the owner and the recheck trigger. None of these steps needs a leaderboard claim, and all of them survive one. The evaluation framing is covered in [evaluating LLM applications](/articles/evaluating-llm-applications).
+
+Keep the review short and written. Note which trigger fired, which field failed, and whether the hold rule caught it before the value moved downstream. A pipeline that cannot answer those questions after a format change has a schema but no memory. That is the difference between starting small and staying blind: the first run teaches you which fields deserve a check, and the record is what carries that lesson past the next template.
 
 ## References & Further Reading
 
-- Anthropic, 2026. [Guides to common use cases - Claude Platform Docs](https://docs.anthropic.com/en/docs/about-claude/use-case-guides) — Production use-case guides for ticket routing, customer support agents, content moderation, legal summarization and commerce agents.
-- OpenAI, 2026. [Structured model outputs | OpenAI API](https://platform.openai.com/docs/guides/structured-outputs) — The official guide to constrained decoding and schema-enforced model outputs.
+- Google Cloud, 2026. [Document AI overview](https://cloud.google.com/document-ai/docs/overview) — OCR, key-value extraction, classification, and processor types.
+- Microsoft, 2026. [What is Azure Document Intelligence](https://learn.microsoft.com/en-us/azure/ai-services/document-intelligence/overview) — Read and Layout models, prebuilt extractors, custom models, and typed fields.
+- OpenAI, 2026. [Structured model outputs](https://platform.openai.com/docs/guides/structured-outputs) — schema-constrained output and the errors an application must still handle.
+- Anthropic, 2026. [Structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) — constrained decoding and schema-compliant JSON.
+- Xu, Y. et al., 2020. [LayoutLM: Pre-training of Text and Layout for Document Image Understanding](https://arxiv.org/abs/1912.13318) — joint text-and-layout modelling for scanned document understanding (KDD 2020).

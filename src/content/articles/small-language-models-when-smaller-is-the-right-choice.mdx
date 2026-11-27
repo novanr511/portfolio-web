@@ -1,107 +1,95 @@
 ---
 title: "Small Language Models: When Smaller Is the Right Choice"
-description: "A smaller model is cheaper and faster, not automatically worse. Read the task-fit test, a worked example, and what you give up."
-date: 2026-11-17
+description: "A task-fit decision, not a size ranking. A labelled comparison, an assumed worked example, and the RAG agent's offline fallback — with no benchmark scores of my own."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - LLM
-  - SLM
-  - Edge AI
-  - Decision Guide
+  - Machine Learning
+  - Evaluation
+  - RAG
+  - Data Engineering
 ---
 
-<Lead>
-The default assumption in many projects is to use the largest model available and only downgrade when cost forces it. That is backwards for tasks with a narrow scope. A small language model, fine-tuned or prompted for a specific job, can match a frontier model on that job while being faster, cheaper, and deployable closer to the data.
-</Lead>
+The usual rule is to start with the largest model available and downgrade only when cost forces it. For a narrow task that ordering is backwards. The question is not how capable a model is in general but whether it is adequate for a defined job under stated conditions. I have not run a small-model benchmark and report no scores of my own. The figures quoted below belong to named papers or official model documentation; the worked example is assumed. The one first-hand decision described here is an offline fallback in a retrieval agent.
 
-**Direct answer:** Choose a small model when the task is narrow, the output is verifiable, and latency or cost dominates. Large multimodal families such as Gemini illustrate the capability available at the top end; the edge-AI article covers the deployment techniques that make small models practical. The boundary: a small model has less general knowledge and weaker reasoning on unfamiliar tasks, so it is the right choice for a defined job, not as a universal replacement.
+## When is a small model actually the right choice?
 
-<Figure src="/images/articles/inline/small-language-models-when-smaller-is-the-right-choice-1.png" alt="A four-step flow: scope the task, check verifiability, compare on labels, then plan escalation." caption="Conceptual: narrow tasks, verifiable output. A small model that fails and needs escalation can cost more than a frontier model." />
+Choose a small model when the task is narrow, its output is verifiable, and cost, latency or deployment dominates. It is the right choice for a defined job, not a universal replacement. On unfamiliar reasoning the capability gap is real, so the decision rests on measured task fit rather than on a parameter count.
 
-## What "small" changes
+Task fit has three parts. The output space must be enumerable — a category, an extracted field, a short answer checked against a source. A verifier must exist so errors can be counted. And the inputs must be stable enough that last month's tuning still describes this month's requests.
 
-Three differences matter:
+Where those hold, size buys little. A classifier that sorts support tickets into ten fixed categories does not need broad world knowledge; it needs the boundaries between those categories. Knowledge distillation, set out by Hinton, Vinyals and Dean in 2015, is built on exactly this observation: a large model's useful signal can be transferred into a smaller one that is cheaper to run. The smaller model is not a worse version of the larger one on the task that matters — it is a different allocation of capability.
 
-**Capability breadth.** A small model knows less and reasons less well on unfamiliar problems. <Mark>On a narrow task with a clear pattern, that gap can vanish.</Mark>
+The boundary is that a small model is not a general assistant in miniature: a gap that vanishes on a narrow task reappears across unfamiliar domains.
 
-**Speed and cost.** Fewer parameters mean faster inference and lower memory, which the KV-cache article quantifies. At high volume the difference is decisive.
+## What does "small" actually change?
 
-**Deployment flexibility.** A small model can run on a laptop, a phone, or an edge device, which matters for privacy and offline use, as the cloud-versus-device article explains.
+"Small" means fewer parameters, a narrower knowledge base and cheaper inference, not a different kind of intelligence. Published comparisons show big gains in speed and memory on a fixed task, with the largest losses on unfamiliar reasoning. Those are results for named model families, not a general law about size.
 
-## A worked selection example
+Sanh and colleagues reported DistilBERT as roughly 40% smaller and 60% faster than BERT while retaining about 97% of its GLUE performance. Those numbers are from their paper, not from this project, and they describe one model family on one benchmark suite. They illustrate the shape of the trade: large efficiency gains on a fixed task, with the residual gap most visible where the task is least constrained.
 
-The following is hypothetical and illustrative.
+Deployment is where the difference becomes concrete. Meta's Llama 3.2 family publishes 1B and 3B variants alongside larger ones, with a model card stating intended uses and limits. ONNX Runtime documents quantization that stores values at lower precision to cut memory and speed inference. These describe what the artifacts support, not whether they meet your latency target — measure that on your hardware.
 
-A company processes 50,000 support tickets a month, classifying them into ten categories. A frontier model achieves 95% accuracy at a cost of roughly $500 a month. A small model, fine-tuned on 5,000 labelled tickets, achieves 93% at $30 a month and half the latency.
+The caveat is that cheaper inference is only one line of the bill. If a small model needs a larger model to rescue its failures, the saved tokens are spent on escalation.
 
-Three questions decide:
+## What small-model decision did the RAG agent make?
 
-1. **What does the two-point gap cost?** If a misrouted ticket costs a few minutes of rework, the saving is clearly worth it. If it delays a safety escalation, it is not.
-2. **Is the accuracy stable on new categories?** The small model was tuned on ten categories. When an eleventh appears, it may fail badly, as the monitoring article warns about drift.
-3. **Is there a verifier?** Classification has a clear correct answer, so errors can be measured continuously and the model retrained when accuracy falls. The evaluation-rubric article covers the scoring method.
+The RAG agent's drafting step calls an OpenAI-compatible model with an offline fallback. That fallback is a genuine small-or-local choice made for availability and testability: retrieval and number auditing keep running without an API key. It was selected as a deployment decision, not because a benchmark proved it equally capable.
 
-Three conclusions follow:
+The case matters because it is a real decision with a stated reason, rather than a preference for small models. The fallback means the tool still runs where no API key exists, and it keeps the retrieval-and-audit behaviour testable independently of whichever model is wired in at the time. A narrow instruction — answer from supplied chunks only — reduces what the generator contributes.
 
-- **The small model wins on economics** if <Mark>the error cost is low and the category set is stable</Mark>.
-- **The frontier model wins on robustness** to novel inputs.
-- **A hybrid is possible** — small model for known categories, escalation to a larger one for low-confidence cases, which the routing article describes.
+That is the honest sense in which a smaller or local model can be the right choice: the task was deliberately bounded before the model was chosen. The retrieval step supplies the evidence; the number-audit step checks it. No comparison was run to show that a local model matches a hosted one on prose quality, and none is claimed. The fallback is valued for availability and separation of concerns.
 
-## Where small models fit
+## How should you compare a small model with a large one?
 
-**Classification and extraction** with defined outputs and labelled examples.
+Compare on your own labelled examples, against a fixed baseline, on a held-out set large enough to resolve the gap you care about. Include novel inputs and the full pipeline cost. I have not run a small-model benchmark for this article and report no scores of my own.
 
-**High-volume, low-stakes tasks** where cost per request dominates.
+HELM was built around the problem that systems evaluated on different scenario sets cannot be ranked meaningfully; it scored models on a shared core with multiple metrics. At application scale the same rule holds: score both candidates on identical items, or the comparison measures the setup.
 
-**On-device and offline applications** where data cannot leave the device.
+Two further pieces of evidence change the decision. Novel inputs — a new category, a rephrased request, a malformed record — reveal whether a small model degrades gracefully or fails sharply. And uncertainty matters: a two-point gap is only a finding if the held-out set can detect it. Those questions are treated in [LLM Benchmarks Explained Without the Hype](/articles/llm-benchmarks-explained-without-the-hype) and [Confidence Intervals and p-values](/articles/confidence-intervals-and-p-values).
 
-**Drafting with review** where a first version is enough and a human checks it.
+Fixing the comparator before reading results is the habit that rescued the BTC monthly study's 92.5% figure: it lost to a zero-parameter sign rule once that rule entered the same table. A size decision is only as good as its baseline.
 
-## Where they do not
+## What does the worked example decide — and what is assumed?
 
-**Open-ended reasoning** across unfamiliar domains, where broad knowledge matters.
+The 50,000-ticket comparison below is assumed illustration, not a measured result. Its numbers exist to show how an error cost and a category change decide the choice. Substitute your own counts and prices: the structure of the decision is the point, not these particular values.
 
-**Tasks with little training data** for fine-tuning, where a general model's pretraining is the advantage.
+Assume a company processes 50,000 support tickets a month into ten categories. A frontier model reaches 95% accuracy at roughly $500 a month; a small model fine-tuned on 5,000 labelled tickets reaches 93% at roughly $30 and half the latency. Every figure in this paragraph is assumed or derived for illustration. The gap is the quantity to evaluate, not a discovery about real models.
 
-**Applications that need multimodal depth** — high-resolution images, audio, or video — where the largest models currently lead, as the Gemini paper illustrates.
+Three questions decide it. What does a misrouted ticket cost — a few minutes of rework, or a delayed safety escalation? Is the category set stable, given that the small model was tuned on ten known classes? And is there a verifier, so accuracy can be measured continuously and the model retrained when it falls? Scoring that kind of categorical outcome is covered in [Classification Metrics Beyond Accuracy](/articles/classification-metrics-beyond-accuracy).
 
-The counterargument — that small models are always cheaper — needs a caveat.
+If the error cost is low and the classes are fixed, the economics favour the small model. If an eleventh category appears without warning, the advantage can reverse in a month.
 
-<Trap>
-A small model that fails and needs escalation can cost more than a frontier model that succeeds first time.
-</Trap>
+## When does choosing small fail?
 
-Measure the full pipeline, as the cost estimator explains.
+Choosing small fails on open-ended reasoning across unfamiliar domains, on tasks with too little data to fine-tune, and where the first answer must be right. A failed small model that needs escalation can cost more than a larger model that succeeds once; measure the whole path.
 
-## The evaluation that decides
+The first failure is capability breadth. Distillation transfers performance on a distribution; it does not install general knowledge. The second is data scarcity: when there are too few labelled examples to adapt a small model, the larger model's pretraining is the advantage. The third is the escalation trap. A hybrid that routes low-confidence cases upward can beat either extreme, but only if routing is accurate and escalation is actually cheaper than using the larger model throughout.
 
-<KeyPoint>
-A small model should be chosen on a labelled comparison, not on a parameter count.
-</KeyPoint>
+High-resolution images, audio and video remain tasks where larger model families lead. The boundary is not "small models are worse" but "this task is outside the prepared distribution."
 
-Three parts of the evaluation matter:
+The distinction blurs as compact models improve, which strengthens the case for re-running the comparison.
 
-**Task accuracy against a baseline.** <Mark>Score both models on the same held-out set from real work.</Mark> A two-point gap is meaningful only if the set is large enough to detect it, as the confidence-interval article explains.
+## How do you run the decision end to end?
 
-**Behaviour on novel inputs.** Include cases outside the fine-tuning distribution — a new category, a different phrasing, a malformed request. A small model may fail sharply here while a general model degrades gracefully.
+Define the task and its outputs, find labelled examples, score candidates against a baseline on held-out work, price the error gap, test novel inputs, measure latency and memory on target hardware, then re-check when inputs change. Keep the escalation path explicit.
 
-**Full-pipeline cost.** Count escalation, review, and retries alongside token cost. A small model that handles 80% of cases and escalates the rest may beat either extreme, which the routing article shows.
+Narrow the task until its outputs can be enumerated. Collect enough labelled examples to adapt and evaluate. Hold out a set large enough to resolve the gap, untouched until the choice is made. Estimate the cost of being wrong in business terms, not just cost per token. Then test the inputs the fine-tuning set did not contain.
 
-<PullQuote>
-These three measurements turn a size debate into an engineering decision with stated trade-offs.
-</PullQuote>
+Only after that does hardware matter. The deployment mechanics — compression, quantization and on-device execution — are covered in [Edge AI: Model Compression, Quantization, and On-Device Inference](/articles/edge-ai-model-compression-quantization-and-on-device-inference) and [Getting Started with On-device Inference](/articles/getting-started-with-on-device-inference). Re-check the decision when the task or the input mix changes; a model chosen for ten categories is not automatically right for eleven.
 
-## A decision test
+## What can this evidence not establish?
 
-1. **Define the task narrowly** and list its outputs.
-2. **Check for labelled examples** to fine-tune or evaluate.
-3. **Measure accuracy against a frontier baseline** on your own data.
-4. **Price the error cost** of the gap, not just the token cost.
-5. **Test behaviour on novel inputs** and define an escalation path.
-6. **Measure latency and memory** on the target hardware.
-7. **Re-evaluate when the task or data changes.**
+This article establishes no small-model ranking and no measured speed or accuracy figure of my own. The published numbers belong to their cited sources; the worked example is assumed. The only first-hand decision described is the RAG agent's offline fallback and its reason.
 
-For the deployment techniques, see [Edge AI](/articles/edge-ai-model-compression-quantization-and-on-device-inference); for the hardware, see [Why GPU Computing Is Becoming a Strategic Resource](/articles/why-gpu-computing-is-becoming-a-strategic-resource).
+A published figure tells you what one comparison measured, not what your workload will do. An assumed example tells you which questions to ask, not the answers. The offline-fallback decision is evidence about availability, not quality parity.
+
+The honest decision procedure is therefore to treat size as one input among several: task scope, verifiability, error cost, input stability and deployment constraints. Measure what you can on your own data, attribute what you quote, and label what you assume. For the agent behind the offline-fallback decision, see the [RAG research agent build log](/projects/rag-research-agent).
 
 ## References & Further Reading
 
-- OpenAI, 2026. [Models | OpenAI API](https://platform.openai.com/docs/models) — The GPT-6 lineup with published per-million-token input and output prices, context windows, reasoning levels and knowledge cutoffs.
-- Anthropic, 2026. [Models overview - Claude Platform Docs](https://docs.anthropic.com/en/docs/about-claude/models/overview) — The current Claude model lineup (Opus 5, Fable 5.2, Sonnet 5.5, Haiku 5.5), supported inputs and the official model-selection guidance.
+- Geoffrey Hinton, Oriol Vinyals & Jeff Dean, 2015. [Distilling the Knowledge in a Neural Network](https://arxiv.org/abs/1503.02531) — the paper that frames transferring a large model's signal into a smaller one.
+- Victor Sanh et al., 2019. [DistilBERT, a distilled version of BERT: smaller, faster, cheaper and lighter](https://arxiv.org/abs/1910.01108) — reports the 40% smaller, 60% faster, roughly 97% GLUE-performance retention quoted above.
+- Meta, 2024. [Llama 3.2 1B model card](https://huggingface.co/meta-llama/Llama-3.2-1B) — official intended uses, limits and model details for a compact open model.
+- Percy Liang et al., 2022. [Holistic Evaluation of Language Models](https://arxiv.org/abs/2211.09110) — HELM's argument for shared scenarios and multiple metrics before comparing systems.
+- ONNX Runtime, 2026. [Quantize ONNX models](https://onnxruntime.ai/docs/performance/model-optimizations/quantization.html) — official documentation for lower-precision inference and its trade-offs.

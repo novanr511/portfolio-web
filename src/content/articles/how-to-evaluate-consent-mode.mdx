@@ -1,88 +1,76 @@
 ---
 title: "How to Evaluate Consent Mode"
-description: "A consent-mode check is not a compliance verdict. Read how vendor guidance and state regulations frame an evaluation and what testing alone cannot establish."
-date: 2026-11-18
+description: "Evaluating consent mode means testing what a tag does under each consent state, then separating that result from what the test leaves open. Four dated artifacts set the boundary."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Privacy
-  - Method
   - Evaluation
-  - Verified
+  - Technical SEO
+  - Data Engineering
 ---
 
-<Lead>
-Evaluating consent mode means checking that a technical signal produces the behavior a policy promises. Google's Analytics Help describes how consent states change tag behavior and where modeling fills reporting gaps, while the California Privacy Protection Agency publishes regulations governing consumer rights and opt-outs. The real problem is that teams evaluate the implementation and the legal obligation as one thing, so <Mark>a passing tag test is read as a compliance conclusion</Mark>.
-</Lead>
+Evaluating consent mode is a bounded measurement task, not a verdict: a test can show what a tag did under a given state, and it cannot show that the processing behind it was justified. Four dated artifacts set the standard. On 22 November 2026 a curation pass reduced 1,004 templated articles to a curated, restorable set behind an allowlist; the traffic outcome was not measured ([curation case study](/projects/seo-content-curation)). The RAG agent's `number_audit` ran 193 checks, figures read 18 November 2026, confirming its memos matched retrieved files rather than proving the files were right ([build log](/projects/rag-research-agent)). The BTC study paired a 92.5% model with a 94.0% zero-parameter rule and Holm-adjusted p-values of 1.0, declining a tradability claim ([case study](/projects/btc-monthly-ml)). A failing `www` request returned curl error 60 until a certificate was reissued and a www-to-apex 308 was observed ([diagnosis](/articles/https-tls-and-seo-diagnose-certificates-and-redirects)). Google's [Tag Assistant debugging guide](https://developers.google.com/tag-platform/devguides/consent-debugging) defines what a verification step can check: the default state before tags fire, updates after a choice, and which tags check which consent types. That is the useful boundary for an evaluation record.
 
-**Direct answer:**
+## How to evaluate consent mode?
 
-<KeyPoint>
-Evaluate consent mode on two separate tracks: does the tag behave as configured under each consent state, and does that behavior satisfy the applicable rules?
-</KeyPoint>
+Evaluate consent mode as two separate records: what a tag did under each consent state, and whether the data can be trusted for the decision at hand. Fix the pass conditions before testing, verify the denied path, and label modeled figures. A green result on one record says nothing about the other.
 
-The vendor guidance informs the first; the regulations inform the second. A result is only as strong as the weaker track.
+An evaluation is a bounded question with a pass condition written in advance. Source-reported on 22 November 2026, Google's [consent mode overview](https://support.google.com/analytics/answer/9976101) says tags adjust their behaviour to the consent state and that, when visitors deny consent, tags send pings instead of storing cookies; advanced implementations can fill reporting gaps with conversion and behavioural modeling. That gives the technical record a specification. The second record concerns the data: is a figure observed under a granted state, estimated from a model, or simply absent? Keeping the two records side by side stops a clean result on one from being read as an answer to the other. [AI-assisted code review evaluation](/articles/how-to-evaluate-ai-assisted-code-review) uses the same separation of finding and verdict.
 
-**Delta:** This article adds a claim-status table and a two-track evaluation test beyond the sources: it maps each check to a decision, with claim status explicit.
+## What does a consent state actually change?
 
-## The mechanism
+A consent state changes tag behavior, not the truth of a report. Google's documentation says tags adjust what they store and send: denied states avoid cookies and use cookieless pings, and advanced implementations can supply modeled data. The state is an input to a measurement system, not an output that validates it.
 
-Google's documentation sets out consent states and the behaviors that follow, including the role of advanced consent mode and modeled data when consent is denied. For evaluation, this defines the expected behavior to test against: a granted state should allow the configured tags, and a denied state should constrain them. The consequence is that the vendor guidance gives a concrete specification for the technical track, and a test without such a specification has no pass condition. It can only report what happened, not whether it was correct.
+Four parameters do most of the work: `ad_storage`, `analytics_storage`, `ad_user_data` and `ad_personalization`. Google's [developer guide](https://developers.google.com/tag-platform/devguides/consent) says the default command must run before any measurement command, and that `wait_for_update` gives an asynchronous banner a window, 500 milliseconds in its example, to update the state. Source-reported on 22 November 2026, the guide also warns that code order is vital and that gtag commands are queued behind pending messages; region-specific defaults and `ads_data_redaction` add further states to test. None of that turns the signal into a conclusion about the processing. It defines what the tag is supposed to do, which is what a test needs in order to have a pass condition.
 
-  <Figure src="/images/articles/inline/how-to-evaluate-consent-mode-1.png" alt="Two contrasting tracks: the technical track checks tag behavior against consent states, the legal track checks whether the purpose falls under an opt-out right." caption="Conceptual: a paired technical and legal record keeps a green tag from reading as compliance." />
+## Which checks belong in an evaluation record?
 
-The California Privacy Protection Agency publishes regulations that implement state privacy law, covering consumer rights, opt-out of sale or sharing, and recognition of opt-out preference signals. These rules bear on consent mode because a technical signal is only meaningful if the processing it gates is subject to the rule in question. The consequence is that the legal track asks a different question from the technical one: not whether the tag obeyed the state, but whether the state was the right control for that purpose. An opt-out right and a consent gate are not interchangeable.
+Four checks carry most of the weight: the default state precedes any tag, each update fires on the page where the choice happened, the denied path is tested, and all four consent parameters are present. Google's Tag Assistant debugging guide lists these as verifiable conditions, source-reported on 22 November 2026.
 
-The sources provide a behavior specification and a regulatory baseline but not a combined evaluation procedure. Designing that procedure is a synthesis and is marked inferred. A reasonable structure runs the technical check first, because a tag that does not honor its state fails regardless of law, then the legal check, because correct behavior under the wrong basis still fails. Other teams may reverse the order, and the claim is only that keeping the tracks separate prevents a clean result on one from masking a gap in the other.
+The debugging guide's list is narrow and useful. It asks whether the correct default was set before any tag fired, whether the state updated after a grant or denial, which tags check which consent types, and whether the required types were present when each tag fired. Repeat the checks with simulated locations when region-specific defaults are in use. The guide also names the failure modes: a default set too late, an update that never fires, and a page transition on which the change is lost. A test that only opens the banner and accepts everything exercises one path and leaves the other untested. [Third-party scripts](/articles/third-party-scripts-examples) belong in the same inventory, because a script nobody listed is a script nobody checks.
 
-The output of an evaluation is a paired record: for each purpose, a technical result and a legal result, each with its own evidence. That pairing is the decision instrument. Without it, a reviewer sees only a green test and cannot tell which question it answered, so <Mark>a narrow pass is easily read as a broad assurance</Mark>.
+## What can a passing tag test not establish?
 
-## A worked example
+A passing test establishes that a check ran against a fixed specification. The RAG agent's `number_audit` ran 193 checks showing its memos matched retrieved files, read 18 November 2026; it could not show the files were correct. A consent test that reconciles with configuration has the same limit.
 
-The following is hypothetical and illustrative. A team audits its consent-mode setup before an expansion. Three checks structure the evaluation. First, under each consent state, does the tag behave as the vendor guidance specifies? Second, does the purpose to which the tag relates fall under an opt-out right in the applicable regulations, and is that right honored? Third, is modeled data labeled so a reader can distinguish it from observed data? The audit finds that tags obey their states but one purpose lacks a documented opt-out path, and a report omits the model label. The team fixes the path and the label. The outcome is a specific remediation, not a declaration that the site is compliant everywhere. The findings are hypothetical; the verification method is the contribution.
+The audit compared prose with artifacts. A wrong figure in the source would have been copied faithfully. A tag test can be faithful in the same way: it confirms configuration and observed behaviour agree, while saying nothing about whether the configuration was the right one to run. The curation pass of 22 November 2026 is a parallel record. It changed what entered the live set through a mechanical rule, and the traffic outcome was not measured. An evaluation report should separate those columns too: what was configured, what was observed, and what remains open. A green check belongs in the second column and cannot be moved into the third.
 
-## Evidence status
+## How should modeled figures be labelled?
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| Vendor guidance defines consent-state behavior and modeled data | `source-reported` | Google Analytics Help | 2026-11-18 | Consent mode docs updated |
-| State regulations cover opt-out rights and preference signals | `source-reported` | CPPA Regulations | 2026-11-18 | Regulations amended |
-| Separating technical and legal tracks improves evaluation results | `inferred` | Derived from the sources | 2026-11-18 | Applicable law or tag set changes |
+Modeled figures are estimates derived from consented users, not observations of the people who declined. Google's behavioral-modeling help describes holdback validation, eligibility thresholds and a blended reporting identity. An evaluation should record whether a number was observed or estimated before anyone quotes it as a result.
 
-The first two rows reflect what the sources state and should be rechecked when the guidance or regulations change. The third is an inference, since neither source defines an evaluation procedure. Recheck it when applicable law or the tag set changes.
+Google's [behavioral-modeling help](https://support.google.com/analytics/answer/11161109), read 22 November 2026, describes modeled data as estimates of behaviour among people who declined analytics cookies, trained on observed data from the same property. Its prerequisites include at least 1,000 events per day with `analytics_storage='denied'` for seven days and at least 1,000 daily users with granted events on seven of the previous 28 days, with holdback validation used to tune the models. Meeting those thresholds does not guarantee eligibility. The practical instruction is to record which reporting identity produced a figure and whether the data-quality icon indicated estimation. An estimated row exported without its label becomes an observation by accident.
 
-## What it cannot do
+## Why does a green result need a comparator?
 
-An evaluation cannot certify compliance. It produces evidence about specific questions at a point in time: whether tags behaved as configured, whether a purpose had the required control. Neither the vendor guidance nor the regulations turn that evidence into a verdict, and a passing check in one jurisdiction says nothing about another. A report should present findings, not a stamp of approval, because the scope of the check is always narrower than the scope of the obligation.
+A green result is descriptive until a baseline sits beside it. The BTC study's 92.5% model lost to a zero-parameter rule at 94.0% with Holm-adjusted p-values of 1.0, and its authors declined a tradability claim. A consent evaluation needs the same discipline: state what the check was compared with.
 
-The hidden cost is repetition. Consent behavior depends on the current tag set, the current consent platform, and the current interpretation of the rules, all of which change. An evaluation that is not repeated goes stale quietly, because the test result stays green while the underlying configuration drifts. The cost is paid in scheduled re-testing and in the discipline to keep the paired record current, and it is invisible until someone asks for evidence that no longer matches the site.
+The comparator was fixed before results were read, and the simpler rule won the tie. Holm's step-down correction, documented in the [statsmodels reference](https://www.statsmodels.org/stable/generated/statsmodels.stats.multitest.multipletests.html), adjusts for the number of comparisons; p = 1.0 is no detected difference. Those figures were read 18 November 2026, and the study refused a tradability claim. For an evaluation the equivalent discipline is to write the pass condition before opening the debugger and to compare the result with a defined baseline, such as the previous tag inventory or the earlier configuration. A result that cannot beat its own baseline is a description of a check that ran. [How to evaluate incrementality testing](/articles/how-to-evaluate-incrementality-testing) argues for a withheld comparison on the same grounds.
 
-<Trap>
-A common failure mode is testing only the granted state.
-</Trap>
+## Which layer was observed when the request failed?
 
-Tags often behave correctly when consent is given and incorrectly when it is denied, yet many checks verify only the easy path. Another is conflating the signal with the right: a tag may honor an opt-out preference signal correctly while the underlying purpose remains one for which the law requires more. Both failures hide behind a clean result, which is why the denied path deserves at least as much attention as the granted one.
+The www failure sat at the certificate layer: curl error 60 appeared before any HTTP status existed. After the certificate was reissued, a request returned HTTP/2 200 and later a www-to-apex 308 on 22 November 2026. A consent check also has layers: network request, tag behavior and reported total.
 
-There is a boundary around what a technical test can show. It can observe that a tag stayed quiet; it cannot establish that the processing was lawful or that the consent was informed. Nor does the vendor guidance resolve questions of purpose limitation or retention. Those require a separate legal review, and an evaluation that claims to cover them has overstated its reach. The honest report names what was tested and leaves the rest open.
+On 22 November 2026 a request to the www hostname stopped at curl error 60, with no HTTP status line, because the certificate covered only the apex. Once the hostname was registered and a covering certificate issued, a repeat request returned HTTP/2 200; middleware later produced a single www-to-apex 308. The diagnosis mattered at the earliest artifact that could contain the symptom. Consent debugging has the same layers: the network request, the state stored in the browser, the tag that read it, and the total in the report. A quiet tag is a configuration result. A modeled total is an estimate. [HTTPS, TLS, and SEO](/articles/https-tls-and-seo-diagnose-certificates-and-redirects) records the capture; it does not claim a ranking outcome, which was not measured.
 
-Because law and configuration move, the evaluation needs a review cadence. Each finding should carry a recheck condition, so a regulatory amendment or a new tag triggers a fresh check rather than a quiet assumption. Without that record, a future reviewer cannot tell whether a pass reflected the current rules or an older set, and the evaluation stops being reliable evidence.
+## How do you keep an evaluation from going stale?
 
-<PullQuote>
-The counterargument that a single green tag test is fair for a quick sanity check is incomplete when the result is used to answer a legal question.
-</PullQuote>
+Attach a recheck condition to every finding: a new tag, a changed consent platform, a revised default or a new region. Record the date and the specification used. Without that, a result stays green while configuration drifts, and a later reader cannot tell which rules the pass reflected.
 
-## A decision test
+1. Inventory tags, purposes, consent states and the source that produced each figure.
+2. Write the pass conditions before testing, including the denied path.
+3. Verify the default precedes the tags and that updates fire on the page of the choice.
+4. Check which tags check which consent types, including scripts outside the main tag manager.
+5. Label observed and modeled figures separately in the report.
+6. Compare the result with a fixed baseline rather than with an impression of improvement.
+7. Attach a recheck condition and a date to every finding.
 
-1. Inventory tags, purposes, and consent states.
-2. For each state, verify behavior against vendor guidance.
-3. Identify which purposes fall under applicable opt-out rules.
-4. Verify the required controls for those purposes.
-5. Check that modeled figures are labeled as estimates.
-6. Record technical and legal results separately.
-7. Attach a recheck condition to each finding.
-
-Evaluation is useful when it answers a bounded question. The two-track test <Mark>keeps a passing tag check from being read as a compliance verdict</Mark>, and it forces the legal question to be answered on its own evidence rather than borrowed from a technical pass.
-For further reading, see [Data Quality in Practice](/articles/data-quality-in-practice).
+A paired record, kept current, is the practical output: what was tested, what it showed, and what it left open. [Data governance](/articles/data-governance-managing-data-as-an-asset) is the natural home for that record. The boundary is the point. A test can show that a tag obeyed its state; whether that state was the right control, and whether the data should be collected at all, sit outside the check and need their own evidence.
 
 ## References & Further Reading
 
-- Google, 2026. [Consent mode on websites and mobile apps - Analytics Help](https://support.google.com/analytics/answer/9976101) — Google consent mode behaviour and signals.
-- California Privacy Protection Agency, 2026. [California Privacy Protection Agency — Regulations](https://cppa.ca.gov/regulations/) — The California privacy rules and the implementing regulations.
+- Google Analytics Help, 2026. [Consent mode on websites and mobile apps](https://support.google.com/analytics/answer/9976101) — consent states, tag behaviour, cookieless pings and advanced versus basic implementation; read 22 November 2026.
+- Google, 2026. [Manage consent settings (web)](https://developers.google.com/tag-platform/devguides/consent) — default and update commands, `wait_for_update`, code order and region-specific defaults; read 22 November 2026.
+- Google, 2026. [Tag Assistant: verify and troubleshoot consent mode](https://developers.google.com/tag-platform/devguides/consent-debugging) — the four verifiable checks and the named failure modes; read 22 November 2026.
+- Google Analytics Help, 2026. [GA4 behavioral modeling for consent mode](https://support.google.com/analytics/answer/11161109) — modeled versus observed data, holdback validation and eligibility thresholds; read 22 November 2026.
+- First-hand artifacts, figures read 18 and 22 November 2026: [curation case study](/projects/seo-content-curation), [RAG agent build log](/projects/rag-research-agent) and [BTC monthly study](/projects/btc-monthly-ml).

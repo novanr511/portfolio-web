@@ -1,102 +1,77 @@
 ---
-title: "Kubernetes Scheduling: a Decision Framework"
-description: "Scheduling decides where work runs. Read the framework, a worked example, and why a default placement can be the wrong answer."
-date: 2026-11-18
+title: "Kubernetes Scheduling: A Decision Framework"
+description: "Kubernetes scheduling decides where work runs. Official docs, a worked example, and a claim ledger judge whether that control is worth it — on a site that runs no Kubernetes."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Technology
-  - Method
-  - Kubernetes
-  - Verified
+  - Web Performance
+  - Evaluation
 ---
 
-<Lead>
-Kubernetes scheduling is often treated as automatic, which hides the decisions that determine where work runs. The Kubernetes scheduler documentation describes how pods are assigned to nodes, and the QoS material covers resource guarantees. The framework starts with what the workload needs.
-</Lead>
+Kubernetes scheduling is usually presented as a configuration topic: set requests, pick a policy, let the control plane place pods. That framing skips the decision. The real question is whether explicit placement control is warranted for the workload at all, and what evidence would tell you the default is wrong. This article supplies the mechanism from official Kubernetes documentation, a hypothetical worked example, and a ledger that separates what the docs state from what is inferred. This site is a static Next.js application on Vercel; it runs no Kubernetes cluster, so nothing here is measured from one. The method is offered for teams that do operate a cluster, with the same honesty about evidence the author applies to this site's own infrastructure choices.
 
-**Direct answer:**
+## What decision does Kubernetes scheduling actually require?
 
-<KeyPoint>
-Schedule with explicit resource requests, defined priority, and a clear placement rule, then verify where pods actually landed.
-</KeyPoint>
+Scheduling decides which node runs each pod. The decision is not how to configure the scheduler but whether explicit requests, a QoS class, and a placement rule are warranted for your workload — and what evidence would tell you the default placement is wrong. A bad placement stays invisible until a node fails or a capacity bill arrives.
 
-The sources describe the mechanism; the framework is a synthesis.
+The scheduler optimises for its own criteria, which need not match your failure domains or your tolerance for idle capacity. A pod placed without declared requests is placed on an assumption rather than a requirement. Accepting the default without checking means a system that does not know your priorities has made a decision you still own. The first inputs are therefore not settings but specifications: what the workload needs, what an eviction costs, and which failures must be survived. This site has no cluster in which to make that decision; the framework is a method for teams that do, and the lens is whether the extra control changes a decision they can actually observe. Without an observable failure, the control is ceremony, and ceremony is a cost like any other.
 
-**Delta:** This article adds a claim-status table and a worked example, separating documented scheduler behaviour from local choices about placement.
+## What do the official docs actually establish?
 
-## The mechanism
+The scheduler documentation describes pods assigned to nodes using resource requirements, constraints, and affinity rules. The QoS documentation defines Guaranteed, Burstable, and BestEffort classes and their behaviour under node pressure. Neither prescribes the requests your workload should declare or the placement rule you should choose. They describe a mechanism, not a verdict on your cluster.
 
-The first input is resource requests. The scheduler documentation describes how requests influence placement, which means a pod without them is placed on an assumption rather than a requirement. Setting requests from observed use is the first decision, and it affects both stability and cost.
+The Kubernetes scheduler is a control plane process that assigns pods to nodes; it considers resource requirements, affinity and anti-affinity rules, and topology constraints before binding a pod. The resource-management documentation states that the scheduler uses a container's requests to decide placement, so an undeclared request removes a real input from that decision. The QoS documentation ties the three classes to requests and limits and describes how they inform eviction decisions when a node is under pressure. The topology-spread documentation describes spreading pods across nodes, zones, or regions to improve availability. Every one of these statements is documented behaviour attributed to the linked documentation; none is a measurement taken on this site. Where a number would help — a memory request, a replica count — it is marked ASSUMED below, because no cluster here produced it. The docs give the vocabulary of a decision; they do not make it for you.
 
-<Figure src="/images/articles/inline/kubernetes-scheduling-a-decision-framework-1.png" alt="A four-step flow: measure resource needs, choose QoS class, set a placement rule, verify placement." caption="Conceptual: requests, QoS, and placement rules are decided, then checked against reality." />
+## What is the first-hand evidence in this article?
 
-The second input is guarantees. The QoS material describes how resource classes behave under pressure, which matters when a node is near its limit. A workload that cannot tolerate eviction needs a different treatment from a batch job that can be retried.
+None from a Kubernetes cluster. This site runs on Vercel with no Kubernetes and no edge deployment; no scheduler decision was observed here. Its first-hand resource decisions are a build-time llms-full.txt artifact and read-only check scripts — choices about where work happens and how quality is enforced, not cluster measurements.
 
-The third input is placement rules. The scheduler can spread or pack workloads, and the right choice depends on the failure domain and the cost of idle capacity. A rule chosen without those factors produces <Mark>a placement that is tidy and wrong</Mark>.
+The llms-full.txt decision was a change in where work happens. That file had been assembled from the article corpus on every request; it is now produced at build time from the curated set. Per-request assembly pays a cost on each fetch and makes availability depend on the request path; build-time assembly pays once and leaves a static artifact, at the price of staleness until the next build. Neither option is a benchmark result, and neither was chosen on the strength of a measured latency figure. The read-only check scripts are ordinary repository files: one compiles every article with the site's MDX pipeline, the other scores structure, links, and length and reports violations without rewriting prose. They enforce an editorial rule mechanically instead of by memory. Both are real decisions under uncertainty with observable failure modes, and neither says anything about pod placement. The distinction matters: a first-hand decision in one domain does not become evidence in another, so it is recorded as a decision, not as a result.
 
-The sequence is: state the resource need, choose the guarantee, set the placement rule, then verify the result. The choices are local, so the conclusions are `inferred`; the mechanism is `source-reported`.
+## What does a worked example look like?
 
-## A worked example
+A hypothetical service has two replicas on one node. Three checks decide: do requests reflect real use, does the QoS class match the cost of eviction, and is there a rule spreading replicas across failure domains. The outcome is a recorded placement decision, not a measured result. The numbers below are inputs, not findings.
 
-*Illustrative.* A team deploys a service and finds that two replicas land on the same node.
+Assume — ASSUMED, for illustration only — that each replica carries a modest memory request drawn from a previous capacity estimate, and that losing one replica is tolerable for a short window while losing both is not. Those two inputs already determine the shape of the answer. If the request is too small, the pod invites eviction under pressure; if it is too large, the cluster reserves capacity it cannot use. The QoS class follows from the consequence of eviction rather than from a default: a service that cannot tolerate a restart is treated differently from a batch job that can be retried. A topology-spread rule then expresses the failure-domain preference explicitly, so two replicas are pushed toward separate nodes instead of landing together by accident. None of these steps requires a measured number from this site; the example is a procedure. The verdict is conditional on the assumptions, and it should be re-run when they change. If the two inputs are wrong, the procedure still produces a tidy answer — which is why the assumptions are written down beside the decision.
 
-Three checks decide. First, do the pods declare resource requests that reflect their real needs? Second, does the QoS class match the consequence of an eviction? Third, is there a placement rule that spreads replicas across failure domains?
+## Where does the framework stop?
 
-The outcome is a placement decision with a recorded rationale. The scenario is hypothetical; the method is the contribution.
+It cannot make an under-resourced node sufficient, remove the need for capacity planning, or guarantee a rule is satisfiable. Requests that are too small invite eviction; requests that are too large waste capacity. Spreading and packing pull in opposite directions, and that trade belongs to the application. A rule that is never reviewed becomes an unchecked assumption.
 
-## Evidence status
+Placement is not static. A pod placed well at deployment can sit badly after the cluster grows, a node fails, or the workload changes shape. That is why the framework ends with verification and a recheck condition rather than with a one-time configuration. The limits are also conceptual: scheduling decides where work runs, not whether the cluster has enough capacity for it, and no rule can conjure a node that does not exist. A placement that maximises resilience may leave capacity idle; one that maximises utilisation may concentrate risk. The framework does not resolve that tension — it forces the choice into the open. It also cannot record how a request was chosen for you; capturing the reasoning behind each number is what lets a later reviewer tell whether a placement is still justified. A critic can fairly add that the prescriptive sequence is a local synthesis rather than documented practice, and that spreading is not right for every workload. That objection stands: this is a reminder to decide explicitly, not a guarantee of a better placement.
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| The scheduler assigns pods to nodes | `source-reported` | Kubernetes scheduler docs | 2026-11-18 | Version changes |
-| QoS classes affect behaviour under pressure | `source-reported` | Kubernetes QoS docs | 2026-11-18 | Version changes |
-| Define needs before choosing rules | `inferred` | Derived from the mechanism | 2026-11-18 | Workload changes |
+## What is a defensible decision test?
 
-## Why the default can be wrong
+Measure requests from observed use, choose a QoS class from the consequence of eviction, set a placement rule for failure domains, verify where pods landed, then name the signal that triggers a recheck. Record each decision and the assumption behind it. The test is a sequence you can run, not a number you can quote.
 
-A default scheduler placement optimises for its own criteria, not for the application's failure domains or cost. Accepting it without checking means the placement is decided by a system that does not know what matters, which is a gap the framework exists to close.
+1. Measure the workload's resource needs from observed use rather than tidiness.
+2. Choose a QoS class from the consequence of an eviction.
+3. Set a placement rule that expresses the required failure domains.
+4. Verify where pods actually landed after the rule is applied.
+5. Review the result after any change to the cluster.
+6. Record the decision and the recheck condition in one place.
 
-## What it cannot do
+For the resource side, see [Kubernetes Requests and Limits: Why Pods Get Evicted](/articles/kubernetes-requests-and-limits-why-pods-get-evicted); for the build-time decision this site did make, see [llms.txt, llms-full.txt, and IETF Drafts](/articles/llms-txt-robots-txt-and-ietf-drafts-sorting-ai-file-formats-by-evidence). Neither link supplies a cluster measurement; they supply the adjacent reasoning. The sequence ends at verification because a placement that is not checked is a guess wearing a configuration file.
 
-It cannot make an under-resourced node sufficient. It does not remove the need for capacity planning. And it cannot guarantee that a placement rule will always be satisfiable.
+## What can you honestly claim from this framework?
 
-A further consideration is that placement changes over time. A pod that was placed well at deployment may sit badly after the cluster grows or a node fails, and observing the result after a change is part of the practice.
+Claim a method and a decision, not a measured placement outcome. No cluster here was measured, and every figure is ASSUMED or source-reported. The ledger below separates what the documentation states, what the site chose, and what is inference drawn from the two. It is a record of what is known and how.
 
-<Trap>
-A rule that is never reviewed becomes an assumption that nobody checked.
-</Trap>
+| Claim | Status | Basis |
+| --- | --- | --- |
+| The scheduler assigns pods to nodes | `source-reported` | Kubernetes scheduler documentation |
+| Requests influence placement and QoS order | `source-reported` | Resource management and QoS documentation |
+| This site runs on Vercel with no Kubernetes | `first-hand` | Site configuration |
+| llms-full.txt moved to build time; checks are read-only | `documented decision` | Site notes and repository scripts |
+| Define needs before choosing rules | `DERIVED` | Inference from the mechanism |
+| Illustrative request values in the example | `ASSUMED` | Planning input, not measured |
 
-The framework also cannot fix a workload that requests the wrong amount. Requests that are too small invite eviction, and requests that are too large waste capacity, so <Mark>the measurement behind them matters more than the scheduling rule that consumes them</Mark>. Recording how the numbers were chosen gives the next reviewer a place to start.
-
-The third limit is that spreading and packing pull in opposite directions. A rule that maximises resilience wastes capacity, while one that maximises utilisation concentrates risk. The decision between them belongs to the application, and it should be made explicitly rather than inherited from a default that nobody examined.
-
-Placement decisions should be reviewed after any change to the cluster, since a rule that worked before may no longer describe the available nodes.
-
-A placement that is correct today can be wrong after a node failure, which is why the result deserves another look when the cluster changes.
-
-Resource requests should be measured from use, not chosen for tidiness.
-
-The QoS class should follow the consequence of an eviction, not a default choice.
-
-## A decision test
-
-1. Measure the workload's resource needs.
-2. Choose a QoS class from the consequence of eviction.
-3. Set a placement rule for failure domains.
-4. Verify where pods landed.
-5. Review after a cluster change.
-6. Record the decision and recheck condition.
-
-For the resource side, see [Requests and Limits](/articles/kubernetes-requests-and-limits-why-pods-get-evicted).
-
-## A counterargument
-
-An objection is that the framework's authority exceeds its sources: the evidence table marks its conclusions as `inferred` while the Kubernetes scheduler and QoS documentation only describe the mechanism, so the prescriptive sequence is a local synthesis rather than documented practice. A critic could add that the advice to set placement rules is not right for every workload - the article itself concedes that spreading and packing pull in opposite directions and that the choice belongs to the application, so "define a rule" is a reminder, not a procedure. Requests that are too large waste capacity, so acting on the first step can make things worse before verification helps.
-
-<PullQuote>
-The framework is honest about these limits, but they leave less prescriptive power than the title implies.
-</PullQuote>
+Here `source-reported` means the official documentation states it; `first-hand` is verifiable in this site's configuration; `documented decision` is a real change recorded in the repository and notes; `DERIVED` is this article's inference; `ASSUMED` is a planning input. None of the last three is a measurement of a cluster. Keeping the categories apart is the whole point: a confidence word is not a measurement, and a decision made in one domain is not evidence in another. A reader who treats the table as a results section will walk away with numbers that were never observed. The honest outcome is a test you can run and a ledger you can audit, not a placement you can quote.
 
 ## References & Further Reading
 
-- Kubernetes, 2026. [Kubernetes Scheduler | Kubernetes](https://kubernetes.io/docs/concepts/scheduling-eviction/kube-scheduler/) — How pods are assigned to nodes.
-- Kubernetes Documentation, 2026. [Configure Quality of Service for Pods | Kubernetes](https://kubernetes.io/docs/tasks/configure-pod-container/quality-service-pod/) — The Guaranteed, Burstable and BestEffort classes, their criteria, and the fact that the class is fixed at pod creation.
+- Kubernetes, [Kubernetes Scheduler](https://kubernetes.io/docs/concepts/scheduling-eviction/kube-scheduler/) — How pods are assigned to nodes and what the scheduler considers.
+- Kubernetes, [Resource Management for Pods and Containers](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/) — Requests and limits, and how requests inform placement.
+- Kubernetes, [Configure Quality of Service for Pods](https://kubernetes.io/docs/tasks/configure-pod-container/quality-service-pod/) — The Guaranteed, Burstable, and BestEffort classes.
+- Kubernetes, [Pod Topology Spread Constraints](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/) — Spreading pods across failure domains.
+- Kubernetes, [Assign Pods to Nodes](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/) — Node selection, affinity, and anti-affinity.

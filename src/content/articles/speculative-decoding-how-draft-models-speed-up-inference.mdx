@@ -1,116 +1,68 @@
 ---
 title: "Speculative Decoding: How Draft Models Speed Up Inference"
-description: "A small model proposes tokens and a large model verifies them in parallel. Read the mechanism, the speed arithmetic, and when it does not pay."
-date: 2026-11-17
+description: "How a draft proposes tokens and a target verifies them in parallel, worked speed arithmetic with ASSUMED costs, where acceptance breaks the gain, and what was never benchmarked."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - LLM
-  - Inference
-  - Performance
-  - AI
+  - Machine Learning
+  - Evaluation
 ---
 
-<Lead>
-A large language model generates one token at a time, and each step requires a full pass through its weights. That sequential dependency makes inference slow even when hardware is powerful. Speculative decoding attacks the waiting, not the model: a smaller model proposes several tokens, and the large model checks them in one pass.
-</Lead>
+A large language model generates one token at a time, and each step passes over its full weights. That serial dependency keeps latency high even on fast hardware. Speculative decoding attacks the waiting: a smaller model proposes several tokens and the larger one checks them in one pass. The gain is not automatic. I have not measured inference cost or run a serving benchmark, so the worked arithmetic below uses ASSUMED inputs and DERIVED totals. The only first-hand items here are a documented build-time decision for llms-full.txt and a `number_audit` artifact from an unrelated study.
 
-**Direct answer:** Speculative decoding uses a draft model to propose a sequence of tokens that a target model verifies in parallel, accepting the ones that match its own distribution and falling back when they do not. The paper *Fast Inference from Transformers via Speculative Decoding* shows that this can speed up generation while preserving the target model's output distribution. The boundary: the gain depends on draft quality and acceptance rate — a poor draft model adds work without reducing latency.
+## What does speculative decoding actually do?
 
-## The mechanism
+A draft model proposes a short run of candidate tokens; the target evaluates them in one parallel pass, accepts those matching its distribution, and replaces the first mismatch with its own token while discarding the rest. Verification is parallel, so one pass checks several tokens. The output distribution is preserved. The gain depends on how often the draft agrees.
 
-Three steps repeat:
+The paper states the starting condition plainly: decoding K tokens takes K serial runs of the model. Its method samples from the same distribution faster by computing several tokens in parallel, using an approximation for the easy subtasks inside a hard language-modeling task and a sampling rule that keeps the large model's output unchanged (source-reported). The result is a procedure, not a hardware guarantee. It works on off-the-shelf models without retraining or architecture changes, but it still needs a draft model to propose and a target willing to verify. The method depends on three things at once: the draft is much cheaper per token, it agrees often enough, and the serving stack can evaluate a proposed prefix in one pass without overhead that erases the saving. If any one fails, the arithmetic turns against the method.
 
-<Figure src="/images/articles/inline/speculative-decoding-how-draft-models-speed-up-inference-1.png" alt="A three-step flow: a small draft model proposes k tokens, the target verifies them in one pass, and matches are accepted until the first mismatch is corrected." caption="Conceptual: verification is parallel, so the cost per accepted token falls." />
+## Where does the published speedup come from?
 
-1. **Draft.** A smaller, faster model generates k candidate tokens autoregressively.
-2. **Verify.** <Mark>The target model evaluates all k tokens in a single forward pass</Mark>, using them as a proposed prefix.
-3. **Accept or correct.** Tokens that match the target's distribution are accepted. At the first mismatch, the target's own token is used and the rest are discarded.
+The paper reports 2×–3× acceleration on T5-XXL against the standard T5X implementation, with identical outputs (source-reported). That is evidence for one model pair in one harness, not a universal multiplier. The method can be applied to off-the-shelf models without retraining, but the reported number was produced by the authors, not reproduced here.
 
-The key property is that verification is parallel.
+Leviathan, Kalman and Matias submitted the work in November 2022 and it appeared as an ICML 2023 oral. Their abstract frames speculative execution as a way to run the large model in parallel on the outputs of an approximation model, potentially generating several tokens at once while keeping the distribution unchanged. The demonstration is T5-XXL versus standard T5X. That denominator is the part most often dropped in summaries: a speedup against one serving implementation tells you the algorithm can pay, not how much it will pay against a tuned stack or a different model family. The paper also notes that hard language-modeling tasks contain easier subtasks, which is why a smaller model can be useful at all. If your task does not have that structure, the premise weakens before any benchmark runs.
 
-<KeyPoint>
-A pass that would normally produce one token now checks several, so the amortised cost per accepted token falls.
-</KeyPoint>
+## What does the speed arithmetic look like?
 
-The paper's result is that the output distribution is preserved, which matters — this is not an approximation that changes answers.
+Assume a 40 ms target pass, a 5 ms draft token and four proposed tokens; inputs are ASSUMED. Four serial target tokens cost 160 ms DERIVED. Drafting plus one verification pass costs about 65 ms if all four are accepted, roughly 2.5× faster. Accept only one and the same 65 ms buys a single token — slower than baseline.
 
-Three conditions make it work:
+Without speculation, four tokens at 40 ms each are 160 ms of serial work. With speculation, drafting four tokens at 5 ms is 20 ms, and verifying the proposed prefix is roughly one target pass, about 45 ms because a longer prefix costs slightly more than a single-token pass. The total is about 65 ms when all four survive, DERIVED from those ASSUMED inputs. Acceptance then decides the outcome. Two accepted tokens spread 65 ms over two useful tokens, about 32.5 ms each, so the scheme still wins. One accepted token leaves 65 ms for one token of progress, which loses to the 40 ms baseline. The arithmetic is deliberately simplified: real stacks batch requests, move data at different rates, and charge variable pass costs. Nothing in these numbers was observed on hardware — they exist to show where break-even lives, not to predict a latency figure.
 
-**The draft must be much cheaper.** Otherwise proposal time cancels the saving.
+## Why can adding a draft model make latency worse?
 
-**The draft must agree often.** <Mark>Acceptance rate is the main driver of speedup.</Mark>
+A rejected draft is not free work. Proposal tokens cost time, and the target must still run a verification pass over candidates it will discard; at the first mismatch its own token replaces the draft's and the remainder of the proposal is thrown away. When acceptance is low, that fixed cost is spread over one useful token, so latency rises.
 
-**Verification must batch efficiently.** The hardware and serving stack need to evaluate a prefix in one pass without overhead that erases the gain.
+The mechanism explains the negative result without a benchmark. A larger k offers more potential speedup, but it also lowers the chance that every proposed token survives and leaves more wasted tokens when the draft diverges early. Acceptance is a property of a model pair on a prompt distribution, not a constant you can copy from a paper. A draft tuned for routine text may agree less on unusual names, code, or creative output, and the penalty appears exactly where the user notices it. This is also why a source-reported speedup belongs with its denominator: the authors' 2×–3× on T5-XXL is evidence about one pair under one harness. Treat a different pair as unmeasured until acceptance is recorded on your own prompts. The break-even point is DERIVED from your pass costs, not from the paper's arithmetic.
 
-## A worked example of the speed arithmetic
+## Where does speculation pay, and where does it not?
 
-The following is hypothetical and illustrative.
+It pays where time to each token matters and a well-matched draft agrees often: interactive decoding and high-volume serving. It does not pay when memory is tight, when outputs are short enough that setup dominates, or when the draft disagrees on the task. Those are conditions to test, not measured outcomes from this article.
 
-A target model takes 40 ms per token. A draft model takes 5 ms per token and proposes k = 4 tokens before verification.
+Loading two models consumes memory that one model did not need, and the PagedAttention paper reports that each request's KV cache is already large and changes size dynamically, with fragmentation and duplication limiting batch size (source-reported). A draft adds another set of weights and its own cache to that budget. Short answers are the other clean failure: if the response is a handful of tokens, proposal and verification overhead has no runway. Hardware upgrades do not settle the question either — they improve both the speculative and the baseline path, so the relative saving survives while its absolute value moves (DERIVED). What matters locally is the draft-target agreement on the prompts you actually serve, which is a measurement, and the free memory left after both models are loaded, which is a fact about your environment.
 
-**Without speculation:** 4 tokens take 4 × 40 = **160 ms**.
+## What is the first-hand evidence behind this article?
 
-**With speculation:** drafting takes 4 × 5 = 20 ms; verification of the four-token prefix takes roughly one target pass, about 45 ms (slightly more than a single-token pass). Total ≈ **65 ms** if all four are accepted — about 2.5× faster.
+I have not measured inference cost, acceptance rate, or latency, and I ran no serving benchmark. The two first-hand items are a documented build-time decision for llms-full.txt and a `number_audit` that checked a generated memo against retrieved files. Both support provenance, not performance; neither is evidence that a draft pair speeds up your stack.
 
-Now vary the acceptance rate:
+The llms-full.txt decision is recorded in the 22 November 2026 migration note: the old route assembled roughly 7 MB on every request without a `Cache-Control` header, and the new one prerenders at build time. It shows a real choice about where work happens, with a staleness cost, and nothing about token generation. The `number_audit` belongs to the BTC monthly study; its public reproduction package records 193 checks with no failures and 55 tests passed with one skipped (figures read 18 November 2026, source-reported). It flagged numbers that could not be found in retrieved artifacts, so it caught drift between prose and files. It could not tell whether the underlying claims were valid. The transferable habit is to keep provenance attached to a figure and to say plainly which experiment has not been run. The 2×–3× in this article is inherited from the paper under those conditions, not produced here.
 
-- If only the first two tokens are accepted on average, the useful work is 2 tokens in 65 ms, or 32.5 ms per token — still faster than 40 ms.
-- If only one token is accepted, the effective cost is 65 ms per token — **slower** than baseline.
+## What should I measure before adopting it?
 
-Three lessons follow:
+Record baseline latency per token on your hardware, pick a draft that is much cheaper and aligned with the target, and measure acceptance on representative prompts. Compute break-even from your own pass costs, tune the proposal length against that acceptance, check memory for both models, and repeat after any serving change.
 
-1. **Acceptance rate is the deciding variable**, not draft size alone.
-2. **There is a break-even point** below which speculation hurts. Measure it on your workload.
-3. **k has a trade-off.** A larger k offers more potential speedup but a lower probability that all tokens are accepted, and more wasted work on rejection.
+1. Measure baseline per-token latency with the target alone, on the hardware and stack you will actually use.
+2. Choose a draft from the same family where possible, and confirm it is much cheaper per token.
+3. Record acceptance rate on a prompt set drawn from real traffic, not a demo.
+4. Derive break-even from measured draft cost and verification cost, then compare with the baseline.
+5. Tune k against measured acceptance; a larger k is not automatically better.
+6. Check that both models and their caches fit in memory at your peak concurrency.
+7. Re-measure after any model, precision or serving update, since each moves the arithmetic.
 
-The arithmetic is simplified — real serving stacks have batching, memory bandwidth effects, and variable pass costs — but the structure is the paper's.
-
-## Where it pays
-
-**Latency-sensitive interactive applications** where time to token matters and prompts are long enough to amortise setup.
-
-**High-volume serving** where a modest per-request saving becomes a large cost reduction.
-
-**Cases with a good draft pair** — a smaller model from the same family often agrees with the target often enough.
-
-## Where it does not
-
-**Tight memory environments.** Loading both a target and a draft model consumes memory that may not be available, as the GPU article explains.
-
-**Tasks where the draft disagrees.** Highly creative or unusual outputs have lower acceptance rates.
-
-**Very short outputs.** If the answer is five tokens, setup costs dominate.
-
-<PullQuote>
-The counterargument — that faster hardware makes speculation unnecessary — misses the point.
-</PullQuote>
-
-Hardware improves for both paths; the relative saving remains, though its absolute value shrinks.
-
-## What the paper does not promise
-
-**Not a universal speedup.** The result depends on the draft-target pair and the workload.
-
-<Trap>
-A benchmark on one model family is evidence for that pair, not a law.
-</Trap>
-
-**Not lower cost in every stack.** Serving infrastructure must support batched verification. Without it, the theoretical gain is unavailable.
-
-**Not a capability change.** Speculative decoding preserves the target's distribution. It does not make the model better, which is why <Mark>it belongs in the serving layer, not the evaluation conversation</Mark>.
-
-## A decision test
-
-1. **Measure baseline latency** per token on your hardware.
-2. **Choose a draft model** that is much cheaper and closely aligned with the target.
-3. **Measure acceptance rate** on representative prompts.
-4. **Compute the break-even** with your actual pass costs.
-5. **Tune k** against acceptance, not in isolation.
-6. **Check memory** for both models.
-7. **Re-measure after any model or serving update.**
-
-For the hardware context, see [Why GPU Computing Is Becoming a Strategic Resource](/articles/why-gpu-computing-is-becoming-a-strategic-resource); for the serving layer, see [Serving Frameworks](/articles/serving-frameworks-what-vllm-style-batching-changes).
+The memory side is developed in [KV Cache and Memory](/articles/kv-cache-and-memory-why-long-conversations-get-expensive); the batching layer that decides whether verification is cheap is covered in [Serving Frameworks](/articles/serving-frameworks-what-vllm-style-batching-changes). For the attention computation underneath a long prefix, see [FlashAttention](/articles/flashattention-and-attention-variants-what-they-actually-optimize).
 
 ## References & Further Reading
 
-- Yani Leviathan, Diego Alvarez, Francesco Nagle, 2022. [Fast Inference from Transformers via Speculative Decoding](https://arxiv.org/abs/2211.17192) — The paper showing how a draft model proposes tokens that a target model verifies, speeding up inference without changing output distribution.
-- OpenAI, 2026. [Models | OpenAI API](https://platform.openai.com/docs/models) — The GPT-6 lineup with published per-million-token input and output prices, context windows, reasoning levels and knowledge cutoffs.
+- Yaniv Leviathan, Matan Kalman, Yossi Matias, 2022. [Fast Inference from Transformers via Speculative Decoding](https://arxiv.org/abs/2211.17192) — Exact decoding by parallel verification; 2×–3× on T5-XXL versus standard T5X is source-reported.
+- Woosuk Kwon et al., 2023. [Efficient Memory Management for Large Language Model Serving with PagedAttention](https://arxiv.org/abs/2309.06180) — KV cache growth, fragmentation and batching limits, the memory context a draft model adds to.
+- MLCommons. [Benchmark work | Benchmarks - MLCommons](https://mlcommons.org/benchmarks/) — Workloads, datasets and rules that make a speed claim comparable across systems.
+- OpenAI, 2026. [Models | OpenAI API](https://platform.openai.com/docs/models) — Official model documentation for context windows and per-million-token pricing, dated when quoted.

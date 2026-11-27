@@ -1,90 +1,97 @@
 ---
-title: "Feature Flags Checklist"
-description: "Feature flags separate deployment from release. Read a checklist linking toggles, canary rollout, and CI gates, with a worked example and a decision test."
-date: 2026-11-18
+title: "Feature Flags Checklist: Decide With the Evidence You Have"
+description: "This site runs no feature-flag system. Use official CI and release docs plus a checklist to decide when a toggle earns its keep."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Engineering
-  - Checklist
-  - Feature Flags
-  - Verified
+  - Evaluation
+  - Web Performance
 ---
 
-<Lead>
-Feature flags are often adopted as a convenient way to hide unfinished work. The real problem is that a flag creates a new branch of behavior that must be tracked, tested, and eventually removed, and teams frequently ship the flag without that plan. The code is safe to deploy, but the release is harder to reason about than before.
-</Lead>
+A feature flag is easy to add and hard to retire. The decision is not whether toggles are fashionable but whether a team can carry the branch, the tests, and the removal that a toggle creates. This site runs no feature-flag system, so nothing below is a measured result from here. It is a decision rule built from official documentation and a worked, hypothetical release.
 
-**Direct answer:** A feature toggle lets a team switch a feature on or off at runtime, and the canary release technique exposes a change to a limited subset of users first; GitHub Actions provides a way to automate the build, test, and deployment steps around them. The boundary is that a flag is a control surface, not a test of whether the feature is wanted or correct.
+## What decision does a feature flag make reversible?
 
-**Delta:** This article adds a release decision beyond the sources: it maps the toggle mechanism, canary rollout, and CI automation to a checklist that keeps each flag reversible and removable, with claim status explicit.
+A flag separates deployment from release: code can reach production dark, then be switched on at runtime for a chosen cohort. What it makes reversible is exposure, not correctness. The trade is a new branch of behavior that must be tested and eventually removed. Here, with no flag system, that trade is a decision to make, not an observed practice.
 
-## The mechanism
+Deployment means getting a build onto a system; release means deciding who sees a behavior. Collapsing them forces every change to be all-at-once. The mechanism is a runtime switch in the deployed code that routes some requests down a new path and the rest down the old one.
 
-The feature toggle entry describes a technique for enabling or disabling functionality without changing and redeploying code. The core mechanism is <Mark>a runtime switch</Mark> that separates deployment, getting code onto a system, from release, deciding who sees a behavior. The practical consequence is that code can ship dark and activate later, and that a problematic release can often be stopped by flipping a switch. Each flag, however, introduces a branch that the code must support for as long as the flag exists.
+Reversibility is narrower than it appears. Flipping a flag restores the previous path, provided it still works and the change did not alter data the old path cannot read. A schema migration is not undone by a switch. Ask what is being reversed before treating a flag as insurance.
 
-<Figure src="/images/articles/inline/feature-flags-checklist-1.png" alt="A feature flag rollout moving from internal to canary to full release, with a kill switch to revert." caption="Conceptual: each stage is reversible; the flag separates deploy from release." />
+## What do the official sources actually support?
 
-The canary release concept, covered at the same source, is to expose a change to <Mark>a small subset of users</Mark> before widening it. The mechanism is progressive exposure: a limited cohort absorbs the first failures while the rest of the traffic stays on the known state. The practical consequence is that flags and canary rollout fit together naturally. A flag supplies the switch, and a targeting rule supplies the cohort, so monitoring the small group can reveal problems before full rollout.
+Fowler's feature-toggle article describes release, experiment, ops, and permissioning toggles, canary cohorts, validation complexity, and carrying cost. GitHub documents workflows, events, jobs, and required status checks. Neither source mandates a flag hygiene policy. The checklist below is inferred from those mechanisms; the mechanisms themselves are source-reported and dated in the references.
 
-GitHub Actions documentation describes workflows that automate build, test, and deployment tasks. The mechanism relevant here is repeatable automation: checks run the same way on every change, defined in configuration held with the code. The practical consequence is that the checklist becomes executable rather than a matter of memory. A workflow can verify that a flag has a default state, that <Mark>the off path is exercised</Mark>, and that the change passed tests before it reaches a canary cohort.
+Fowler separates toggles by lifetime and how dynamic the decision must be. Release toggles enable trunk-based development and are transient; experiment toggles hold a cohort steady long enough to read a result; ops toggles act as kill switches and may be long-lived; permissioning toggles can last years. Toggles add validation complexity because both paths need testing, so teams should constrain their number.
 
-Taken together, the sources point to a lifecycle rather than a single switch.
+GitHub describes a workflow as an automated process in YAML, triggered by an event, containing jobs on runners. Branch protection can require status checks before merging, and environments can gate deployments. These make a repeated check automatic; the documentation does not say which flags to create or when to delete them.
 
-<KeyPoint>
-A useful flag has an owner, a defined rollout, a tested off state, and a removal date.
-</KeyPoint>
+## What is the evidence from this site?
 
-The decision of whether to add one rests on whether the team can carry that lifecycle. Where it cannot, a flag becomes permanent scaffolding that quietly raises the cost of every later change.
+This site has no feature-flag system and no measured canary outcome, so no flag claim is an experiment result. Its real captures describe serving behavior only: a `www` TLS request failed with curl (60), apex HTTP upgraded via a 308, and robots.txt returned HTTP/2 200 with `cache-control: public, max-age=0, must-revalidate`. Those are baseline facts, not a release test.
 
-## A worked example
+A clean deployment is not evidence that a release process works. The captures show a change and its layers verified in order: the TLS name mismatch was fixed before the canonical redirect, because a redirect cannot be checked while the handshake fails. That is the discipline a flag rollout needs.
 
-The following is hypothetical and illustrative. A team is shipping a redesigned checkout behind a flag and wants the change to be reversible. Three checks structure the release. First, the ownership check: does the flag have a named owner and a planned removal date, so it does not outlive the experiment? Second, the control check: is the off state exercised in the automated workflow, and can the flag be flipped without a new deployment? Third, the rollout check: does the change reach a small canary cohort first, with monitoring in place before wider exposure? The outcome is that the checkout ships to the cohort, a defect appears in that small group, and the flag is switched off without a full outage. The limitation is that the flag remains as technical debt if nobody carries out the removal step.
+| Observable on this site | Unmeasured here |
+| --- | --- |
+| HTTP upgrade via 308, captured 22 Nov 2026 | Any cohort-based exposure |
+| TLS identity failure and later coverage of `www` | Any flag-off or kill-switch test |
+| robots.txt 200 with ETag and revalidation | Any error-rate or latency delta from a flag |
+| HTTP/2 negotiation on the captured responses | Any claim that a flag reduced incident impact |
 
-## Evidence status
+None of the right-hand column can be filled from the left. A flag system would generate its own telemetry: which cohort a request landed in, which path ran, and what happened next. Without that, "flags let us roll back safely" would be an inference presented as a result. The captures are reported in [HTTPS, TLS, and SEO: Diagnose Certificates and Redirects](/articles/https-tls-and-seo-diagnose-certificates-and-redirects).
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| Feature toggles switch functionality without a new deployment | `source-reported` | Feature toggle - Wikipedia | 2026-11-18 | the technique's definition changes |
-| Canary releases expose a change to a limited subset before wider rollout | `source-reported` | Feature toggle - Wikipedia | 2026-11-18 | rollout practices in the entry change |
-| CI workflows automate build, test, and deployment tasks | `source-reported` | GitHub Actions Documentation | 2026-11-18 | the platform's workflow model changes |
-| Linking flag ownership and exit criteria to CI gates reduces orphaned flags | `inferred` | Derived from the sources | 2026-11-18 | team release process changes |
+## When does a flag earn its keep?
 
-The first three rows report what the sources state directly and can be checked against them. The fourth is an inference: it combines a runtime switch, a staged rollout, and automated checks, but no source presents it as a rule. Recheck conditions point to the underlying sources or to local process changes, so each row's status stays visible rather than assumed.
+Source-reported categories help. A release toggle that hides unfinished work is transient and should be removed quickly; an ops toggle acting as a kill switch may be long-lived; an experiment toggle must stay fixed long enough to read. The local decision is whether the need for reversible exposure outweighs the testing and removal burden. That weighing is inferred, not prescribed.
 
-## What it cannot do
+A release toggle earns its keep when a team wants to merge to a shared branch continuously but is not ready to expose the result. Fowler's guidance is short-lived: the toggle should disappear once the feature is stable. A permanent release toggle is a branch that never closes, and its cost accumulates with every later edit that has to consider both paths.
 
-A feature flag cannot tell a team whether a feature is good. It controls exposure, not value. A perfectly toggled feature can ship to every user and still solve a problem nobody has. The sources describe a switch and a rollout pattern; neither validates the idea behind the change. Treating a clean rollout as evidence of product success confuses the mechanics of release with the question of whether the release should exist.
+An ops toggle earns its keep when a change has uncertain operational behavior and operators need a fast way to degrade it. Fowler describes these as kill switches and notes they may persist, especially as a manually managed circuit breaker under heavy load. That is a different lifetime from a release toggle, and treating both alike is a source of clutter.
 
-The hidden cost is combinatorial complexity. Each flag multiplies the states the system can be in, and the number of meaningful combinations grows with every new switch. Code paths guarded by old flags are rarely exercised, so they rot quietly. Testing burden rises not because any one flag is hard, but because the interactions between them are hard to enumerate. Teams that add flags freely often discover the cost only when a late change breaks an old branch nobody remembered.
+An experiment toggle earns its keep only while a comparison is readable. Changing its configuration mid-experiment can invalidate the result, so holding it steady is part of the design. The local test is simple to state and hard to enforce: if nobody can say when the toggle will be removed or read, the burden probably exceeds the benefit.
 
-<Trap>
-A common failure mode is assuming the off path still works.
-</Trap>
+## What does a flag not do?
 
-A flag intended as a kill switch is useful only if flipping it produces a healthy state, yet that path is exactly what accumulates neglect. A kill switch that itself needs a deployment defeats its purpose, and a default that was correct at launch can be wrong after later edits. Likewise, a flag whose targeting rule is too broad can expose a change far beyond the intended cohort, turning a canary into a full release by accident.
+A flag cannot tell you whether a feature is good; it controls exposure, not value. It cannot keep the off path healthy by itself, and a broad targeting rule can turn a canary into a full release by accident. Fowler notes validation complexity grows with the number of flags. Here that risk is theoretical, because no flag system exists.
 
-The boundary of the sources is worth stating. They provide a development technique and a CI platform, not a hygiene policy. The decision to remove a flag after rollout, the ownership model, and the rule for when a flag is justified are local choices. Claiming that the sources mandate a particular flag lifecycle overstates what they support; they make such a lifecycle possible, not compulsory.
+The off path is the fragile one. A kill switch is useful only if flipping it produces a healthy state, yet that path is exactly what accumulates neglect while the new path gets all the testing. A switch that needs a fresh deployment to take effect defeats its purpose, and a default correct at launch can be wrong after later edits. An automated check that exercises both states keeps the fallback honest.
 
-Because code and teams change, the flag set needs scheduled review. An experiment ends, a team reorganizes, and the owner of a flag leaves; the switch itself does not notice. A practical cadence is a periodic audit that lists active flags, their owners, their intended removal dates, and the last time each off path was tested. Anything past its date is either removed deliberately or given a fresh justification. Without that review, the flag set becomes a record of decisions nobody is making anymore.
+Fowler also qualifies the complexity worry. Combinations of flags can multiply, but most flags do not interact, and most releases change only one flag's configuration. Testing every combination is unnecessary; testing the production configuration, the fallback with the new flag off, and a broad "all on" sanity pass is the advice attributed to the source. That is a bounded burden.
 
-<PullQuote>
-The counterargument that feature flags add code complexity is fair for a single small release and incomplete for systems that need frequent, reversible rollouts, where the ability to stop a change quickly outweighs the cost of the extra branch.
-</PullQuote>
+Targeting is a separate failure surface. A rule matching too many users stops being a canary and becomes a full release with a smaller label. A rule matching too few, or the wrong cohort, produces reassuring evidence from people who never touch the changed code. Neither problem is visible in the toggle's on/off state.
 
-## A decision test
+## What belongs on the checklist?
 
-1. State the decision the flag is meant to make reversible.
-2. Name an owner and a removal date before adding the switch.
-3. Define the default state and the intended cohort.
-4. Exercise the off path in the automated workflow.
-5. Gate the release on passing build and test checks.
-6. Roll out to a small canary cohort before widening exposure.
-7. Audit active flags on a fixed cadence and remove expired ones.
+The checklist turns a runtime switch into a controlled release with an exit. Name the decision, assign an owner and removal date, define the default and cohort, test the off path in CI, gate on required checks, expose a small canary, choose the stop signal, then audit and remove expired flags. Each step is local policy, not a vendor requirement.
 
-These steps convert a runtime switch into a controlled release with visible exit criteria. The mapping from toggles, canary exposure, and CI automation to a checklist is what makes the decision reviewable. A passed test leaves a flag that can be stopped, traced to an owner, and removed on purpose.
+1. State the decision the flag is meant to make reversible, and the signal that would show the new path is worse.
+2. Name an owner and a removal date before adding the switch, following the transient-lifetime guidance for release toggles.
+3. Define the default state and the intended cohort, including who is excluded and why.
+4. Exercise the off path in the automated workflow, so the fallback is tested on every change.
+5. Gate the release on required status checks passing; GitHub documents these as a branch-protection setting.
+6. Roll out to a small canary cohort before widening exposure, and keep the targeting rule reviewable.
+7. Decide in advance who may stop the rollout and what observation triggers it.
+8. Audit active flags on a fixed cadence and remove expired ones, re-justifying any that remain.
 
-For further reading, see [AI Risk Assessment: A Pre-Deployment Checklist](/articles/ai-risk-assessment-a-pre-deployment-checklist).
+Steps four and five lean on the GitHub mechanisms described earlier: a workflow can run the same checks on every change, and a protected branch can refuse a merge until they pass. Steps one, two, and eight are choices a team makes for itself; the sources explain why they matter but do not impose them.
+
+The worked example is hypothetical. A team ships a redesigned checkout dark, with an owner and a removal date recorded. CI runs both states; a canary cohort sees the new path; an error-rate signal trips and the flag is flipped back without a redeploy. The feature is fixed, the flag is re-enabled, and the switch is deleted at the recorded date. No part of this was observed on this site; it illustrates the checklist, not a measured outcome.
+
+## What does this decision not settle?
+
+It does not settle whether flags would improve this site, because none are deployed and no rollout has been measured. It does not prove product value, and it does not remove the need for a signal that says when to stop. Documentation changes and teams change, so record the source dates and review the rule, not as permanent.
+
+A clean canary is not a verdict on the idea behind the change. A perfectly toggled feature can reach every user and still solve a problem nobody has. Fowler's experiment category exists precisely because exposure alone does not answer that question; a comparison needs a metric defined before the cohorts are opened. Confusing a smooth rollout with product success is a layer error.
+
+The checklist also has no expiry built into it. If an owner leaves or a team reorganizes, the flag set becomes a record of decisions nobody is making. A periodic audit listing active flags, owners, removal dates, and the last off-path test is the only mechanism offered here for catching that drift, and it too is a local choice.
+
+For the rollout pattern this checklist leans on, see [Canary Releases](/articles/getting-started-with-canary-releases) and [How to Evaluate Canary Releases](/articles/how-to-evaluate-canary-releases). For a broader pre-ship decision list, see [AI Risk Assessment: A Pre-Deployment Checklist](/articles/ai-risk-assessment-a-pre-deployment-checklist).
 
 ## References & Further Reading
 
-- Wikipedia contributors, 2026. [Feature toggle - Wikipedia](https://en.wikipedia.org/wiki/Canary_release) — Gradual release techniques including canaries.
-- GitHub, 2026. [GitHub Actions Documentation](https://docs.github.com/en/actions) — The CI platform's own documentation, including required status checks.
+- P. Hodgson, 2017. [Feature Toggles (aka Feature Flags)](https://martinfowler.com/articles/feature-toggles.html). Toggle categories, canary cohorts, validation complexity, and the carrying cost of long-lived flags.
+- GitHub, 2026. [Understanding GitHub Actions](https://docs.github.com/en/actions/about-github-actions/understanding-github-actions). Workflows, events, jobs, and runners in the platform's own documentation.
+- GitHub, 2026. [Managing a branch protection rule](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/managing-a-branch-protection-rule). Required status checks and deployment gating before merge.
+- Google, 2018. [Alerting on SLOs](https://sre.google/workbook/alerting-on-slos/). Turning SLOs into alerts on significant events as customers experience them.
+- Wikipedia contributors, 2026. [Canary release](https://en.wikipedia.org/wiki/Canary_release). The gradual-exposure pattern behind cohort-based rollout.

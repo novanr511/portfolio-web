@@ -1,120 +1,77 @@
 ---
 title: "Reranking in Retrieval Pipelines: When and Why It Pays"
-description: "A first-stage retriever finds candidates; a reranker orders them. Read the two-stage mechanism, a worked quality example, and the cost test."
-date: 2026-11-17
+description: "A reranker reorders candidates a retriever found. Read the mechanism, the recall ceiling, and the cost test — and why our lexical choice was a decision, not a measured win."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
   - RAG
-  - Retrieval
-  - LLM
-  - Engineering
+  - Evaluation
+  - Machine Learning
 ---
 
-<Lead>
-A vector index is fast because it approximates similarity, which also means its top results can be wrong. A reranker is a second stage that scores a small set of candidates more carefully, using the query and the document together. The combination — <Mark>broad recall first, precise ordering second</Mark> — is one of the most reliable improvements available in a retrieval pipeline.
-</Lead>
+A reranker sounds like an upgrade you can switch on. It is not free, and it cannot repair a retrieval failure. The honest question is not whether reranking works in general but whether it pays for your queries, your candidate depth, and your latency budget. Here is the mechanism, a cost test, and the exact point where our own evidence stops.
 
-**Direct answer:** Reranking takes the top k documents from a first-stage retriever and rescoring them with a more expensive model that considers the query-document pair jointly. Cohere's reranking documentation describes the two-stage pattern, and the MTEB benchmark covers the first-stage models.
+## What does a reranker actually change in a retrieval pipeline?
 
-<KeyPoint>
-The boundary: reranking cannot recover a document the first stage failed to retrieve, so it only pays when recall@k is already high and precision at the top is the problem.
-</KeyPoint>
+A reranker replaces the ordering of a small candidate set with a stronger, query-aware score. A first stage pulls perhaps twenty documents cheaply; the second stage scores each query-document pair jointly and reorders them, so the best passage rises to the top. It changes position, not membership — it never adds a document the first stage missed.
 
-<Figure src="/images/articles/inline/reranking-in-retrieval-pipelines-when-and-why-it-pays-1.png" alt="A four-step flow: retrieve candidates, check recall, rerank the top results, then check precision gain." caption="Conceptual: a reranker cannot recover a missed document. Reranking only pays when recall is already high and top precision is the problem." />
+The joint score is the point. A vector index compresses each document into one embedding before it sees the query, which discards the exact detail that makes one passage relevant and a near-neighbour irrelevant. A cross-encoder reads the query and candidate together, so it can attend to the overlap a static vector smoothed away. Reimers and Gurevych's Sentence-BERT paper describes that cross-encoder approach: pairs are scored jointly, which is accurate but far too slow to run over a whole corpus. Cohere's rerank documentation shows the same retrieve-then-score shape in production.
 
-## Why two stages
+That extra precision is bought with a second inference pass per query. It is why reranking belongs on a bounded candidate set rather than the full index — and why the size of that set is a cost lever, not merely a quality knob.
 
-**First stage — vector search.** Embeds the query, finds nearest neighbours in an index. Fast and scalable, but it compresses each document into one vector before seeing the query, which loses detail.
+## Why does recall come from the first stage and precision from the second?
 
-**Second stage — reranking.** Takes the query and each candidate document as a pair and produces a relevance score. It is slower and cannot run over the whole corpus, which is why it operates on a small candidate set.
+Recall is a property of the candidate set the first stage returns; precision at the top is a property of how those candidates are ordered. A reranker can only reorder what it receives. If the relevant document is outside the top k, the second stage never sees it, so no amount of scoring can recover it.
 
-Three consequences follow:
+This asymmetry is the whole design. The first stage optimises for a broad net — high recall@k — because missing the document is unrecoverable downstream. The second stage optimises for ranking the survivors, because a document sitting at rank eighteen is useless to a generator that reads only the top few passages.
 
-- **Recall comes from stage one.** <Mark>If the right document is not in the top k, the reranker never sees it.</Mark>
-- **Precision comes from stage two.** The reranker reorders candidates so the best one appears first.
-- **The costs add.** Reranking is an extra inference step per query, which matters at high volume.
+The two stages also fail differently. A weak first stage produces a candidate set no ordering can salvage. A weak second stage produces a correctly retrieved document that stays buried. Diagnosing which one you have determines where to spend effort, and the two diagnoses call for opposite fixes.
 
-## A worked example of the gain
+## What did our retrieval design actually decide?
 
-The following is hypothetical and illustrative.
+Our research agent used lexical retrieval — BM25 and TF-IDF over project artifacts, merged with reciprocal rank fusion. That was a design decision for exact strings, not a measured win. We never ran a retrieval A/B test against semantic search or a reranker, so we have no evidence that it outperformed an alternative.
 
-A retrieval system returns 20 candidate documents. Evaluation on 300 queries shows:
+The reason was the strings themselves. Values such as `0.980 ROC-AUC`, `outputs/model_metrics.json`, and `mtd_z_remaining` change meaning when one digit or token changes, and approximate semantic similarity is the wrong tool for a lookup where near-identical is still wrong. Lexical scoring rewards exact token overlap; reciprocal rank fusion combines two ranked lists without requiring their scores to be calibrated, a pattern used in two-stage retrieval systems such as the one described by Yazdani and colleagues.
 
-- Relevant document in the top 20: 94% — recall@20 is good.
-- Relevant document in the top 5: 61% — precision at the top is poor.
+That choice is defensible on the structure of the task. It is not evidence of superiority. No controlled comparison was run, so the correct claim is narrow: lexical retrieval was selected because exact strings dominated the targets, not because a benchmark showed it beating dense retrieval. Reporting it as a measured improvement would overstate what we know.
 
-A reranker rescores the 20 candidates and lifts top-5 accuracy to 78%. Three readings follow:
+## How would you test whether reranking pays in your pipeline?
 
-1. **The gain came from ordering, not discovery.** The document was already in the candidate set 94% of the time. The reranker moved it up.
-2. **The ceiling is recall@20.** <Mark>Even a perfect reranker could not exceed 94%.</Mark> If the ultimate goal is 95% top-5 accuracy, the first stage needs work instead.
-3. **The cost is 20 extra scoring operations per query.** At 10,000 queries a day, that is 200,000 pairwise scores. The improvement must justify the bill, as the cost estimator shows.
+Measure recall@k first, then top-of-list precision, then add a reranker over a bounded candidate set and re-measure the final answer. The only honest gains are the ones you observe on your own queries. Where no experiment exists, every percentage is an assumption, and we label ours as hypothetical rather than as a result.
 
-Three decisions follow:
+A worked shape makes the arithmetic clear, with every figure ASSUMED for illustration and not measured by us. Suppose 300 test queries return twenty candidates. Relevant material appears in the top twenty 94% of the time — recall@20 is strong — but in the top five only 61% of the time, so ordering is the problem. If a reranker lifts top-five accuracy to 78%, that is a 17-point ordering gain with a hard ceiling at 94%.
 
-- **Measure recall@k before adding a reranker.**
-- **Tune k** — a larger candidate set raises the ceiling and the cost.
-- **Evaluate the final prompt**, because the generator's behaviour determines whether better ordering actually improves answers, as the RAG article explains.
+Read that example as a template, not a finding. The ceiling matters because a perfect reranker cannot exceed recall@20; if the true goal is 95%, the first stage needs work instead. So does the bill: twenty extra pairwise scores per query, or 200,000 a day at 10,000 queries. Those numbers are ASSUMED until you run them.
 
-## When it pays
+The consistency check we do have is narrower. Our `number_audit` checks every percentage in a generated memo against retrieved artifacts: 193 checks with 0 failed. That is a green consistency gate. It says the memo matches the outputs; it says nothing about whether the retrieval design was sound. Consistency is not validity, and a clean audit is not an A/B test.
 
-**High recall, low precision** — the right material is found but buried.
+## When does reranking not pay?
 
-**Long documents** where a single vector cannot represent every relevant detail.
+It does not pay when recall is the bottleneck, when latency is the binding constraint, or when queries have one obvious answer. Low recall@20 means the first stage is the problem and ordering cannot help. Tight latency budgets feel every extra scoring pass. Simple queries leave little room for a ranking change to matter.
 
-**Domains with subtle distinctions**, such as legal or technical support, where two similar passages differ in applicability.
+In each case the added pass spends compute without addressing the failure. If the right passage is absent from the candidate set, reranking reorders the wrong documents more confidently. If the request must return inside a fixed window, the extra inference may breach it. If one document is clearly correct, promotion changes nothing a user notices.
 
-## When it does not
+The remedy is separation. Diagnose the failure before choosing the fix: measure recall@k, inspect latency at the candidate depth you plan to use, and check whether top-of-list errors are actually common. Reranking is a precise tool for a precise problem — high recall and low top precision — and a poor substitute for fixing chunking, embeddings, or a latency budget.
 
-**Low recall@20.** The first stage is the bottleneck; fix chunking or embeddings first, as the embedding-selection article covers.
+## How do you choose a reranker without trusting a leaderboard?
 
-**Latency-critical applications.** An extra scoring pass adds time to every request.
+Score candidates on your own query-document pairs, measure latency at the candidate depth you will actually use, and inspect failures by category. A public leaderboard answers a different question from the one your pipeline faces. Prefer a model good enough on your data and fast enough for your volume.
 
-**Simple queries with one obvious answer.** The reranker's ordering adds little.
+General web relevance does not transfer cleanly to product manuals, legal text, or internal artifacts. A model that ranks news passages well may misorder two near-identical support entries whose applicability differs in one clause. Own-pair evaluation is the only way to find that out, and it doubles as a check that the candidate set contains the documents you care about. Muennighoff and colleagues' MTEB benchmark is useful background precisely because it reports that no single embedding method dominates every task.
 
-<PullQuote>
-The counterargument — that a better embedding model makes reranking unnecessary — is partly true and misses the structural point.
-</PullQuote>
+Latency must be measured at your chosen k, not a documentation default, because cost scales with the number of candidates. Failure behaviour matters too: a reranker that confidently promotes an irrelevant passage is worse than one that leaves the order alone, since a generator tends to trust the top result. Inspect mistakes by type, not only the aggregate score. For the first-stage choices this ordering sits on top of, see [Vector Databases](/articles/vector-databases-embeddings-ann-search-and-rag-applications); for the full pipeline, see [Retrieval-Augmented Generation](/articles/rag-explained).
 
-A better first stage raises recall, which makes the reranker more valuable, not less.
+## What is the honest decision test for adding reranking?
 
-## Choosing a reranker
+Measure recall@20 on real queries. Confirm that ordering, not discovery, is the problem. Add a reranker over a bounded candidate set, tune k against the recall ceiling and cost, and evaluate the final answer. Then price the extra inference at your volume and state plainly which gains were measured and which were assumed.
 
-Three properties matter when evaluating a reranking model:
+The sequence is deliberately cheap-to-expensive. The first two steps cost evaluation effort and can save you from buying a component that cannot help. Only after recall is confirmed do you spend on a second stage, and even then you tune k against both the ceiling it cannot exceed and the bill it creates.
 
-**Quality on your pairs.** A benchmark on general web queries may not transfer to legal documents or product manuals. Score the candidate on your own query-document pairs, as the embedding-selection article recommends for the first stage.
-
-**Latency at k.** Reranking cost scales with the number of candidates. Measure it at the k you actually plan to use, not at a default from the documentation.
-
-**Failure behaviour.**
-
-<Trap>
-A reranker that confidently promotes an irrelevant passage is worse than one that leaves the ordering unchanged, because the generator will trust the top result.
-</Trap>
-
-Inspect mistakes by category, not only the aggregate score.
-
-These criteria favour a model that is good enough on your data and fast enough for your volume, rather than the highest-scoring model on a public leaderboard.
-
-## What reranking cannot do
-
-**It cannot fix a missing document.** That is retrieval's job.
-
-**It cannot interpret the answer.** A well-ordered passage can still be misused by the generator, which is why evaluation must cover the full pipeline.
-
-**It is not free.** Pairwise scoring costs compute and latency on every query. The budget is part of the design.
-
-## A decision test
-
-1. **Measure recall@20** on real queries before anything else.
-2. **Measure precision at the top** to confirm ordering is the problem.
-3. **Add a reranker** over a bounded candidate set.
-4. **Tune k** against the recall ceiling and cost.
-5. **Evaluate the final answer**, not only the ordering.
-6. **Price the extra inference** at your query volume.
-7. **Re-measure after an embedding or model change.**
-
-For the first stage, see [Vector Databases](/articles/vector-databases-embeddings-ann-search-and-rag-applications); for the full pipeline, see [Retrieval-Augmented Generation](/articles/rag-explained).
+Evaluate the generated answer, not just the new ordering, because better position only matters if the generator uses it. Re-measure after any embedding or model change, since a stronger first stage shifts both recall and the value of reranking. Record which numbers came from a run and which came from an estimate; that record is what separates an engineering decision from a leaderboard story. A reranker cannot recover a missing document, cannot interpret the answer, and is never free — every decision here is a trade against those three facts.
 
 ## References & Further Reading
 
-- Cohere, 2026. [An Overview of Cohere Rerank Model | Cohere](https://docs.cohere.com/docs/reranking) — How a second-stage reranker scores query-document pairs after an initial retrieval pass.
-- Niklas Muennighoff et al., 2022. [MTEB: Massive Text Embedding Benchmark](https://arxiv.org/abs/2210.07316) — A broad benchmark of embedding models across retrieval and semantic tasks, showing that no single model wins everything.
+- Cohere, [An Overview of Cohere's Rerank Model](https://docs.cohere.com/docs/reranking) — official documentation of pairwise query-document scoring in a retrieve-then-rerank pipeline.
+- Nils Reimers and Iryna Gurevych, 2019. [Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks](https://arxiv.org/abs/1908.10084) — describes joint cross-encoder scoring of a sentence pair, the mechanism a reranker uses.
+- Niklas Muennighoff et al., 2022. [MTEB: Massive Text Embedding Benchmark](https://arxiv.org/abs/2210.07316) — a broad benchmark reporting that no single embedding method dominates every retrieval task.
+- Anthony Yazdani et al., 2023. [DS4DH at #SMM4H 2023: Zero-Shot Adverse Drug Events Normalization using Sentence Transformers and Reciprocal-Rank Fusion](https://arxiv.org/abs/2308.12877) — a two-stage retrieval system that fuses ranked lists with reciprocal rank fusion.

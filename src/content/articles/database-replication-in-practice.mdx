@@ -1,102 +1,92 @@
 ---
 title: "Database Replication in Practice"
-description: "Replication copies data across systems. Read the trade-offs, a worked setup, and why a replica can be correct and still be stale."
-date: 2026-11-18
+description: "Primary, replica, lag and failover described from official documentation, not an operated cluster. Abstract numbers are ASSUMED; the decision rule is the contribution."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Technology
-  - Method
-  - Databases
-  - Verified
+  - Data Engineering
+  - Evaluation
 ---
 
-<Lead>
-Replication is often described as making more copies of the data, which hides the trade-offs. The Wikipedia entry describes copying data across systems, and the CAP theorem treats the limits of consistency, availability, and partition tolerance. The practice is about <Mark>choosing which property to favour</Mark>.
-</Lead>
+I do not operate a database cluster. There is no primary, no replica, no lag figure and no failover test behind this article, and this site is a static application that needs none of them. The mechanism below is source-reported from the PostgreSQL documentation and two encyclopaedia entries; it is not a description of a system I ran. The numbers in the worked example are ASSUMED to make the arithmetic visible. The question worth deciding is narrow: when does replication change what you can know, and where does that knowledge stop?
 
-**Direct answer:** Replicate for a stated purpose — availability, read scale, or recovery — then choose a consistency model that fits it and measure lag. The sources describe the mechanism; the choice rule is a synthesis.
+## What does replication actually do?
 
-**Delta:** This article adds a claim-status table and a worked setup, separating documented properties from the local choice of consistency.
+Replication maintains a copy of data on another server so it can serve reads or take over when the primary fails. PostgreSQL calls the writable server the primary and the followers standbys; changes are propagated through the write-ahead log. The documentation is explicit that propagating a write to every server is the fundamental difficulty. No cluster was operated here.
 
-## The mechanism
+That framing is source-reported, not inferred from an experiment. The PostgreSQL high-availability chapter states that read-only servers combine relatively easily, while read/write servers are hard to combine because every write must reach all servers before later reads return consistent results. One server modifies the data; the others track its changes. A standby that needs promotion before clients can connect is called warm; one that accepts read-only queries is called hot.
 
-Three points matter:
+The transport is also documented rather than observed. PostgreSQL's write-ahead logging rule is that changes to data files are written only after the WAL records describing them have been flushed to permanent storage. That same log can be streamed to a standby, where it is replayed. Streaming replication, replication slots and cascading replication are named modes in the chapter, each trading operational complexity for how reliably the follower stays supplied with log data.
 
-- **Purpose decides topology.** The replication entry describes copies across systems. Read scale and disaster recovery produce different designs.
-- **Consistency has a cost.** The CAP theorem describes the trade-off under partition. Stronger consistency usually means more coordination and latency.
-- **Lag is visible.** A replica can be correct in the sense of eventually matching the source while still being behind at a given moment.
+Wikipedia's replication entry supplies the general case — copying data for availability and scale — but not a design. Read scale and disaster recovery both use copies yet test different properties, so which property the copy is for remains a local judgement.
 
-<KeyPoint>
-The sequence is: state the purpose, choose the model, measure lag, then define what staleness is acceptable.
-</KeyPoint>
+## How does a replica become stale?
 
-The choice is local judgement, so it is `inferred`; the properties are `source-reported`.
+A replica is stale when it has not yet replayed the primary's recent writes. PostgreSQL documents asynchronous replication as allowing a delay between a commit and its propagation, so a standby can return slightly older results. Synchronous mode removes that gap at a coordination cost. The delay is a design property, not a fault, and no lag was measured here.
 
-<Figure src="/images/articles/inline/database-replication-in-practice-1.png" alt="A four-step flow: state the purpose of read scale or recovery, choose the consistency model, measure lag, then set acceptable staleness." caption="Conceptual: a replica is a choice, not just another copy." />
+The same chapter documents the two modes directly. In synchronous replication a transaction is not considered committed until all servers have committed it, which guarantees a failover loses no data and that any server returns consistent results. Asynchronous replication permits delay between commit and propagation, opening the possibility of lost transactions in a switch and slightly stale results from load-balanced servers. It is used when synchronous would be too slow, and the documentation notes that fully synchronous operation over a slow network can cut performance by more than half.
 
-## A worked setup
+Staleness is relative to a write, not an absolute property of the copy: a standby can replay faithfully and still be behind. PostgreSQL exposes replication status through `pg_stat_replication`, where an operator would read send, flush and replay positions. This article reports no such reading, because there is no cluster to read it from.
 
-*Illustrative.* A service adds a read replica to reduce load on the primary.
+The threshold belongs to the application, not to a generic dashboard. A service that shows a profile picture tolerates more staleness than one that confirms a payment. The discipline of separating a measured response from an interpretation of it is the same one applied to [Distributed Tracing in Practice](/articles/distributed-tracing-in-practice): a number describing a system is not an explanation of it.
 
-Three checks decide. First, can the application tolerate a replica that is slightly behind, or does it need read-after-write consistency? Second, how is lag monitored, and what value would trigger a fallback to the primary? Third, how does the system behave when the primary is unavailable?
+## What does failover actually change?
 
-The outcome is a replication policy with a recorded trade-off. The scenario is hypothetical; the method is the contribution.
+Failover promotes a standby so it accepts writes as the new primary. PostgreSQL documents warm standbys that must be promoted before clients can connect and hot standbys that serve reads beforehand. Promotion changes which node owns writes; it does not rewind the lost interval. The documentation warns that asynchronous solutions can lose transactions in the switch. None was run here.
 
-## Why the purpose changes the design
+Promotion is a change of role, not a repair of history. In asynchronous mode, the writes that had not reached the standby before promotion are simply absent from the new primary's timeline. The documentation's synchronous mode is defined precisely to rule that out, at the performance cost noted above. Choosing between them is a decision about which loss is acceptable, and the source supplies the consequence of each rather than a recommendation for all workloads.
 
-Read scale and disaster recovery both use copies, but they impose different requirements. Read scale tolerates some lag as long as the replicas serve requests. Recovery requires a copy that is complete and restorable, which is a different test. A design borrowed from one purpose and applied to the other will fail at the moment it is needed.
+The decision has to be made before it is needed. A system that discovers its partition behaviour during an outage has had a model chosen for it. Recording the intended behaviour — including what the application does when a replica cannot reach the primary — makes the response predictable, a habit closer to [Postmortems Without the Hype](/articles/postmortems-without-the-hype) than to a topology diagram.
 
-## Why lag belongs in the dashboard
+The documentation also calls out read-your-writes consistency: a client that writes then reads from a lagging standby may not see its own write. Code assuming immediate consistency will misbehave on an asynchronous replica even when the infrastructure is healthy.
 
-<Trap>
-A replica that falls behind is still serving requests, which is why the problem can go unnoticed until someone reads stale data.
-</Trap>
+## What does the CAP trade-off add here?
 
-<Mark>Monitoring lag turns an invisible condition into a visible one</Mark>. The threshold should be set from the application's tolerance for staleness, not from a generic number.
+CAP states that under a network partition a store must choose between consistency and availability; it does not rank databases. Wikipedia's entry records the theorem and its criticisms, which is the source's own limit. In a replica that cannot reach the primary, the choice becomes concrete: refuse writes or accept divergent data. No partition was observed here.
 
-## Evidence status
+The theorem describes a constraint under one failure mode, not a quality score: it says what must be given up when messages between nodes are lost, not how a product behaves elsewhere. Treating it as a league table adds a claim the source does not make. The CAP entry frames it narrowly as the trade-off in distributed stores, and that narrowness is worth keeping.
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| Replication copies data across systems | `source-reported` | Wikipedia, Replication | 2026-11-18 | Definition changes |
-| Consistency and availability trade off under partition | `source-reported` | CAP theorem | 2026-11-18 | Theory revised |
-| Choose the model from the stated purpose | `inferred` | Derived from the trade-off | 2026-11-18 | Workload changes |
+The value is in forcing the question. Cut off from the primary, refusing writes preserves one version of the truth at the cost of availability; accepting them lets both sides diverge and leaves reconciliation later. Both are legitimate under different requirements, and neither was tested here.
 
-## Why a replica can be correct and stale
+The choice should be written where the application reads from the replica, so a later code change does not silently assume something stronger than the infrastructure provides. That is a documentation and ownership decision rather than a database one.
 
-A replica that eventually matches the primary is not necessarily current. An application that reads from it immediately after a write may see old data, which is a design consequence rather than a fault. Naming the acceptable staleness is the practical control.
+## What does a worked sizing example look like?
 
-Replication also cannot replace a backup taken for recovery. <Mark>A replica that mirrors a mistaken delete will faithfully reproduce it</Mark>, which is why the two mechanisms are not interchangeable. A recovery plan needs a point in time to return to, and that requires a history rather than a live copy.
+A sizing example turns the lag mechanism into arithmetic with stated inputs. The numbers below are ASSUMED, chosen to show how a write rate and a delay combine into unapplied work. The calculation is DERIVED from those inputs and is not a measurement. Replacing the inputs is the point: the structure of the estimate survives, the figures do not.
 
-The final consideration is the failure mode under partition. When a replica cannot reach the primary, it must choose between refusing writes and accepting divergent data. That choice is the CAP trade-off in practice, and it should be made deliberately rather than discovered during an outage. Recording the choice makes the system's behaviour predictable.
+**ASSUMED inputs:** a primary accepts 200 writes per second, each producing about 2 KB of write-ahead log, for an ASSUMED 400 KB/s WAL stream. **ASSUMED:** a replica is 600 milliseconds behind on replay. **DERIVED:** 0.6 s × 400 KB/s = 240 KB of WAL not yet applied. With the same ASSUMED stream, a 2 second lag gives DERIVED 800 KB. Those figures are invented with a stated denominator; no write rate, WAL volume or lag was observed for this article.
 
-The application should also be written with the chosen model in mind, because code that assumes immediate consistency will misbehave on a lagging replica even when the infrastructure is correct.
+The arithmetic shows the shape of a staleness budget. Unapplied work scales with both write rate and delay, so a threshold in seconds hides the load term: a busy primary at small lag can leave as much unapplied data as a quiet one at large lag. The replica stays correct while behind, which is the distinction the example makes concrete.
 
-A recorded failure test is more useful than an assumed behaviour, because the choice under partition is only visible when a partition occurs.
+**ASSUMED:** an application can tolerate up to 300 KB of unapplied work before a read is misleading. **DERIVED:** at the ASSUMED 400 KB/s stream that is a 0.75 second budget. This is a design input with arithmetic attached, not a service level agreed with anyone, and the budget would need an observed workload before it meant anything operationally.
 
-The chosen consistency model should be stated where the application reads from the replica, so a future change does not silently assume something stronger.
+## What does replication not give you?
 
-A replica does not remove the need to test a restore, because a copy that cannot be restored is not a recovery path. Testing the restore is the only way to know whether the design works, and it should happen before the failure rather than during it.
+Replication is not a backup. A standby that faithfully mirrors the primary will also mirror a mistaken delete, so it cannot return a database to a point before the mistake. PostgreSQL's point-in-time recovery needs archived WAL and a base backup, which are a different mechanism. It does not make reads current or remove the need to test a restore.
 
-## What it cannot do
+The continuous-archiving documentation describes that different mechanism. A base backup plus a continuous WAL archive can be replayed only as far as a chosen recovery target, which is how a database is returned to a moment before an error. The same page notes that the archive will not restore changes to configuration files, because those are edited by hand rather than through SQL. A live replica and a restorable history answer different questions; neither substitutes for the other.
 
-It cannot remove the need for backups, which serve a different purpose. It does not guarantee availability under every failure. And it cannot make a partition disappear.
+A copy that cannot be restored is not a recovery path, and no restore was tested here. The claim that more replicas always improve reliability holds for read distribution, not for write consistency or recovery from application mistakes; more faithful copies reproduce the mistake more faithfully.
 
-<PullQuote>
-The counterargument that more replicas always improve reliability is fair for read scale and incomplete for write consistency.
-</PullQuote>
+Replication also does not remove the need to reason about the application. Code written against an immediate-consistency assumption will misbehave on a lagging standby, and a recorded model is the only way a later maintainer can see that assumption was deliberate. The broader data-modelling consequences are covered in [NoSQL Design at Scale](/articles/nosql-design-at-scale).
 
-## A decision test
+## What should you decide before adding a replica?
 
-1. State the purpose.
-2. Choose the consistency model.
-3. Measure lag.
-4. Define a staleness threshold.
-5. Test failure behaviour.
-6. Record the decision and recheck condition.
+State the purpose first: read scale, availability or recovery, because each produces a different design. Then choose the consistency model, define how staleness is measured and set the threshold from the application's tolerance. Record the choice under partition, and write it where the application reads. A decision test matters more here than a topology diagram.
 
-For the data model, see [NoSQL Design at Scale](/articles/nosql-design-at-scale).
+1. State the purpose in one sentence and reject designs that do not serve it.
+2. Choose synchronous or asynchronous replication from that purpose, knowing the documented cost of each.
+3. Decide how staleness will be observed; a monitoring view is a source of readings, not a threshold.
+4. Derive the staleness budget from the write rate and the application's tolerance, labelling assumed inputs.
+5. Record the intended behaviour under partition and test it before the failure occurs.
+6. Keep a separate, restorable backup and test the restore independently of the replica.
+
+The evidence is vendor documentation, two encyclopaedia entries and an arithmetic example with invented inputs. It supports a decision about which trade-off you accept and where the evidence runs out. It supports no claim about any cluster's lag, availability or recovery, because none was operated.
 
 ## References & Further Reading
 
+- PostgreSQL Global Development Group, 2026. [High Availability, Load Balancing, and Replication](https://www.postgresql.org/docs/current/high-availability.html) — Primary and standby roles, warm and hot standbys, synchronous versus asynchronous replication, and failover.
+- PostgreSQL Global Development Group, 2026. [Write-Ahead Logging (WAL)](https://www.postgresql.org/docs/current/wal-intro.html) — The log-first rule and the replay that lets a standby follow a primary.
+- PostgreSQL Global Development Group, 2026. [Continuous Archiving and Point-in-Time Recovery (PITR)](https://www.postgresql.org/docs/current/continuous-archiving.html) — Base backups, archived WAL, recovery targets and the difference from a live replica.
 - Wikipedia contributors, 2026. [Replication (computing) - Wikipedia](https://en.wikipedia.org/wiki/Database_replication) — Copying data across systems for availability and scale.
 - Wikipedia contributors, 2026. [CAP theorem - Wikipedia](https://en.wikipedia.org/wiki/CAP_theorem) — The consistency, availability and partition-tolerance trade-off in distributed stores.

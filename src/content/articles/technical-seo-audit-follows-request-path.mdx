@@ -1,131 +1,107 @@
 ---
 title: "A Technical SEO Audit That Follows the Request Path"
-description: "Run a risk-based technical SEO audit from DNS and HTTP delivery through rendering, crawling, and indexing, tying each finding to evidence and an owner."
-date: 2026-11-13
+description: "A technical SEO audit follows the request path: an early failure removes later evidence. A curl 60 ended before HTTP; a 200 preceded a 308; a 193-check audit proved consistency."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
   - Technical SEO
-  - Technical Audit
-  - Crawling
-  - Web Infrastructure
+  - Crawlability
+  - Evaluation
 ---
 
-<Lead>
-A technical SEO audit can produce hundreds of warnings without telling a developer what to fix first. A more useful approach follows a URL through the systems that deliver and interpret it: resolution, connection, response, document rendering, discovery, and indexing. This sequence helps distinguish a broken page from a page that is reachable but not selected for indexing.
-</Lead>
+A technical SEO audit earns its value from the order in which it reads a URL, not from the length of its warning list. A failure at an earlier layer removes the evidence a later layer would have supplied. The supporting records are checkable and dated. On 22 November 2026 an archive of 1,004 templated articles was reduced to a curated, restorable set behind an allowlist ([curation case study](/projects/seo-content-curation)) — a rule recorded before any outcome. The RAG research agent's `number_audit` ran 193 checks showing its memos matched retrieved files ([build log](/projects/rag-research-agent)), figures read 18 November 2026: agreement with artifacts is consistency, and validity was untested. Source-reported in the Bitcoin study, a 92.5% model lost to a 94.0% zero-parameter rule with Holm-adjusted p = 1.0 ([case study](/projects/btc-monthly-ml)); a headline needs a fixed comparator. A failing `www` request returned curl error 60 until a certificate was reissued and a 200, then a 308, were observed ([capture](/articles/https-tls-and-seo-diagnose-certificates-and-redirects)) — the first failing layer owned the fix.
 
-**Direct answer:** Scope the audit, select representative URLs, and trace each through DNS/TLS, HTTP response, HTML and rendered output, crawl directives, internal discovery, and indexation evidence. Prioritize failures that block access to important content or create broad template-level defects. Record each finding as symptom, evidence, likely layer, owner, action, and a regression test. Do not present warnings as confirmed search impact, and do not claim to audit a site comprehensively from a small sample.
+## What does a technical SEO audit follow?
 
-## 1. Scope before scanning
+It follows one URL through the systems that make it observable: resolution and TLS, HTTP response, document directives, rendered output, internal discovery, and index evidence. The order matters because each stage can only be inspected after the previous one succeeds. A warning list omits that dependency; a trace records it.
 
-Agree on the hostnames, environments, page types, and business-critical URL groups in scope. Confirm authorization before running high-volume crawls or accessing private logs. Identify changes underway—migration, redesign, CDN rollout—that could affect interpretation.
+The unit is a small, labelled sample from a sitemap, internal links, owner-named pages and verified log or Search Console examples. A handful can expose a template defect, and cannot prove every URL behaves alike. Scope, authorisation and any migration are written down before scanning, because they change how an observation reads.
 
-Build a small URL sample from several sources:
+The mechanics of a single fetch are covered in [What Happens When a Crawler Requests a URL](/articles/what-happens-when-a-crawler-requests-a-url), and the destination-level engineering view is in [Technical SEO Engineering: From Web Request to Search Index](/articles/technical-seo-engineering-from-web-request-to-search-index). This article keeps to diagnostic order: which observation becomes available only after an earlier one passes. That is the difference between a trace and a checklist.
 
-* Sitemap URLs for intended indexable pages.
-* Internal links discovered by a crawler.
-* Important pages named by the site owner.
-* Search Console examples or verified server-log requests, if available.
+## Why does a failed handshake end the trace?
 
-Label the sample by template and purpose (home, category, article, product, pagination, or other relevant type). A handful of examples can reveal template defects, but cannot prove that every URL behaves identically.
+Because HTTP begins only after TLS succeeds. On 22 November 2026 a request to `www.novandri.com` returned curl error 60 with no status line: the certificate named the apex, omitting `www`. A redirect rule would have changed middleware the request never reached. Reissuing the certificate produced a 200; only then was a 308 testable.
 
-## 2. Follow the request path
+curl reports this as CURLE_PEER_FAILED_VERIFICATION in the [libcurl error codes](https://curl.se/libcurl/c/libcurl-errors.html), read 24 November 2026. It is a transport error, not an HTTP status: no server response existed, so no status line exists. An audit that records "www redirects" without that failure loses the reason the earlier check produced nothing.
 
-For each sample, record observations layer by layer. Keep observations <Mark>separate from hypotheses and recommendations</Mark>.
+The order is the decision: a certificate covering the hostname came first, a repeat request returned 200, and only afterwards did middleware send `www` to the apex with a 308. No crawl-rate, ranking or traffic outcome was measured. The sequence is in [HTTPS, TLS, and SEO](/articles/https-tls-and-seo-diagnose-certificates-and-redirects). [RFC 9110, section 15.4.9](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.9) defines the 308 status and Location header; it says nothing about search weighting.
 
-| Layer | Check | Evidence to record | Example question |
-| :--- | :--- | :--- | :--- |
-| DNS and TLS | Host resolves; certificate covers hostname | Resolver output, certificate details | Does the requested host resolve and complete HTTPS? |
-| HTTP delivery | Status, redirect chain, headers, response time | `curl` output, edge/origin logs | Does the final URL return the intended response? |
-| Document | Title, robots, canonical, status semantics | Raw HTML and response headers | Are directives present and consistent? |
-| Rendering | Main content and links in rendered output | Browser render, URL Inspection when available | Does essential content depend on unavailable resources? |
-| Discovery | Crawlable internal links and sitemap references | Crawl graph, sitemap sample | Can a crawler find the intended URL through links or sitemap? |
-| Indexing | Search Console URL-level/report evidence | Inspection result and timestamp | What does the tool report, and what does it not establish? |
+## What does the response layer let you conclude?
 
-This is a diagnostic order, not a claim that search engines process every URL through one fully observable linear pipeline. Use public documentation and the available evidence to describe stages carefully.
+It lets you conclude what the server returned for that request at that time: a status, a redirect chain, headers, and a response time. It does not establish how a search engine weighed them. Compare the first response with the final destination, because a healthy 200 after a chain can hide a rule that should be removed.
 
-<Figure src="/images/articles/inline/technical-seo-audit-follows-request-path-1.png" alt="A four-step flow through DNS and TLS, HTTP response, rendered document, and discovery and index." caption="Conceptual: a trace replaces a warning list." />
-
-## 3. Start with access and response behavior
-
-Run focused checks against URLs you control. For example:
+A focused capture records both ends of that exchange:
 
 ```bash
 curl -sS -L -o /dev/null \
-  -w 'status=%{http_code} final=%{url_effective} redirects=%{num_redirects} ttfb=%{time_starttransfer}s\n' \
+  -w 'status=%{http_code} final=%{url_effective} redirects=%{num_redirects}\n' \
   https://example.com/articles/sample
 ```
 
-Check DNS and TLS separately when connection problems are suspected. For HTTP behavior, include both the initial response and final destination; a successful final status can hide an unnecessary redirect chain. Compare results across templates and environments, and note that a single test from one network location is <Mark>not a global availability measurement</Mark>.
+The command is a template, and the figures it would return for any particular site were not measured here. Run the same capture across templates and environments, and treat one result from one network as a single observation. The [Chrome DevTools network panel](https://developer.chrome.com/docs/devtools/network), read 24 November 2026, is the reference for inspecting individual requests and responses. Status semantics are covered in [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx), and the reason to count redirects by destination is in [Redirect Chains and What They Hide](/articles/redirect-chains-and-what-they-hide).
 
-For status interpretation, consult [HTTP Status Codes for SEO: Diagnose 200, Redirects, 404, and 5xx](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx) and [HTTPS, TLS, and SEO: Diagnose Certificates and Redirects](/articles/https-tls-and-seo-diagnose-certificates-and-redirects).
+## What can document and rendered output show?
 
-## 4. Inspect document and rendered output
+They show what a client can parse: a title, directives, a canonical target, internal links, and whether main content survives rendering. Presence in the DOM is an observation about that render, not a guarantee of indexing. Check those fields against the same URL whose response you just recorded, so the layers stay attached.
 
-For each sample, inspect the response HTML and, where JavaScript materially changes content, the rendered DOM. Check:
+Inspect the raw HTML, then the rendered DOM where JavaScript changes the page materially. Confirm that main content and a meaningful title are present, that canonical and robots directives suit the URL class, that important links use usable destinations, and that required assets do not fail. Structured data should describe visible content and the correct URL. A failed resource and a missing directive are different findings with different owners.
 
-* The intended main content and a meaningful page title are present.
-* Canonical and robots directives are appropriate for that URL class.
-* Important navigation and content links use usable destinations, typically anchor elements with `href` values.
-* Required assets and API calls do not fail in the rendered page.
-* Structured data, if present, corresponds to visible page content and the correct URL.
+Directive semantics sit in [Robots.txt Is a Parsing Specification](/articles/robots-txt-is-a-parsing-specification-the-rules-your-crawler-follows) and [Canonical Tags and Duplicate URLs](/articles/canonical-tags-and-duplicate-urls-signals-not-commands); the source-render boundary in [Raw HTML vs Rendered DOM](/articles/raw-html-vs-rendered-dom-what-can-a-crawler-read). The question here is narrower: was the directive observed at the layer where it could matter, on the URL whose response was captured? A canonical visible only in a render that fails elsewhere is weaker than one in the response.
 
-<Trap>
-Do not equate “present in the DOM” with “guaranteed to be indexed.”
-</Trap>
+## What does discovery and index evidence add?
 
-Rendering output is a diagnostic observation. See [Raw HTML vs Rendered DOM: What Can a Crawler Read?](/articles/raw-html-vs-rendered-dom-what-can-a-crawler-read) for the boundary between source and rendered output.
+Discovery evidence shows whether a crawler can reach the URL through links or a sitemap; index evidence reports what a tool saw at a stated time. URL Inspection is URL-specific and its live test does not predict canonical choice or guarantee inclusion. Cross-check with server logs when request history matters, and keep the timestamp.
 
-## 5. Check discovery and indexation evidence
+Google's [URL Inspection tool documentation](https://support.google.com/webmasters/answer/9012289), read 24 November 2026, states that the indexed result describes the most recent indexed version, that "URL is on Google" does not guarantee an appearance in search results, and that the live test omits conditions such as duplicate status and canonical selection. Those are source-reported limits. A clean live test is a positive observation with a boundary, not a verdict on the page's future.
 
-Inspect internal linking and sitemap consistency: intended indexable URLs should be discoverable through relevant site links, and sitemap entries should reflect canonical URLs the site intends search engines to consider. Find parameter traps, orphaned pages in the sample, blocked resources, or contradictions between redirects, canonicals, and robots directives.
+The check is consistency between intended inventory and observable paths: sitemap entries should reflect the canonical URLs the site intends search engines to consider, and intended pages should be reachable through internal links. A parameter trap, an orphan in the sample, or a contradiction between redirect, canonical and robots directives is a discovery finding, not yet a ranking one. [Sitemaps as an Inventory](/articles/sitemap-as-an-inventory-not-a-growth-hack) and [Google Search Console for Technical SEO](/articles/google-search-console-for-technical-seo-a-diagnostic-workflow) cover the two workflows.
 
-Use Search Console as one evidence source, not a final verdict on every question. URL Inspection is URL-specific; reports may be delayed or grouped, and a successful live test does not guarantee indexing. Cross-check with server logs when request history matters. For a report-by-report workflow, use [Google Search Console for Technical SEO: A Diagnostic Workflow](/articles/google-search-console-for-technical-seo-a-diagnostic-workflow).
+## How do you decide which finding gets fixed first?
 
-## 6. Prioritize findings by risk and evidence
+Fix the earliest layer that fails, then the broadest template affected. A transport error outranks a canonical tag because no HTML reached the client; a site-wide directive fault outranks one stale link. Record each finding with evidence, an owner, an action, and a re-check, and label suspected causes as hypotheses until verified.
 
-Use a simple triage model:
+Triage labels are operational conventions, not Google classifications. What makes them usable is the attached evidence: command, output, layer, affected template, confidence. The curation decision is a small model — on 22 November 2026 a rule was written and dated before any outcome, and traffic was not measured. A finding should keep observation and inference apart the same way.
 
-* **P0 — broad access or directive failure:** production-wide 5xx, accidental `noindex`, or robots policy blocking critical sections. Escalate immediately and verify scope.
-* **P1 — important template defect:** incorrect canonicals or broken rendering across a high-value page type. Assign an engineering owner and add a regression test.
-* **P2 — bounded hygiene issue:** isolated redirect chain, stale internal link, or low-impact metadata inconsistency. Schedule based on reach and effort.
+The Bitcoin study supplies the comparator habit: a 92.5% model lost to a zero-parameter rule at 94.0% with Holm-adjusted p = 1.0, fixed before the numbers were opened. In an audit the simpler option is the earlier-layer fix — restore access before rewriting directives, check one template before funding a site-wide change. No adoption speed was measured, so the priority order is a reasoning rule.
 
-These priority labels are operational conventions, not Google's classifications. Consider affected URL count, importance, duration, reproducibility, and confidence in the evidence. A suspected cause should remain labeled as a hypothesis until verified.
+## What would a worked trace record show?
 
-Write each finding in a format that supports action:
+An ASSUMED sample of five article URLs, all served by one template, can make the arithmetic visible. If four return the intended status and one returns a redirect, the DERIVED share is 4 of 5, or 80 percent of that sample. Those are sample counts, not a population estimate, and no crawl-rate outcome was measured.
+
+The record below is hypothetical; every input is ASSUMED and the scope stays at the sample:
 
 ```text
-Finding: Article template emits canonical URLs on the preview host
-Evidence: 4 of 5 sampled article URLs; captured 2026-11-13; build ID abc123
-Layer: Document generation / environment configuration
-Impact scope: Sample indicates template-level risk; full population not yet measured
-Owner: Web platform
-Action: Use configured production origin for canonical generation
-Verification: Recheck the sample after deploy and add a CI canonical-host test
-Confidence: High for sampled routes; population estimate unknown
+Finding: article template emits a canonical on the preview host
+Evidence: 4 of 5 sampled article URLs (ASSUMED); capture date 24 November 2026
+Layer: document generation
+Scope: sample-level; population not measured
+Owner: web platform
+Action: generate the canonical from the configured production origin
+Verification: repeat the same five checks after deploy; add a CI host test
+Confidence: high for sampled routes; population estimate unknown
 ```
 
-## 7. Close the loop
+The shape matters more than the invented numbers. A row that names the layer and the re-check can be handed to someone and verified. A row that says "canonical issue, high priority" cannot. The 80 percent belongs to the five assumed URLs and would change with a different sample, which is why it is labelled DERIVED and dated rather than presented as a site-wide rate.
 
-After fixes, repeat the same checks against the same sample and record the release identifier. Add a monitor or automated test for recurring failures where practical. If a finding depends on changing search-engine behavior, note the source and re-check it when the documentation changes.
+## Does a clean trace prove search impact?
 
-## Summary
+No. It proves the observations were made in the right order and recorded honestly, which is a better decision process rather than a ranking result. The sample is small, the priority labels are operational conventions, and Chrome DevTools shows one render from one environment. Presence in the index remains a separate claim with its own evidence.
 
-<KeyPoint>
-A request-path audit replaces an undifferentiated warning list with a traceable diagnosis.
-</KeyPoint>
+The metaphor can promise a completeness the method cannot deliver. A handful of URLs reveals template behaviour without proving every URL behaves alike, and one live test is one observation. Google's [crawler overview](https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers), read 24 November 2026, describes discovery, crawling, rendering and indexing as stages; it does not license a fully observable linear pipeline for every URL. RFC 9110 defines a status code, not page selection.
 
-Scope the work, test representative URLs at each system layer, separate observations from interpretations, prioritize by risk and confidence, and verify fixes with repeatable checks. The result is a decision-oriented audit—<Mark>not a promise of rankings</Mark> or a claim that a sample represents every page.
+A clean trace is still a diagnosis. It organises evidence and assigns owners, and that is worth doing. What it cannot do is turn curl output into a forecast of impressions. The four dated records in the opening all hold that line: a rule, an audit, a comparator and a wire capture, each with a stated boundary.
 
-## A counterargument
+## What is the decision test before closing an audit?
 
-A critic would argue that the request-path metaphor promises a completeness the method cannot deliver. The sample is deliberately small - the article says a handful of URLs can reveal template defects but cannot prove every URL behaves alike - and the P0/P1/P2 labels are admitted to be operational conventions, not Google's classifications. Chrome DevTools shows one render from one environment, and the article itself notes that a single test from one network location is not a global availability measurement. RFC 9110 defines what a status code means, not whether a search engine will select the URL; the text is careful to distinguish presence in the DOM from guaranteed indexing.
+Name the URL sample and its templates, record the first failing layer with the command that produced it, assign an owner, and write the re-check before the fix ships. Leave the ranking and traffic columns blank unless before-and-after data exist. A trace that cannot be repeated is an anecdote with timestamps.
 
-<PullQuote>
-The audit is a better way to organise evidence and assign owners, but a clean trace is still a diagnosis, not proof of search impact, as the summary concedes.
-</PullQuote>
+The test fits on one page. Fix access before directives, directives before rendering, and rendering before discovery claims. Keep observations separate from hypotheses, give each finding a sample-level scope and a confidence, and re-run the same checks against the same URLs after the release identifier changes. Where a failure depends on documented search-engine behaviour, note the source and revisit it when the documentation changes. The result is a decision-oriented audit with an honest boundary, and that boundary is the part a warning list never records.
 
 ## References & Further Reading
 
-- Chrome DevTools, 2026. [Inspect network activity | Chrome DevTools](https://developer.chrome.com/docs/devtools/network?hl=en) — The reference for the panel most of the diagnostic recipes use.
-- Google, 2026. [Google Crawler (User Agent) Overview](https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers?hl=en) — How Google discovers, crawls, renders, and indexes pages.
-- R. Fielding, M. Nottingham, and J. Reschke, 2022. [HTTP Semantics (RFC 9110)](https://www.rfc-editor.org/rfc/rfc9110) — The normative definition of HTTP methods, status codes, and headers.
+- Google Search Console Help, read 24 November 2026. [URL Inspection tool](https://support.google.com/webmasters/answer/9012289) — what the indexed result and live test cover, and which conditions they omit.
+- Google, 2026. [Google Crawler (User Agent) Overview](https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers?hl=en) — discovery, crawling, rendering and indexing described as stages.
+- R. Fielding, M. Nottingham and J. Reschke, 2022. [HTTP Semantics (RFC 9110), section 15.4.9](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.9) — the definition of the 308 permanent redirect.
+- curl, read 24 November 2026. [libcurl error codes](https://curl.se/libcurl/c/libcurl-errors.html) — CURLE_PEER_FAILED_VERIFICATION, reported as curl error 60.
+- Chrome DevTools, read 24 November 2026. [Inspect network activity](https://developer.chrome.com/docs/devtools/network) — the panel used to inspect individual requests and responses.

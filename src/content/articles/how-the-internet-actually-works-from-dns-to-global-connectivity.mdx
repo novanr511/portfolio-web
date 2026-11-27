@@ -1,110 +1,92 @@
 ---
 title: "How the Internet Actually Works: From DNS to Global Connectivity"
-description: "The internet is not a cloud. It is a network of networks, held together by DNS, IP routing, undersea cables, and exchange points. Learn how a request actually travels."
-date: 2026-11-16
+description: "The internet is a network of networks, not a cloud. Follow a request through DNS, TCP, BGP and cables — and learn which layer to test when it fails."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Internet
-  - DNS
-  - Networking
-  - Infrastructure
+  - Technical SEO
+  - Web Performance
 ---
 
-<Lead>
-The internet is often drawn as a cloud, which hides how it actually works. It is not a single thing. It is <Mark>a network of networks</Mark>, held together by agreements, cables, and protocols that most users never see.
-</Lead>
+The internet is usually drawn as a cloud, which hides how it works. It is a network of networks held together by protocols, agreements, cables and exchange points that most users never see. That changes diagnosis: a single symptom can come from several independent layers, and the layer you test first determines what you can conclude.
 
-**Direct answer:** The internet works by breaking data into packets, addressing them with IP, routing them across interconnected networks via BGP, and translating human-readable names into addresses via DNS. A request from your browser to a server on another continent typically crosses multiple autonomous systems, undersea cables, and exchange points before a response comes back.
+## Why is "the internet is down" a useless diagnosis?
 
-<KeyPoint>
-No single company owns or controls the whole path.
-</KeyPoint>
+Because it names no layer. The path from browser to server crosses naming, transport, routing and physical links run by different parties. A DNS failure, a bad route and a cut cable all produce the same blank page, yet call for different tests and owners. "Which layer failed" is the only question that narrows the search.
 
-<Figure src="/images/articles/inline/how-the-internet-actually-works-from-dns-to-global-connectivity-1.png" alt="A four-step flow: resolve the name, address the packets, route via BGP, then cross the cables." caption="Conceptual: names, packets, routes and cables. No single company owns or controls the whole path." />
+No single company owns or controls the whole path. Each network makes its own decisions, and the request only works because those decisions happen to line up. That is a structural fact about the internet, not a statement that every part is equally reliable. The cloud metaphor conceals it by drawing many independent systems as one object.
 
-## Names become addresses: DNS
+## How does DNS turn a name into an address?
 
-Before a browser can connect to a server, it needs an IP address. DNS (Domain Name System) is the distributed directory that maps names like `example.com` to addresses like `93.184.216.34`.
+DNS is a distributed directory that maps a name such as `example.com` to an address. Resolvers walk a hierarchy: the root zone points to top-level domains, TLD servers point to authoritative servers for the domain, and answers are cached along the way. RFC 1035 specifies the message formats and resource records that make the exchange possible.
 
-DNS is hierarchical. The root zone knows where top-level domains like `.com` live. TLD servers know where authoritative servers for individual domains live. Resolvers—operated by ISPs, public DNS providers, or your network—walk this hierarchy, cache answers, and return them to your device.
+A resolution failure looks exactly like an internet failure: the network is healthy, names simply cannot be resolved, so nothing loads. That is why DNS is often the first layer checked. Note the boundary of the citation — RFC 1035 defines query and record formats; the operational behaviour of caches and the root-to-authority walk is covered more fully in adjacent DNS specifications that are not part of the registered reading list here.
 
-<Trap>
-A DNS failure looks like an internet failure: the network is fine, but names cannot be resolved, so nothing loads.
-</Trap>
+## What does TCP add to best-effort packet delivery?
 
-That is why DNS is often the first thing checked when a site is unreachable.
+IP tries to deliver packets but does not promise arrival, order or speed; higher layers supply those guarantees. RFC 9293 specifies TCP as a connection-oriented protocol that delivers an ordered, reliable byte stream using sequence numbers, acknowledgements and retransmission. HTTP then runs over that stream. Losing a packet becomes an event the transport can recover from.
 
-## Packets and IP: the best-effort delivery
+Packets from one message may take different paths. The network routes around failure dynamically, which is why it is resilient and why latency and loss change from moment to moment. TCP hides much of that from an application, but it cannot hide a route that never converges or a link that is persistently congested. Its guarantee concerns delivery on an established connection, not speed.
 
-Once a name is resolved, data is broken into packets. Each packet carries a source and destination IP address. IP (Internet Protocol) is <Mark>best-effort</Mark>: it tries to deliver packets, but does not guarantee delivery, order, or speed. Lost packets are handled by higher layers such as TCP.
+## What does HTTP define, and what changes in HTTP/3?
 
-Packets from the same message can take different paths. The internet routes around damage dynamically, which is why it is resilient—but also why latency and packet loss vary moment to moment.
+RFC 9110 defines HTTP's request and response semantics: methods, status codes, fields and the meaning of a message. It does not define the transport underneath. RFC 9114 maps those same semantics onto QUIC rather than TCP, moving parts of the handshake and stream handling into a different protocol while keeping the application-level meaning of a request intact.
 
-## Routing across networks: BGP
+That separation matters when diagnosing a failure. A 200 status, a timeout and a TLS handshake error belong to different layers; seeing one says nothing about the others. The HTTP specifications describe what a correct exchange looks like. They do not explain why a particular exchange stalled, and they say nothing about the path between the two endpoints.
 
-The internet is made of autonomous systems (ASes): networks operated by ISPs, universities, companies, and governments. Each AS controls its own routing policy. BGP (Border Gateway Protocol) is the protocol ASes use to tell each other which IP prefixes they can reach.
+## How do autonomous systems find each other, and what can go wrong?
 
-<Mark>BGP is trust-based</Mark>. An AS announces routes, and neighbors accept them. Misconfigurations or malicious announcements can misdirect traffic—a BGP hijack—or make a network unreachable—a BGP leak. Because BGP relies on trust rather than validation, routing incidents happen regularly and can affect large parts of the internet.
+The internet is made of autonomous systems — networks run by providers, universities, companies and governments — each with its own routing policy. BGP is the protocol they use to announce which address prefixes they can reach. Because announcements are accepted largely on trust, a mistake or a malicious claim can misdirect traffic or make a network unreachable.
 
-## The physical layer: cables and exchange points
+Here the registered sources stop helping. None of the four RFCs in the reading list specifies BGP; they cover naming, transport and application semantics. The trust-based description and the hijack and leak failure modes are therefore general network knowledge, not claims sourced from those documents. They remain worth testing for: a route that changes can make a site unreachable from one provider while it works from another.
 
-Packets do not travel through the air for most of their journey. They travel through fiber-optic cables: undersea cables between continents, terrestrial cables across land, and local loops to homes and offices.
+## Where do packets physically go?
 
-Internet exchange points (IXPs) are physical locations where networks connect directly to exchange traffic. Peering at an IXP is often cheaper and faster than sending traffic through a third-party transit provider. The density of IXPs and undersea cables in a region affects cost, latency, and resilience for users there.
+For most of the journey, packets travel through fibre: subsea cables between continents, terrestrial links across land, and local loops to buildings. Internet exchange points are physical places where networks connect directly to trade traffic, often cheaper and faster than transit through a third party. The density of that infrastructure shapes cost and resilience by region.
 
-## From your device to the server
+This is the second place where the citation boundary shows. Protocol specifications describe messages and behaviour, not cables, exchange points or the commercial agreements behind peering. Concentration is also easy to miss: traffic can pass through a small number of transit and cloud operators even though no single organisation owns the whole path. "No single owner" and "no concentration of control" are different claims, and only the first follows from the network-of-networks description.
 
-A typical request looks like this:
+## What happens end to end when a browser requests a page?
 
-1. Your device resolves the domain name via DNS.
-2. Your device opens a TCP connection (with TLS) to the server IP.
-3. Your router forwards packets to your ISP.
-4. Your ISP routes them through its network, possibly via an IXP, to another network.
-5. Packets cross undersea cables if the server is overseas.
-6. The destination network delivers packets to the server.
-7. The server responds, and the reverse path carries the response back.
+For illustration — ASSUMED, not a measured trace — a browser in one country requests a page hosted on another continent. The resolver walks the DNS hierarchy and returns an address. The device opens a TLS-secured transport connection, packets cross several autonomous systems and perhaps a subsea cable, and the server answers. The response need not retrace the same path.
 
-Each hop adds latency. Each network on the path can see the packet headers (but not the encrypted contents if TLS is used). No single network sees the whole picture.
+1. The device resolves the domain name through DNS.
+2. It opens a transport connection, secured with TLS.
+3. The router forwards packets to the access provider.
+4. That provider routes them through its network, possibly via an exchange point, into another network.
+5. Packets cross subsea cables if the server is overseas.
+6. The destination network delivers them to the server.
+7. The server responds, and the reverse path carries the answer back.
 
-## What this means in practice
+Each hop adds latency. Each network on the path can read packet headers but not the encrypted contents when TLS is used. No single network sees the whole exchange, which is the structural point the cloud picture hides.
 
-Understanding the internet as a network of networks changes how you diagnose problems:
+## What can a TLS diagnosis actually tell you?
 
-- A slow site may be fine locally but slow because of a congested transit link or a BGP detour.
-- A site unreachable from one ISP may work from another because of different routing.
-- DNS changes take time to propagate because of caching at every level.
-- Local infrastructure—cables, IXPs, data centers—matters as much as the software running on servers.
+I do not operate networks, so nothing here comes from running one. The first-hand artifact is a client-side TLS diagnosis: checking a certificate chain with `openssl s_client` after the name had resolved and the transport connection had succeeded. That separated naming success and a working route from a handshake failure, without making any claim about the path itself.
 
-For the related question of how DNS specifically affects site availability and crawling, see [DNS for SEO: How Domain Resolution Works and How to Debug It](/articles/dns-for-seo-how-domain-resolution-works). For how servers and applications fit into the request path, see [Web Server vs Application Server: Where SEO Errors Begin](/articles/web-server-vs-application-server-where-seo-errors-begin).
+The diagnostic value is the ordering. A certificate-chain error can look like an unreachable site from a browser even though DNS and routing are already confirmed. That is the same layer-separation discipline the model recommends, applied to one case. It also bounds what was learned: the observation was local and point-in-time, and it said nothing about congestion, peering or what another region would see.
 
-## A worked example
+## Which layer do you test first when a site is slow or unreachable?
 
-The following is hypothetical and illustrative. Suppose a browser in one country requests a page hosted on another continent. The resolver walks the hierarchy defined in RFC 1035, from the root through the top-level domain to the authoritative server, caches the answer, and returns an address. The device then opens a transport connection: RFC 9293 defines the TCP behaviour that establishes it, while RFC 9110 defines the HTTP request and response semantics carried inside. If the connection uses HTTP/3, RFC 9114 maps those same semantics onto QUIC instead.
+Test the layers in the order a request uses them. Does the name resolve from more than one resolver? Is the address reachable from more than one network, since routing differs between providers? Is loss concentrated at one hop, pointing to congestion or a detour? Only when every layer answers cleanly does the application become the likely fault.
 
-The packets cross several autonomous systems, perhaps meet at an internet exchange point, and travel undersea before reaching the destination network. Each hop adds latency, and each network along the way can read the packet headers even though TLS hides the encrypted contents. The response retraces a path that need not be the same as the request. Nothing in this sequence belongs to a single owner, which is the point the cloud metaphor conceals.
+This is where the layered model earns its keep: it turns one vague symptom into a sequence of checkable claims. DNS changes appear slow because answers are cached at several levels; a site reachable from one provider but not another suggests a routing problem; a site slow everywhere with clean DNS points elsewhere. For the effect of resolution on crawling, see [DNS for SEO: How Domain Resolution Works and How to Debug It](/articles/dns-for-seo-how-domain-resolution-works). For where servers and applications sit in the request path, see [Web Server vs Application Server: Where SEO Errors Begin](/articles/web-server-vs-application-server-where-seo-errors-begin).
 
-## Where the reasoning breaks down
+## Where does the layered model stop being analytical?
 
-The mental model fails in predictable ways. Because DNS resolves names before anything else happens, a resolution failure looks exactly like an internet failure even though the network is healthy. Because BGP is trust-based, a bad announcement can misdirect traffic or make a network unreachable, and the effects can be felt far from the mistake. Because answers are cached at every level, a DNS change appears to propagate slowly rather than take effect everywhere at once.
+A tidy four-layer model can be more pedagogical than analytical. Every source in the reading list is a protocol specification; none discusses subsea cables, exchange points or commercial agreements, which the model nevertheless relies on. The network-of-networks framing is useful for forming checkable questions, but it can conceal how concentrated traffic is in a few transit and cloud operators.
 
-None of these are software bugs in the ordinary sense. They are consequences of a system built from independently operated networks. The practical implication is that "the internet is down" is rarely a useful diagnosis; the useful question is which layer failed.
+That concentration produces failures that are neither a clean DNS failure nor a clean routing failure, and a layer checklist may not resolve them quickly. The honest status of the model is a starting heuristic, not a map of control. It tells you where to look first; it does not tell you who can fix what. Treating the layers as independent also understates how a change in one, such as a routing policy, propagates into what users experience as availability.
 
-## A decision test
+## What should you actually keep from this model?
 
-When a site is unreachable or slow, separate the layers. Ask whether the name resolves from more than one resolver. Ask whether the address is reachable from more than one network, since routing differs between providers. Ask whether latency or loss appears at a particular hop, which points toward congestion or a detour rather than the server. Ask whether the region's physical infrastructure - cables, exchange points, data centers - is the constraint.
+Keep the habit of naming the layer before naming the cause. The internet is built from independently operated pieces, so a symptom shared across layers is not evidence for any one of them. Resolve names, check reachability from more than one network, inspect the path, then consider the application. That sequence is a decision procedure, not a metaphor.
 
-If the answer is yes at every layer, the fault is likely in the application rather than the network. The layered model is useful precisely because it turns one vague symptom into a sequence of checkable claims.
-
-## A counterargument
-
-A reasonable critic can argue that the article's tidy layering is more pedagogical than analytical. Every cited source is a protocol specification - DNS in RFC 1035, TCP in RFC 9293, HTTP in RFC 9110 and RFC 9114 - and none of them says anything about undersea cables, exchange points, or the commercial agreements the article emphasizes. The 'network of networks' claim and the diagnostic sequence are therefore asserted rather than supported by the references given. The layering is useful for forming checkable questions, but it may also conceal how much traffic is concentrated in a few transit and cloud operators, where the failure is neither a clean DNS nor a clean routing problem.
-
-<PullQuote>
-The model is a starting heuristic, not a description of where control actually sits.
-</PullQuote>
+Its limit is equally worth keeping. The specifications cited here define how a correct exchange should behave; they do not explain the commercial and physical structure that determines where control sits. A diagnosis that stops at "DNS" or "BGP" without checking the other layers is no better than one that stops at "the internet is down". The value is in the discrimination, not the vocabulary.
 
 ## References & Further Reading
 
 - M. Mockapetris, 1987. [Domain Names: Implementation and Specification (RFC 1035)](https://www.rfc-editor.org/rfc/rfc1035) — The DNS protocol specification.
 - R. Fielding, M. Nottingham, and J. Reschke, 2022. [HTTP Semantics (RFC 9110)](https://www.rfc-editor.org/rfc/rfc9110) — The normative definition of HTTP methods, status codes, and headers.
-- J. Postel, 2022. [TCP Specification (RFC 9293)](https://www.rfc-editor.org/rfc/rfc9293) — The transport behaviour underneath HTTP/1.1 and HTTP/2.
+- W. Eddy, Ed., 2022. [Transmission Control Protocol (RFC 9293)](https://www.rfc-editor.org/rfc/rfc9293) — The transport behaviour underneath HTTP/1.1 and HTTP/2.
 - M. Bishop, 2022. [HTTP/3 (RFC 9114)](https://www.rfc-editor.org/rfc/rfc9114) — HTTP semantics mapped onto QUIC.

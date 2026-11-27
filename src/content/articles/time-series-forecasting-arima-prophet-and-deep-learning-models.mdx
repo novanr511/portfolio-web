@@ -1,111 +1,86 @@
 ---
 title: "Time Series Forecasting: ARIMA, Prophet, and Deep Learning Models"
-description: "Forecasting methods make different assumptions about what drives the future. Read the mechanism behind ARIMA, modern hurtles, and neural forecasters — and how to choose."
+description: "Forecasting methods differ in which information they assume is available at prediction time; a 133-month Bitcoin study makes that assumption explicit."
 date: 2026-11-16
+updated: 2026-11-22
 tags:
-  - Time Series
-  - Forecasting
-  - Statistics
-  - Deep Learning
+  - Machine Learning
+  - Data Engineering
+  - Evaluation
 ---
 
-<Lead>
-A time series forecast is a claim about which patterns will repeat. ARIMA assumes structure in the series itself; models with regressors assume external variables help; neural forecasters assume there is a learnable mapping from history and covariates to the future. None of these is universally right, and the choice is mostly a question of what you believe is stable.
-</Lead>
+Every forecasting method is a statement about which information exists when the prediction is made. ARIMA uses only the series history; models with covariates assume external signals are known at that moment. A walk-forward Bitcoin study shows how much the answer changes as that moment moves through the month.
 
-**Direct answer:** Classical methods such as exponential smoothing and ARIMA model the series from its own past and work well on short, relatively clean series with clear patterns. Deep models such as N-BEATS and the Temporal Fusion Transformer learn from large collections of series and can incorporate covariates, at the cost of data and complexity. Oreshkin et al. report that N-BEATS improved forecast accuracy by 11% over a statistical benchmark and 3% over the previous M4 competition winner, so the neural approach is genuinely competitive — but that result is on competition datasets, not a guarantee for a single business series.
+## Why does timing matter more than model choice?
 
-<Figure src="/images/articles/inline/time-series-forecasting-arima-prophet-and-deep-learning-models-1.png" alt="A comparison: ARIMA modelling the series from its own past versus deep models learning from many series and covariates." caption="Conceptual: the method follows what you believe is stable. A random split on time-ordered data is a methodological error." />
+A cross-sectional row is independent of the next; a time-series observation is not. That single difference breaks random train/test splits: a model trained on a future observation and tested on an earlier one has seen the answer. scikit-learn's `TimeSeriesSplit` exists for this reason, building expanding folds that respect chronology ([scikit-learn cross-validation documentation](https://scikit-learn.org/stable/modules/cross_validation.html)).
 
-## What makes time series different
+Timing has a second, less discussed meaning. "What is the forecast?" is incomplete without "made when?" A forecast for December's close made on 1 December and one made on 25 December answer different questions, even if the same model produces both. The first is a prediction; the second is mostly a description of a month that is nearly finished.
 
-A row in a time series is not independent of the row before it. This breaks the usual cross-validation assumption and introduces three issues that must be handled explicitly.
+That distinction organises the [BTC Monthly ML case study](/projects/btc-monthly-ml), which evaluates seven models over 133 out-of-sample months and makes the prediction moment an explicit variable.
 
-**Trend and seasonality.** A series can drift upward and repeat a daily or yearly cycle. A model that treats these as noise will waste capacity relearning them.
+## What does each method assume is available?
 
-**Non-stationarity.** The statistical properties of the series can change. A model fitted on last year's data may describe a process that no longer exists — the reason a forecast can fail without any bug in the code.
+**ARIMA** models a series from its own past values and past errors, with differencing to remove trend. Its information set is narrow by construction: observations of the target series up to the prediction moment, and nothing else. That makes it transparent and usable on a few hundred observations, and it also means any driver outside the series — a promotion, a holiday, a macro release — cannot be used.
 
-**Leakage from the future.** Randomly splitting a time series lets the model see observations that occur after the ones it is predicting. scikit-learn's `TimeSeriesSplit` exists for this reason: it builds expanding folds that respect chronology, and its `gap` parameter handles cases where labels arrive late.
+**Prophet** assumes a different structure: trend plus seasonality plus holiday effects, fitted as a decomposable model with regressors ([Taylor and Letham, 2018](https://peerj.com/articles/cs-55/)). It can use a planned promotion as a known future input, which is exactly the information ARIMA cannot see. The assumption is that those components are stable enough to repeat, and that the future regressors really are known when the forecast is made.
 
-<Trap>
-A random split on time-ordered data is a methodological error, not a stylistic choice.
-</Trap>
+**Deep forecasters** such as N-BEATS and the Temporal Fusion Transformer assume there is a learnable mapping from history and covariates to the future, and that many related series are available to learn it from. Oreshkin and colleagues report N-BEATS improving forecast accuracy by 11% over a statistical benchmark and 3% over the previous M4 winner ([Oreshkin et al., 2020](https://arxiv.org/abs/1905.10437)); Lim and colleagues build TFT around static covariates, known future inputs and variables observed only historically ([Lim et al., 2021](https://arxiv.org/abs/1912.09363)). Those results come from competition datasets with thousands of series — an advantage that disappears with one series and no covariates.
 
-The forecasting textbook *Forecasting: Principles and Practice* by Hyndman and Athanasopoulos is the clearest reference for the classical toolkit — exponential smoothing, ARIMA, and the discipline of evaluating on a holdout that mimics the deployment horizon.
+A known future input can be used directly. A covariate observed only historically must be lagged or forecast. Treating the latter as known is a form of [information leakage](/articles/data-leakage-in-machine-learning) that no architecture detects for you.
 
-## The classical approach
+## What does an information set actually measure?
 
-ARIMA models a series as a function of its own past values and past errors. The "AR" term captures dependence on previous observations; the "MA" term captures dependence on previous forecast errors; "I" denotes differencing, which removes trend to make the series stationary.
+The Bitcoin study defines information sets by the moment the forecast is made:
 
-The appeal is transparency and low data requirements. On a single series with a few hundred observations and a stable pattern, an ARIMA or exponential-smoothing model is often hard to beat, and its assumptions can be checked.
+| Set | Forecast moment | Information permitted |
+| --- | --- | --- |
+| `MS` | Close of the prior month | Completed months only |
+| `D10`, `D13`, `D20`, `D25`, `D27` | Day *d* of the target month | `MS` plus month-to-date price movement through day *d* |
+| `EOM` | End of the target month | Lookahead — audit only, not a forecast |
 
-The limitation is that a univariate model ignores everything else. If promotions, holidays, or price changes drive demand, <Mark>the series alone is an incomplete description</Mark>, and no amount of tuning recovers information that was never in the inputs.
+The model is the same across sets; only the admitted features change. Differences in accuracy can therefore be attributed to *when the question is asked* rather than to the algorithm. A macro release dated after the prediction moment is shifted forward before use: the CPI figure for a month is published roughly 15 days after that month ends, so a forecast on day 10 cannot use it. That is a data decision, not a hyperparameter.
 
-## The deep learning approach
+## What happened when the forecast moment moved through the month?
 
-Deep forecasters address two weaknesses at once: they can share information across many related series, and they can incorporate covariates.
+Accuracy rises as the month progresses — for the model, for a zero-parameter rule, and for the normal-model expectation alike. At `MS` the model reaches 45.9% accuracy. At D25 it reaches 92.5% with 0.980 ROC-AUC. But the deterministic rule `sign(mtd_ret)` reaches 94.0% at the same moment, and every model-versus-rule comparison carries a Holm-adjusted p-value of 1.0. The frozen 12-month holdout gives 91.7% with an edge of 0.0.
 
-N-BEATS, from Oreshkin et al., is built from "backward and forward residual links and a very deep stack of fully-connected layers". Its basis-expansion design makes the output decomposable — the forecast can be expressed as trend and seasonality components — which is what the authors mean by interpretable. The paper tested it on M3, M4, and TOURISM datasets and reported state-of-the-art results, with an 11% improvement over a statistical benchmark and 3% over the previous M4 winner, a hand-crafted hybrid model.
+Removing the month-to-date block costs about 5.3 percentage points; removing the event features improves accuracy. The signal that matters is the part available without training.
 
-<KeyFigures items={[
-  { value: "11%", label: "improvement over a statistical benchmark on M3, M4, and TOURISM datasets", source: "Oreshkin et al., 2020" },
-  { value: "3%", label: "improvement over the previous M4 competition winner", source: "Oreshkin et al., 2020" },
-]} />
+The 92.5% is `P(GREEN | move so far this month)` — a descriptive quantity that rises because most of the month has already happened. The `EOM` audit, which deliberately peeks at the outcome, yields 93.2%, no more convincing than the honest D27 set at 94.7%. If seeing the answer adds nothing, the accuracy came from information already visible. No PnL, slippage or transaction costs were computed, so no tradability claim is made.
 
-The Temporal Fusion Transformer, from Lim et al., targets multi-horizon forecasting with a "complex mix of inputs — including static covariates, known future inputs, and other exogenous time series that are only observed historically". It combines "recurrent layers for local processing and interpretable self-attention layers for learning long-term dependencies" and produces variable-importance measures, which matter when a human needs to trust a forecast.
+## How do you validate without seeing the future?
 
-The distinction between covariate types is practically important. A known future input — a planned promotion, a holiday calendar — can be used directly. A covariate observed only historically — yesterday's actual traffic — must be forecast or lagged, and treating it as known is <Mark>a subtle form of leakage</Mark>.
+Use a rolling origin that mirrors the deployment horizon: train on the first N observations, forecast the next H, measure error, extend the training window, repeat. Each fold is a forecast that could actually have been made.
 
-## A worked example of horizon and validation
+Then build the honest baseline before the sophisticated model. "Always predict the majority class" is a weak competitor; a domain rule using only information genuinely available at prediction time is a strong one. The Bitcoin study's comparison against `sign(mtd_ret)` is the difference between a flattering 92.5% and a result that survives contact with a one-line rule.
 
-Suppose you need a daily demand forecast for the next 14 days, using two years of history.
+A concrete check is to freeze the cut-off date for each fold and assert, in code, that no feature column uses a value published after it. This is harder than it sounds with macro series, which arrive on their own schedules and are later revised. A release-dating rule applied inside the feature pipeline stops the leakage at the source rather than relying on the modeller to remember it during an experiment.
 
-A correct validation design uses a rolling origin: train on the first 700 days, forecast days 701–714, measure error; then train on 714 days, forecast days 715–728; repeat. Each fold mirrors the real task — predicting 14 days ahead with only past data available.
+Evaluate paired differences with a statistical test and correct for multiple comparisons. A single significant configuration among many tried is expected by chance. Report error by segment with an explicit denominator — mean absolute percentage error is meaningless when the series contains zeros.
 
-Now add a planned promotion in week 3 of the forecast. This is a known future covariate, so a model that accepts calendar features can use it. A univariate ARIMA cannot; it will treat the promotion's effect as unexplained error and, if the promotion recurs, may eventually learn a seasonal pattern that only coincidentally aligns.
+## When do distributions and paths disagree with direction?
 
-The choice between a "simple" and a "powerful" model depends on this detail. With 20 related product series and a promotion calendar, a shared deep model with covariates can exploit information a set of independent ARIMA fits cannot. With one series, no covariates, and 400 observations, the deep model has nothing to learn from that the classical model does not already see.
+Changing the task does not create signal that was absent. A LightGBM quantile model for the price range, conformally calibrated, lost to a conformally calibrated Gaussian baseline at both published cut-offs: 8.547 versus 8.204 CRPS at D13, and 3.542 versus 3.481 at D25. The 12-month path forecast, built from 300 block-bootstrap Monte Carlo paths with refitting before each of 24 origins, returned directional accuracy of 30–65% — near a coin flip. The probability estimates were not used; only the price ranges were useful.
 
-The arithmetic of error also matters. A 5% mean absolute percentage error is meaningless if the series contains zeros or near-zeros; use a scale-dependent measure with a stated denominator, and report error by segment, since aggregate accuracy can hide systematic failure on the products that matter most.
+These results also explain why a range forecast should not be read as a better direction forecast. The two models were judged on probability calibration and trajectory error, not on whether they called the month correctly. Different tasks need different baselines, and a method that loses on one may still be the right choice for the other.
 
-## What the competition results do not tell you
+## How do you choose a method for one real series?
 
-Three caveats change the practical conclusion.
+1. Write down the horizon and the exact prediction moment before choosing a model.
+2. List which covariates are genuinely known at that moment, and which are only observed historically.
+3. Build a naive baseline and a strong domain rule, not just a majority-class baseline.
+4. Validate with a rolling origin; never split a time series at random.
+5. Add covariates only when they pass the availability test.
+6. Move to a deep model when you have many related series or rich covariates, and the baselines leave structured error.
+7. Monitor error after deployment — a structural break invalidates every historical relationship regardless of architecture.
 
-**Competition datasets are not your data.** M4 and TOURISM contain thousands of diverse series. A method that wins there benefits from cross-series learning; if you have one series, that advantage disappears.
-
-**Accuracy is not the only criterion.** N-BEATS and TFT are described as interpretable relative to earlier neural models, but an ARIMA coefficient or an exponential-smoothing component is still easier to explain to a stakeholder. In a setting where a human must act on the forecast, a small accuracy gain may not justify the loss of transparency.
-
-<KeyPoint>
-Any model assumes the future resembles the past in relevant ways.
-</KeyPoint>
-
-**The world moves.** A structural break — a new competitor, a policy change — invalidates the historical relationship regardless of architecture. <Mark>Monitoring forecast error and retraining on a schedule is part of the method, not an afterthought</Mark>.
-
-## A decision test
-
-1. **State the horizon and the covariate availability** before choosing a model.
-2. **Build a naive or seasonal-naive baseline** and a simple exponential-smoothing or ARIMA model.
-3. **Validate with a rolling origin** that mirrors the deployment horizon, never a random split.
-4. **Add covariates only if they are genuinely available at prediction time.**
-5. **Move to a deep model** when you have many related series, rich covariates, or clear evidence that the baselines leave structured error on the table.
-6. **Report error by segment** with explicit denominators, and monitor it after deployment.
-
-For the validation and monitoring discipline that makes any of this trustworthy, see [Model Monitoring](/articles/model-monitoring-detecting-drift-bias-and-performance-degradation); for the operational side, see [MLOps](/articles/mlops-from-experiment-to-production-pipeline).
-
-For a worked example that treats the prediction moment as a variable and compares seven models over 133 out-of-sample months, see the [BTC Monthly ML case study](/projects/btc-monthly-ml); it shows why late-month accuracy is descriptive rather than tradable.
-
-## A counterargument
-
-A reasonable critic would say the article's balanced framing still flatters the deep models. It cites N-BEATS's 11% and 3% gains as evidence the neural approach is "genuinely competitive," then notes these come from competition datasets with thousands of series - which is the article's own explanation for why the advantage disappears on a single series. The classical toolkit is defended with Hyndman's text, while the deep models are defended with competition win rates, and those are different kinds of evidence. scikit-learn's TimeSeriesSplit validates a backtest design, not a choice of model. The decision test is sensible, but the framing invites an inference - that deep models win on benchmarks - that the article's own caveats are meant to retract.
-
-<PullQuote>
-The headline number is the one readers remember; the caveat is the one they skip.
-</PullQuote>
+The choice between methods is mostly a choice about information, not about algorithm prestige. State what you assume is available, and the rest follows.
 
 ## References & Further Reading
 
-- Rob J. Hyndman and George Athanasopoulos, 2013. [Forecasting: Principles and Practice (2nd edition)](https://otexts.com/fpp2/) — The free standard text on forecasting practice, evaluation, and error measures.
-- Boris Oreshkin et al., 2020. [N-BEATS: Neural Basis Expansion Analysis for Interpretable Time Series Forecasting](https://arxiv.org/abs/1905.10437) — A deep forecasting architecture with interpretable basis functions.
-- Bryan Lim et al., 2021. [Temporal Fusion Transformers for Interpretable Multi-horizon Time Series Forecasting](https://arxiv.org/abs/1912.09363) — Static covariates, known future inputs, and variable selection in one architecture.
-- scikit-learn developers, 2026. [Cross-validation: evaluating estimator performance (scikit-learn)](https://scikit-learn.org/stable/modules/cross_validation.html) — Time-series splits and the validation design that keeps a backtest honest.
+- Rob J. Hyndman and George Athanasopoulos. [Forecasting: Principles and Practice (3rd edition)](https://otexts.com/fpp3/) — The reference for decomposition, ARIMA, and evaluation on a holdout that mirrors the deployment horizon.
+- Sean J. Taylor and Benjamin Letham, 2018. [Forecasting at Scale](https://peerj.com/articles/cs-55/) — The Prophet paper: decomposable trend, seasonality and holiday regressors for business time series.
+- Boris Oreshkin et al., 2020. [N-BEATS: Neural Basis Expansion Analysis for Interpretable Time Series Forecasting](https://arxiv.org/abs/1905.10437) — Interpretable basis functions and competition-level results for a deep forecaster.
+- Bryan Lim et al., 2021. [Temporal Fusion Transformers for Interpretable Multi-horizon Time Series Forecasting](https://arxiv.org/abs/1912.09363) — Static covariates, known future inputs and historically observed variables in one architecture.
+- scikit-learn developers. [Cross-validation: evaluating estimator performance](https://scikit-learn.org/stable/modules/cross_validation.html) — Time-series splits and the validation design that keeps a backtest honest.

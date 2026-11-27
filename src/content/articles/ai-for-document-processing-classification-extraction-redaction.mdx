@@ -1,99 +1,74 @@
 ---
 title: "AI for Document Processing: Classification, Extraction, Redaction"
-description: "Three document tasks have different error costs. Read what each needs, a worked pipeline, and where human review belongs."
-date: 2026-11-17
+description: "Three document tasks fail differently. A bounded look at their controls, a worked pipeline, and where human review belongs — with no deployment claimed."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - AI
-  - Documents
-  - Automation
-  - Data
+  - RAG
+  - Evaluation
+  - Machine Learning
 ---
 
-<Lead>
-Document processing is where AI often delivers its clearest value, because the tasks are bounded and the outputs are checkable. Classification, extraction, and redaction sound like one workflow, but they fail differently — a wrong category is usually recoverable, a wrong extracted number can propagate, and a missed redaction is a privacy incident.
-</Lead>
+I do not operate a document-processing pipeline, and nothing here is an account of one. There is no deployment, no client, no error rate measured on real documents and no cost saving to report. My first-hand work is narrower and comes from an unrelated forecasting study: a frozen holdout that refused to claim an edge, and a retrieval agent whose `number_audit` checked every percentage in a generated memo against the text actually retrieved. Those are artifacts of evidence discipline, not document-processing results. They supply the standard this article applies to a hypothetical pipeline. Every illustrative figure below is labelled ASSUMED or DERIVED, and the sources at the end describe general capabilities rather than an outcome.
 
-**Direct answer:** Anthropic's use-case guides cover document and extraction patterns, and structured output provides the schema. The boundary: a model's output is a proposal; the system must verify it against the document and the business rule before the result is trusted.
+## What does each document task actually require?
 
-<KeyPoint>
-Use AI for document classification to route items, extraction to turn text into structured fields, and redaction to remove sensitive content — with validation proportionate to each task's error cost.
-</KeyPoint>
+Classification assigns a label that can be checked against examples and reversed by rerouting. Extraction produces fields whose format can look valid while the value is wrong, so it must be compared to the source. Redaction removes sensitive content where a miss may be invisible and costly, so recall and independent review dominate. The control must match the error cost.
 
-<Figure src="/images/articles/inline/ai-for-document-processing-classification-extraction-redaction-1.png" alt="A flow: classify: route items, extract: structure fields, redact: remove sensitive data, then validate by task risk." caption="Conceptual: validate in proportion to the harm. A missed redaction is a privacy incident." />
+The three tasks are often bundled into one workflow, but they fail differently. Classification puts a document in a category — invoice, contract, complaint — and the output is a label. Because the original can be rerouted, a misclassification is usually recoverable; review effort goes into detecting drift rather than correcting every item. Extraction pulls structured fields such as dates, amounts and parties out of text. A schema can enforce the type of a field without knowing whether its value is right, which is why format validation is a floor rather than a ceiling. Anthropic's [use-case guides](https://docs.anthropic.com/en/docs/about-claude/use-case-guides) describe document routing, summarization and moderation as general patterns; OpenAI's [structured outputs guide](https://platform.openai.com/docs/guides/structured-outputs) describes schema-enforced output. Neither reports an accuracy figure on your documents.
 
-## Three tasks, three controls
+Redaction is the asymmetric case. A missed identifier can turn a shared document into a privacy incident, and the failure may leave no trace in the output — the document simply still contains what it should not. That is a different problem from a wrong label or a wrong amount, which is why [Data Privacy: GDPR, CCPA, Data Governance, and Privacy by Design](/articles/data-privacy-gdpr-ccpa-data-governance-and-privacy-by-design) treats the obligation as a governance question rather than a formatting one. Recall is the priority, and an independent pass is worth more than a second opinion from the same model.
 
-**Classification.** Assign a document to a category — invoice, contract, complaint. The output is a label, which is <Mark>easy to validate against examples</Mark>, as the classification-pattern article explains. Errors are usually recoverable because the document can be rerouted.
+## How does a three-stage pipeline keep errors checkable?
 
-**Extraction.** Pull structured fields — dates, amounts, parties — from the text. The structured-output article covers the schema.
+A pipeline separates the tasks so each can fail visibly. Classification routes with a confidence score and sends low-confidence cases to people; extraction writes typed fields checked against the source; redaction masks identifiers, then searches for patterns that should have gone. A single accuracy figure would hide a redaction failure, so each stage keeps its own metric.
 
-**Redaction.** Remove or mask sensitive content before a document is shared or stored. A missed redaction has high impact and may be invisible, so <Mark>recall is the priority</Mark> and human review is often required. The data-privacy article covers the obligations.
+Consider the worked example. **ASSUMED:** a team processes 10,000 mixed documents a month — invoices, contracts and support letters. **ASSUMED:** 6,000 are invoices, 2,500 contracts and 1,500 support letters. **DERIVED:** those shares are 60%, 25% and 15%. The numbers are invented to make the denominators visible; no such workload was measured. Stage one assigns a type with a confidence score. **ASSUMED:** 4% of documents fall below the score threshold. **DERIVED:** 400 documents a month go to a human queue. The threshold is a control, not a sign of weakness: it converts an invisible error into a visible queue.
 
-<Trap>
-A field can look valid and be wrong, so cross-field checks matter: a total should equal the sum of line items, and a date should fall in a plausible range.
-</Trap>
+Stage two extracts fields appropriate to the type — amounts and dates for invoices, parties and clauses for contracts — into a validated schema. Stage three masks personal identifiers in support letters before storage, then runs a second pass looking for residual patterns. **ASSUMED:** review of a flagged document takes three minutes. **DERIVED:** the 400 queued documents consume 1,200 minutes of review, which has to be counted before any saving is claimed. That arithmetic is the point of separating the stages: a single accuracy figure would never show where the cost sits. For schema design, see [Structured Output and Constrained Decoding](/articles/structured-output-and-constrained-decoding-for-production-apis).
 
-## A worked pipeline
+## Why do cross-field checks catch errors a validator misses?
 
-The following is hypothetical and illustrative.
+A validator checks shape; a cross-field check checks meaning. A total that is a valid number can still be wrong if it does not equal the sum of its line items, and a date can be well-formed and impossible. Those checks compare fields to each other or to the source, which is where a plausible-looking error becomes visible.
 
-A team processes 10,000 mixed documents a month: invoices, contracts, and support letters. The pipeline has three stages:
+This is the same discipline as the `number_audit` in the unrelated study: it did not judge whether a figure was plausible, only whether it could be found in the retrieved text. Applied to extraction, the analogue is a check that every amount and date can be traced back to the document it came from. **ASSUMED:** an invoice has five line items and a stated total. **DERIVED:** the check sums the five items and compares them to the total; a mismatch is a flag, not a verdict, because the source itself may be wrong. The check establishes agreement between two representations, not truth about the underlying transaction. [Agent Evaluation Examples](/articles/agent-evaluation-examples) separates that provenance signal from a judgment about whether a method was sound. A field that passes a format validator and fails a cross-field check is exactly the case a schema alone cannot catch.
 
-1. **Classify** each document into one of three types with a confidence score. Low-confidence cases go to a human queue.
-2. **Extract** fields appropriate to the type — amounts and dates for invoices, parties and clauses for contracts — into a validated schema.
-3. **Redact** personal identifiers from support letters before storage, with a second pass that checks for residual patterns.
+## Where should the human review boundary sit?
 
-Three checks decide whether it works:
+Review effort belongs where an error is likely and costly, so the three tasks justify different intensities. Classification is cheap to check and reverse, so automated routing with a low-confidence queue is enough. Extraction adds sampled human verification to cross-field checks. Redaction gets the highest scrutiny, because a miss exposes data and may never surface on its own.
 
-- **Classification accuracy** against a labelled sample; if it drops below the threshold, the human queue grows and costs rise, as the workflow-automation article explains.
-- **Extraction correctness** measured by comparing fields against the source document, not against another model's output. The cross-field checks catch arithmetic errors that a format validator misses.
-- **Redaction recall** measured by searching processed documents for patterns that should have been removed, which the data-governance article frames as an audit.
+The allocation is a decision about consequences, not about model confidence alone. For classification, reviewers sample the confident cases to detect drift rather than rechecking every label; the queue catches the known unknowns, the sample catches the shift. For extraction, full review of every field is rarely economical, but a sample catches systematic errors a validator misses — for example a supplier whose date format changed and whose values are now consistently misread. **ASSUMED:** 10,000 documents a month and a 5% sample of extracted fields. **DERIVED:** 500 documents sampled; at three minutes each, another 1,500 minutes of review. Redaction warrants a lower escalation threshold and an independent pattern search over processed documents, not a check by the component that did the masking. These choices are not fixed: as measured error rates fall, review can be reduced, and when document formats change it should rise. [Human-in-the-Loop by Design](/articles/human-in-the-loop-by-design) covers the general shape of that boundary.
 
-Three conclusions follow:
+## What can document AI not do?
 
-- **Each stage has its own metric**, and an aggregate "accuracy" would hide a redaction failure.
-- **Low-confidence routing is a control**, not a sign of weakness, which the human-in-the-loop article argues.
-- **Provenance matters** — keep the original document linked to the processed result so <Mark>a disputed field can be checked</Mark>, as the reporting-automation article recommends.
+It cannot extract information that is not in the source, judge whether an extracted clause is legally adequate, or guarantee privacy. Those are limits of the task, not bugs that a better model removes. A check can confirm that output matches its input; it cannot make the input complete or the decision wise.
 
-## Choosing the review boundary
+A missing clause stays missing however good the extraction. A contract clause can be transcribed correctly and still be inadequate for the deal — that is a separate judgment about sufficiency, not a field-level error. Redaction is probabilistic: a second pass lowers the chance of a miss but does not reduce it to zero, so high-stakes sharing needs an independent check outside the pipeline. This is where the evidence discipline matters. A `number_audit` that passes says the memo agrees with the files; it would have agreed just as faithfully if the files were wrong, because it compared prose to artifacts and never artifacts to the world. The same limit applies to a document pipeline: consistency between an extracted field and its source is not a verdict on whether the source was right, and no confidence in a string match establishes that. The risk vocabulary for these failures is in [AI Risk Assessment: A Pre-Deployment Checklist](/articles/ai-risk-assessment-a-pre-deployment-checklist).
 
-The three tasks justify different review intensities. A useful rule is to spend review effort where an error is both likely and costly:
+## What does a first-hand audit actually prove?
 
-**Classification** is cheap to check and cheap to reverse, so automated routing with a low-confidence queue is usually sufficient. Reviewers sample the confident cases to detect drift, as the monitoring article recommends.
+It proves agreement between generated text and the source it was checked against. In the forecasting study the frozen holdout returned 91.7% accuracy with an edge of 0.0 against a zero-parameter rule, and the `number_audit` recorded 193 checks with no failures; the study declined to claim tradability. That refusal is the transferable artifact.
 
-**Extraction** benefits from automated cross-field checks plus a sample of human verification. Full review of every field is rarely economical, but a sample catches systematic errors that a validator misses, which the evaluation-rubric article explains.
+These figures are source-reported from the [public reproduction package](https://github.com/novanr511/btc-monthly-close-prediction), read on 18 November 2026, not measured on any document pipeline. The holdout was frozen before evaluation and the model-versus-rule comparisons carried adjusted p-values of 1.0, so the honest conclusion was that no edge had been demonstrated — not that the model was useless and not that it was tradable. The audit checked prose against retrieved files; it would have reproduced a wrong figure faithfully had that figure sat in the source. What transfers to document work is the shape: keep a comparison you did not choose to flatter you, check output against an artifact rather than against itself, and state plainly what the check does not establish. It is an evidence habit, not a result about invoices or contracts.
 
-**Redaction** warrants the highest scrutiny because a miss can expose sensitive data. Automated pattern checks should be supplemented by human review of a sample, and the threshold for escalation should be low, as [Data Privacy: GDPR, CCPA, Data Governance, and Privacy by Design](/articles/data-privacy-gdpr-ccpa-data-governance-and-privacy-by-design) argues.
+## What is the deployment decision test?
 
-These choices are not fixed. As measured error rates fall, review can be reduced; as document formats change, it should increase, which the risk-assessment article frames as a change trigger.
+Separate the three tasks, give each a metric, route low-confidence cases to people, validate extracted fields against the source, measure redaction recall with independent searches, and keep the original linked to the result. Assign an owner to each stage's error rate and re-evaluate after a model or format change.
 
-## What document AI cannot do
+The sequence is small enough to run on real documents:
 
-**It cannot read what is not there.** A missing clause in the source cannot be extracted, however good the model.
+1. Separate classification, extraction and redaction, with a metric for each.
+2. Set a confidence threshold and route low-confidence cases to people.
+3. Validate extracted fields with cross-field checks and against the source.
+4. Measure redaction recall with independent pattern searches.
+5. Keep the original document linked to the processed result.
+6. Assign an owner for each stage's error rate.
+7. Re-evaluate after a model or document-format change.
 
-**It cannot judge legal sufficiency.** A contract clause can be extracted correctly and still be inadequate, which the contract-review article covers as a separate question.
-
-**It cannot guarantee privacy.** Redaction is a probabilistic process; high-stakes sharing needs an independent check, as [Data Privacy: GDPR, CCPA, Data Governance, and Privacy by Design](/articles/data-privacy-gdpr-ccpa-data-governance-and-privacy-by-design) explains.
-
-<PullQuote>
-The counterargument — that document AI is mature and needs no review — is true for low-stakes, high-volume work and false where an error has real consequences.
-</PullQuote>
-
-The error cost decides the review design.
-
-## A decision test
-
-1. **Separate classification, extraction, and redaction** with a metric for each.
-2. **Set a confidence threshold** and route low-confidence cases to people.
-3. **Validate extracted fields** with cross-field checks and against the source.
-4. **Measure redaction recall** with independent pattern searches.
-5. **Keep the original document** linked to the processed result.
-6. **Assign an owner** for each stage's error rate, as the governance checklist requires.
-7. **Re-evaluate after a model or document-format change.**
-
-For the schema design, see [Structured Output](/articles/structured-output-and-constrained-decoding-for-production-apis); for the privacy side, see [Data Privacy](/articles/data-privacy-gdpr-ccpa-data-governance-and-privacy-by-design).
+For the privacy side, see [Data Privacy](/articles/data-privacy-gdpr-ccpa-data-governance-and-privacy-by-design). Nothing in this test produces a business case on its own; it produces a record of what each stage was checked against and what was left unmeasured. That distinction is the whole contribution.
 
 ## References & Further Reading
 
-- Anthropic, 2026. [Guides to common use cases - Claude Platform Docs](https://docs.anthropic.com/en/docs/about-claude/use-case-guides) — Production use-case guides for ticket routing, customer support agents, content moderation, legal summarization and commerce agents.
-- OpenAI, 2026. [Structured model outputs | OpenAI API](https://platform.openai.com/docs/guides/structured-outputs) — The official guide to constrained decoding and schema-enforced model outputs.
+- Anthropic, 2026. [Guides to common use cases - Claude Platform Docs](https://docs.anthropic.com/en/docs/about-claude/use-case-guides) — production patterns for routing, summarization, moderation and document work.
+- OpenAI, 2026. [Structured model outputs | OpenAI API](https://platform.openai.com/docs/guides/structured-outputs) — the official guide to schema-enforced, constrained model output.
+- novanr511, 2026. [Public reproduction package for the BTC monthly study](https://github.com/novanr511/btc-monthly-close-prediction) — the frozen holdout, `number_audit` and figures quoted above.

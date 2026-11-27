@@ -1,93 +1,64 @@
 ---
 title: "Postmortems Checklist"
-description: "A postmortem should produce completed actions, not a document. Read the checklist, a worked review, and why a blame-free process still needs owners."
-date: 2026-11-18
+description: "A postmortem checklist earns its place only if it changes a decision. Two dated, first-hand cases show how to review with the evidence actually available."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Technology
-  - Method
-  - Reliability
-  - Verified
+  - Evaluation
+  - Career
+  - Technical SEO
 ---
 
-<Lead>
-A postmortem checklist helps only if it produces <Mark>actions that get finished</Mark>. The SRE material treats postmortems as part of an incident culture, and NIST's handling guide includes review in the lifecycle. The checklist below is organised around completion rather than documentation.
-</Lead>
+A postmortem checklist is worth keeping only if it changes what someone does next. I write from the Ideas & Practice desk, which asks for a first-hand event, so the checklist below is tested against two things I actually did and captured on 22 November 2026: a TLS certificate failure on a hostname I controlled, and the decision to depublish a large templated archive. Neither was a production outage with a paging rota, and I did not hold an incident-command role. The framing comes from Google's SRE postmortem chapter and current incident-response guidance; the counts are dated snapshots, not live tallies.
 
-**Direct answer:**
+## What does a postmortem checklist actually decide?
 
-<KeyPoint>
-Reconstruct the timeline, name conditions rather than people, assign one owner per action, and verify completion on a recorded date.
-</KeyPoint>
+A checklist decides what counts as a finished review, not what caused an incident. It fixes the order of work: evidence before interpretation, conditions before people, one owner per action, and a date when completion is checked. Google's SRE chapter treats an unreviewed postmortem as if it never existed, so the checklist gates closure, not prose.
 
-The sources describe the practice; the checklist is a synthesis.
+The postmortem chapter is explicit that a review nobody reads and acts on is close to useless. Its review questions ask whether key data was collected, whether the cause was deep enough, and whether the action plan is appropriate. Those are questions about the fate of the document, not its length. A checklist that ends at "published" has stopped one step early. My two cases were small enough that each review fitted on a page, which made the missing step conspicuous: the artifact had to name an owner and a date before it could be called finished. A long account with no owned action is a record of intention.
 
-**Delta:** This article adds a claim-status table and a worked review, separating documented practice from the local judgement about what counts as a cause.
+## Which first-hand incident is the checklist tested against?
 
-## The mechanism
+On 22 November 2026 I reviewed a TLS failure on my own site. A request to https://www.novandri.com/ returned curl error 60 with no HTTP status line: the certificate named the apex but not www in its subject alternative names. That observation sets the boundary of the review. The timeline starts at the handshake, not at the web server.
 
-The first item is <Mark>a timeline built from evidence rather than memory</Mark>. Events placed in order reveal which signal fired, what was done, and where the response waited.
+The capture came from a single request to the www host. The client reported that no alternative certificate subject name matched the target, and it produced no status line because no HTTP exchange took place. That absence is evidence, not a gap to fill by guessing. DNS resolution was healthy, so the failure sat between resolution and HTTP; the handshake ended before any server could return a 200 or a redirect. I had been inclined to look for a rewrite rule, because rewrite rules are the tool I reach for most often. The timeline corrected that instinct. The full command output is recorded in [HTTPS, TLS, and SEO](/articles/https-tls-and-seo-diagnose-certificates-and-redirects).
 
-<Trap>
-A review that begins with a conclusion will interpret the timeline to fit it, so the order of work matters.
-</Trap>
+## How do you separate the trigger from the condition in a timeline?
 
-<Figure src="/images/articles/inline/postmortems-checklist-1.png" alt="Four stacked checklist items: evidence timeline, trigger versus condition, one owner and check date per action, and what was unknown at the time." caption="Conceptual: a postmortem is finished only when owned actions are checked." />
+The trigger was a request for a hostname the certificate did not cover; the condition was that www had never been added to the hosting project, so no certificate was issued for it. Removing the trigger alone, by retrying the request, changes nothing. The action has to register the hostname, which is the condition the evidence implicated.
 
-The second item is a distinction between trigger and condition. A trigger is the event that started the incident. A condition is what made the system unable to absorb it. Removing only the trigger leaves the condition in place, which is why the same class of incident can recur with a different immediate cause. Both belong in the record, with different actions attached.
+Google's workbook illustrates the same distinction with a large outage: a decommission workflow was rerun and, because an empty list was treated as no filter, sent every satellite machine to disk erase. The trigger was the manual rerun; the condition was an automation bug plus missing sanity checks. The workbook's better postmortem spends its action items on the condition — idempotency, rate limits, safety checks — rather than on an instruction to be more careful. That distinction survives translation to a much smaller system. Three years after that incident, a similar event occurred and the earlier actions reduced its blast radius. That is what a condition-level action buys, and why the trigger should be recorded without being treated as the whole explanation.
 
-The third item is ownership. An action without an owner is a suggestion, and a list of suggestions is not an outcome. One person should be accountable for each action, and the review should set a date when completion will be checked. The date belongs in the document because a reminder that is never scheduled will not happen.
+## Why did the certificate come before the redirect?
 
-The fourth item is a statement of what was unknown at the time. A decision that was reasonable with incomplete information is different from a careless decision, and the distinction is what makes a blame-free review honest. Recording the missing information also points to a control: if the same information will be needed next time, the system should provide it.
+A redirect is an HTTP response, and HTTP starts only after a successful TLS handshake. With a name mismatch the client stops first, so no status line or Location header exists to check. Registering www produced a certificate naming it; a repeat check returned HTTP/2 200. Only then was a 308 to the apex added and verified.
 
-## A worked review
+Ordering is part of the evidence, not a stylistic choice. A 308 cannot be observed until the handshake completes, so a redirect written before the certificate would have changed a file the request never reached. The postmortem check is simple: for each action, name the earliest point at which it can be verified. If the action is supposed to take effect before that point, it cannot be checked and should not be called a fix. The same habit applies to a review that records what was unknown at the time. Saying which fact was missing turns a decision that looked careless into one that was reasonable with the information then available — and points at a control if the fact will be needed again.
 
-*Illustrative.* A deploy caused a long outage after a rollback was attempted and failed.
+## What did the depublishing review record, and what did it leave blank?
 
-Three checks decide. First, does the timeline show when the alert fired and when the rollback was attempted? Second, are the conditions named — a rollback that was never tested, an alert without an objective — rather than a person who made the decision? Third, does each action have one owner and a verification date?
+As of 22 November 2026, the archive held 1,004 templated articles, 944 of them published in a three-day window on 16–18 November. The correction left roughly 34 curated pieces behind an allowlist. The review records those structural counts and the rule that changed what goes live by default. It leaves the traffic outcome blank because none was measured.
 
-The outcome is a short document with two owned actions. The scenario is hypothetical; the checklist method is the contribution.
+The migration case study is a dated snapshot: 1,004 templated articles totalling 1,287,042 words, 810 distinct tags with 501 used once, and 21 colliding category slugs. No figure in that table is a traffic, ranking or engagement measure. The review records the rule and the structure because a reader can check them; it leaves the outcome cell empty because I collected no outcome. The decision-review treatment is in [Postmortems Without the Hype](/articles/postmortems-without-the-hype). Writing "improved visibility" where the measurement would go would have turned a structural note into a claim I could not defend, and it would have repeated the habit that produced a thousand pages in a burst: treating something easy to count as something valuable.
 
-## Evidence status
+## How do you write an action that can be checked?
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| Postmortems belong to incident culture | `source-reported` | Google SRE book | 2026-11-18 | Practice changes |
-| Review is part of the incident lifecycle | `source-reported` | NIST SP 800-61 | 2026-11-18 | Guidance updated |
-| Verify completion with an owner and date | `inferred` | Derived from the practice | 2026-11-18 | Process changes |
+An action needs one owner and a verification date, not a verb like improve. The SRE workbook criticises vague items, missing priority and absent tracking bugs; its better example specifies an alert when a measurable share of machines disappears. My two cases were smaller, but the same test applies: what would a reviewer inspect on the stated date?
 
-## Why completion is the measure
+The workbook's deliberately bad postmortem is a catalogue of actions that cannot be checked: "make automation better", "improve paging and alerting", all tagged at equal priority and mostly without a tracking bug. Its good version gives every item an owner and a tracking number, ranks them by priority, and states a verifiable end state. Two habits transfer to a one-person operation. An action without a single owner is a suggestion, and four owners are the same as none. A waiver should carry an expiry date, so a temporary exception does not become permanent by silence. Neither habit needs a large team; both need someone willing to write a name and a date.
 
-<PullQuote>
-A long review with no finished actions has changed nothing.
-</PullQuote>
+## What can the checklist not establish?
 
-A short one with two completed actions has improved the system. The checklist should therefore end with verification, not with publication. A document that is filed without a later check is a record of intention, and <Mark>intention is not the purpose of the exercise</Mark>.
+It cannot show that a failure will not recur, and it cannot turn a wire observation into a traffic result. A successful curl and a 308 describe delivery, not crawl rate or ranking. The curation recorded structure, not performance. Saying so is not modesty; it is the line between a review that transfers and one that merely flatters.
 
-A checklist can also be followed without understanding it. A team can fill every field and still miss the condition that mattered, because the fields encourage completeness rather than insight. The value comes from the argument about what caused the incident, not from the completion of the form.
+A finished checklist is not evidence of prevention, and it does not replace monitoring or a reversible design. It also cannot manufacture an outcome that was never measured. The HTTP 200, the 308 and the before-and-after table are observations of state; none supports a claim about user trust. The temptation after a review is to narrate a recovery. The honest version says what was observed, what was decided, what will be checked, and where the evidence stops. That is a smaller claim, but it is one a reader can dispute with a command or a snapshot. The broader response sequence sits in [Site Reliability Engineering](/articles/site-reliability-engineering-slos-error-budgets-and-incident-response).
 
-The review should also say what will be different at the next incident. If the answer is nothing, the review has produced an account of the past without an effect on the future, which is a diagnostic of a process that has become a ceremony.
-
-An action that is waived should record when the waiver expires, so a temporary exception does not become permanent by silence.
-
-## What it cannot do
-
-It cannot guarantee that a failure will not recur. It does not replace monitoring. And it cannot fix a system designed without reversibility.
-
-The counterargument that a thorough review matters more than a short one is fair for complex incidents and incomplete when the extra detail never becomes an action.
-
-## A decision test
-
-1. Build a timeline from evidence.
-2. Separate trigger from condition.
-3. Name conditions, not people.
-4. Assign one owner per action.
-5. Set a verification date.
-6. Record what was unknown.
-7. Check completion.
-
-For the lifecycle, see [Incident Response](/articles/site-reliability-engineering-slos-error-budgets-and-incident-response).
+Read as a set, the questions form a sequence rather than a menu: evidence, boundary, condition, order, record, owner, verification. Skipping a step does not make the review shorter; it moves the unresolved part into a later incident. That is the reason to keep a checklist at all — not to produce a document, but to make the next decision easier to audit.
 
 ## References & Further Reading
 
-- Betsy Beyer et al., 2016. [Google SRE - Site Reliability Engineering book Google Index](https://sre.google/sre-book/table-of-contents/) — The book that defined SRE practice, including SLOs and error budgets.
-- Paul Cichonski, Thomas Millar, Tim Grance, Karen Scarfone (NIST), 2012. [SP 800-61 Rev. 2, Computer Security Incident Handling Guide](https://csrc.nist.gov/pubs/sp/800/61/r2/final) — The incident-response capability lifecycle: preparation, detection and analysis, containment/eradication/recovery, and post-incident activity.
+- Betsy Beyer, Chris Jones, Jennifer Petoff and Niall Richard Murphy (Google), 2016. [Site Reliability Engineering, Chapter 15: Postmortem Culture: Learning from Failure](https://sre.google/sre-book/postmortem-culture/) — defines a postmortem, the review criteria, and the rule that an unreviewed postmortem might as well never have existed.
+- Google, 2018. [The Site Reliability Workbook, Chapter 10: Postmortem Culture: Learning from Failure](https://sre.google/workbook/postmortem-culture/) — contrasts a bad and a good postmortem; ownership, priority, tracking bugs and verifiable action items.
+- Google, 2018. [The Site Reliability Workbook, Chapter 9: Incident Response](https://sre.google/workbook/incident-response/) — the 3Cs, the Communications Lead role, and why preparation has to happen before an incident.
+- NIST, 2025. [SP 800-61 Rev. 3, Incident Response Recommendations and Considerations for Cybersecurity Risk Management](https://csrc.nist.gov/pubs/sp/800/61/r3/final) — current incident-response guidance; it supersedes the withdrawn Rev. 2 of 2012.
+- Rachmadwipa Novandri, 2026. [Curating 1,004 articles down to about 34: a documented migration decision](https://novandri.com/projects/seo-content-curation) — the dated structural snapshot and the allowlist decision described above.

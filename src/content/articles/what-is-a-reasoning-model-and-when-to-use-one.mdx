@@ -1,111 +1,90 @@
 ---
 title: "What Is a Reasoning Model and When to Use One"
-description: "Reasoning models spend more compute before answering. Read the mechanism, the cost trade-off, and the tasks where that spend pays."
-date: 2026-11-17
+description: "Reasoning models think before they answer. A decision guide to the tasks where that extra work earns its cost — and where a standard model is the better call."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - LLM
-  - Reasoning
-  - AI
-  - Decision Guide
+  - Machine Learning
+  - Evaluation
 ---
 
-<Lead>
-A conventional model answers immediately. A reasoning model produces intermediate steps before its final answer, spending more compute and time on hard problems. That difference is useful on some tasks and wasteful on others, which makes "should we use one?" a question about the task rather than about which model is smarter.
-</Lead>
+A reasoning model is often presented as a smarter model, but the useful question is narrower: for this request, does the extra thinking pay? I did not run a benchmark for this article. Every research result below is source-reported from the cited papers, and the worked example is invented. This piece stays on the use decision; the token-level cost arithmetic is worked through in [Test-Time Compute: Why Reasoning Models Spend More at Inference](/articles/test-time-compute-why-reasoning-models-spend-more-at-inference).
 
-**Direct answer:** Reasoning models generate a chain of intermediate steps before answering — a behaviour studied in Chain-of-Thought prompting, where generating reasoning steps improved performance on reasoning tasks. Current APIs expose reasoning effort as a control: OpenAI lists levels from low to max for GPT-6 models. The boundary: extra reasoning helps when a task genuinely requires multi-step logic and hurts when the task is simple classification or extraction — it adds latency and token cost without improving the answer.
+## What actually makes a model a reasoning model?
 
-<Figure src="/images/articles/inline/what-is-a-reasoning-model-and-when-to-use-one-1.png" alt="A four-step flow: name the task, check multi-step need, set reasoning effort, then price the compute." caption="Conceptual: high value, low volume tasks. A model can reason at length and still reach a wrong answer." />
+A reasoning model produces intermediate steps before committing to an answer. Chain-of-thought research shows that generating those steps improves performance on arithmetic, commonsense and symbolic tasks. The steps give the model room to resolve dependencies before it answers. What changes is the output process, not a promise that the final answer is correct.
 
-## What the extra compute buys
+The 2022 chain-of-thought study by Wei and colleagues is the clearest statement of the mechanism. Asking a model to generate intermediate reasoning steps improved results on arithmetic, commonsense and symbolic tasks. The steps are not decoration: they create positions in the output where a dependency can be worked out before the model commits. A single-step answer has nowhere to put that work.
 
-The mechanism is visible in the Chain-of-Thought paper: asking a model to produce intermediate reasoning steps improves performance on arithmetic, commonsense, and symbolic tasks. <Mark>The steps are not decoration</Mark>; they give the model a place to work through dependencies before committing to an answer.
+Current APIs expose the amount of reasoning as a control rather than a fixed property. OpenAI documents reasoning-effort levels alongside its model lineup, and Anthropic publishes model-selection guidance for the same decision. That matters because "use a reasoning model" is not one setting. It is a dial, and the dial is where the cost and latency trade-off is actually made. A model that can reason is not therefore a model that should reason on every request.
 
-Three consequences follow:
+The research results are source-reported, not measurements I reproduced. They are tied to particular models, prompts and benchmarks. Treat them as evidence that the mechanism exists, not as a rate you can paste into a budget.
 
-**Hard problems improve more than easy ones.** A task that requires several dependent decisions benefits from explicit intermediate states. A task that is a single lookup does not.
+## Which tasks actually benefit from the extra thinking?
 
-**Errors become inspectable.** When a model shows its steps, a reviewer can often see where it went wrong. That is an advantage for debugging, though not a guarantee that the steps reflect the model's true process.
+Reasoning pays when a task needs several dependent decisions: debugging across systems, checking a document against multiple clauses, or planning a sequence. It also helps on the math and formal logic where chain-of-thought was demonstrated. A single lookup or a labelled extraction has no chain to extend, so the extra steps add latency and tokens without improving the answer.
 
-**Cost and latency rise.** More output tokens mean a larger bill and a slower response. OpenAI's published reasoning levels exist precisely so applications can choose the trade-off.
+Multi-step analysis is the strongest case. A failure that spans several systems has to hold one intermediate result while testing the next. A contract checked against many clauses has dependencies between them. Planning a sequence of actions requires the model to see how step three depends on step one. In each case the intermediate steps are where the work happens, and a model that cannot produce them has to guess.
 
-## Where reasoning helps
+Ambiguous requests are a quieter fit. A vague question often hides several sub-questions, and a reasoning trace lets the model surface them before answering. This is a decomposition benefit rather than a calculation benefit, and it shows up in analysis tasks more often than in arithmetic.
 
-**Multi-step analysis.** Debugging a failure across several systems, evaluating a contract against multiple clauses, or planning a sequence of actions — all require holding intermediate results.
+The honest boundary is that these are task properties, not model properties. The same model is the right tool for one request and the wrong tool for the next. Deciding which requires looking at the request, not at the badge on the model.
 
-**Mathematics and formal logic.** The tasks on which Chain-of-Thought was demonstrated remain a strong fit.
+## Which tasks should stay on a standard model?
 
-**Ambiguous requests that need decomposition.** A vague question often conceals several sub-questions. Reasoning steps let the model surface them before answering.
+Classification, extraction and formatting are the clear cases: the answer is one step from the input, and a longer trace cannot make it more correct. High-volume, low-stakes requests belong here too: a small per-request premium multiplies across the traffic. Latency-critical interfaces are the last group — the extra seconds are felt by users even when the answer is marginally better.
 
-## Where it does not
+Label a ticket, pull a date from a document, rewrite a sentence in a fixed format: none of these has a dependency chain to resolve. The model either gets the label right or it does not, and a longer answer before the label does not change that. What changes is the bill and the time to first token.
 
-**Classification and extraction.** Labelling a ticket or pulling a date from a document does not benefit from a long chain of thought. The extra tokens are <Mark>cost without quality</Mark>.
+Volume turns a small premium into a large one. This is arithmetic rather than a finding: a few extra cents per request is trivial at a thousand requests and material at a million. The point is not that reasoning is expensive in absolute terms; it is that the premium scales with traffic while the accuracy gain does not necessarily scale with it.
 
-**High-volume, low-stakes requests.** At a million requests a month, a small per-request increase in output tokens becomes a large bill, as the cost estimator shows.
+For the interaction between volume, latency and model choice, a per-query router is the system-scale version of this decision; see [routing between LLMs](/articles/routing-between-llms). RouteLLM and related work study routers that pick between a stronger and a weaker model per query.
 
-**Latency-critical interfaces.** A user waiting for a chat reply experiences the extra seconds as a worse product, even if the answer is marginally better.
+## How do I decide for a specific workload?
 
-<KeyPoint>
-A practical rule: use reasoning where the value of a correct answer is high and the volume is low; use a standard model where the task is simple and volume is high.
-</KeyPoint>
+Decide on three inputs: the cost of a wrong answer, the request volume, and how long a user will wait. The worked example below uses invented numbers to show the decision's shape — not a measurement. Replace every assumed input with your error rate and traffic before concluding.
 
-The routing article shows how to combine both.
+Assume 10,000 requests a month, of which a tenth are multi-step reviews and the rest are simple extraction. ASSUMED: a review is wrong 5% of the time in standard mode and 1% of the time in reasoning mode, and a wrong review costs $20 of rework. ASSUMED: reasoning mode adds $0.11 per review. None of these came from a system I ran.
 
-<KeyFigures items={[
-  { value: "$10", label: "per million input tokens for GPT-6 Astra", source: "OpenAI, Models | OpenAI API" },
-  { value: "$50", label: "per million output tokens for GPT-6 Astra", source: "OpenAI, Models | OpenAI API" },
-]} />
+DERIVED: the month contains 1,000 reviews, so standard mode produces 50 errors and reasoning mode 10 — forty errors avoided. At the assumed $20 cost, that is $800 of rework avoided. DERIVED: the extra reasoning spend is 1,000 × $0.11 = $110. On these inputs the net is $690 a month in avoided rework.
 
-## A worked example of the trade-off
+The comparison is only as good as its assumptions. If a wrong review costs $2 instead of $20 (ASSUMED), forty avoided errors save $80, below the $110 premium, and reasoning loses. If the premium is paid on all 10,000 requests instead of a tenth (ASSUMED), the spend becomes $1,100. The decision is therefore about routing the hard tenth, not about turning reasoning on everywhere.
 
-The following uses published price tiers with a hypothetical workload.
+## What does a reasoning trace not guarantee?
 
-OpenAI lists GPT-6 Astra at $10 input / $50 output per million tokens. Suppose a legal review task averages 4,000 input tokens and produces either 300 output tokens in standard mode or 2,500 output tokens in high-reasoning mode.
+More steps are not more correctness. A model can reason at length and still reach a wrong answer, so the evaluation set — not trace length — is the evidence. The visible steps are also not a faithful account of the process that produced the answer. And extra reasoning cannot supply knowledge the retrieved context never contained.
 
-**Standard:** per request = 4,000 × $10/M + 300 × $50/M = $0.04 + $0.015 = **$0.055**.
-**High reasoning:** per request = $0.04 + 2,500 × $50/M = $0.04 + $0.125 = **$0.165**.
+Interpretability work distinguishes a model's stated reasoning from the computation that produced the answer. The trace is an artefact of generation, not a window into certainty. It is useful for spotting an obvious wrong turn, but a coherent-looking chain is not proof that the chain was followed.
 
-Three times the cost per request. At 10,000 reviews a month, that is $550 versus $1,650. Three questions decide it:
+Retrieval still dominates when the facts are missing. If the context passed to the model lacks the relevant document, more reasoning elaborates the gap rather than filling it. The fix is better retrieval, not a longer trace.
 
-1. **Does the reasoning mode reduce errors by enough?** If it cuts a 5% error rate to 1%, the 1,100 extra spend may be trivial compared with the cost of a wrong review.
-2. **Can a cheaper tier do the standard mode?** If GPT-6.1 Sol handles the non-reasoning path acceptably, the baseline cost drops further.
-3. **Is latency acceptable?** A reasoning trace may take several seconds longer. In an interactive tool, that changes the product.
+The counterargument that reasoning makes prompt engineering obsolete is wrong in direction. Clear instructions still determine what the model is trying to do; reasoning changes what happens after them. A vague instruction plus a long trace is still a vague objective, worked through at length.
 
-The lesson is not that reasoning is worth it or not. It is that the decision has <Mark>explicit inputs</Mark> — error cost, volume, latency — and should be made with them.
+## How do I test this without trusting my intuition?
 
-## What reasoning does not guarantee
+Build a labelled set, price both modes at your real token volumes, and measure the change in error rate rather than admiring the trace. Check latency at the percentile your users notice, not the mean. Route only the requests that need reasoning, then re-test after every model update, because reasoning behaviour shifts between versions.
 
-**More steps are not always better.**
+1. Classify the request: multi-step logic or single-step lookup?
+2. Price both modes at your real volumes, as in the worked example.
+3. Measure error reduction on a labelled set, not on a hunch.
+4. Check latency at the slow percentile your product tolerates.
+5. Route selectively so only the hard requests pay the premium.
+6. Score the answer, not the length of the trace.
+7. Re-test after each model update, since behaviour changes between versions.
 
-<Trap>
-A model can reason at length and still reach a wrong answer.
-</Trap>
+A labelled set has to be held out from the tuning that chose the configuration, or the comparison measures how well the setup fitted those examples. The rubric that defines what "correct" means is the harder part; see [evaluating LLM applications](/articles/evaluating-llm-applications) for that layer. For the model options themselves, see [LLM model landscape 2026](/articles/llm-model-landscape-2026); for treating broad benchmark claims with scepticism, see [LLM benchmarks explained without the hype](/articles/llm-benchmarks-explained-without-the-hype).
 
-The evaluation set, not the length of the trace, is the evidence.
+## What is the honest boundary of this advice?
 
-**Visible steps are not a faithful explanation.** Research on interpretability distinguishes a model's stated reasoning from the process that produced the answer. Treat the trace as an artefact, not a window into certainty.
+The advice is a decision rule, not a law: spend reasoning where errors are costly, volume is low and waiting is acceptable. It rests on source-reported research and hypothetical arithmetic, not on a benchmark I ran or a price I verified today. Re-check it against your own labels, invoices and latency distribution before it becomes a default.
 
-**Reasoning does not fix missing knowledge.** If the retrieved context lacks the facts, extra reasoning elaborates the gap. Retrieval quality still dominates.
+A rule of this kind is deliberately local. It tells you which questions to ask of a workload, not what answer any workload will give. The research establishes that a mechanism exists under particular conditions; the worked example establishes that the decision depends on inputs you can change. Neither establishes that your traffic looks like the example.
 
-The counterargument — that reasoning models make prompt engineering obsolete — is wrong in direction.
-
-<PullQuote>
-Clear instructions still matter; reasoning changes what happens after them.
-</PullQuote>
-
-## A decision test
-
-1. **Classify the task** — multi-step logic or single-step lookup?
-2. **Price both modes** at your real token volumes, as in the worked example.
-3. **Measure error reduction** on a labelled set, not on intuition.
-4. **Check latency** against the product's expectation.
-5. **Route selectively** if only a subset of requests needs reasoning.
-6. **Ignore the trace length** as a quality signal; score the answer.
-7. **Re-test after a model update**, since reasoning behaviour changes between versions.
-
-For the model options, see [LLM Model Landscape 2026](/articles/llm-model-landscape-2026); for measuring the result, see [Evaluating LLM Applications](/articles/evaluating-llm-applications).
+That is the useful outcome. A decision rule you can falsify with your own data is worth more than a verdict about which model is "smarter", and it is the standard applied across the rest of this site: state what the evidence covers, then decide within that boundary.
 
 ## References & Further Reading
 
-- Jason Wei et al., 2022. [Chain-of-Thought Prompting Elicits Reasoning in Large Language Models](https://arxiv.org/abs/2201.11903) — The paper showing that generating intermediate reasoning steps improves performance on reasoning tasks.
-- OpenAI, 2026. [Models | OpenAI API](https://platform.openai.com/docs/models) — The GPT-6 lineup with published per-million-token input and output prices, context windows, reasoning levels and knowledge cutoffs.
+- Jason Wei et al., 2022. [Chain-of-Thought Prompting Elicits Reasoning in Large Language Models](https://arxiv.org/abs/2201.11903) — the study showing that generating intermediate reasoning steps improves performance on reasoning tasks.
+- OpenAI, 2026. [Models | OpenAI API](https://platform.openai.com/docs/models) — the current model lineup with published prices, context windows and reasoning-effort levels.
+- Anthropic, 2026. [Models overview - Claude Platform Docs](https://docs.anthropic.com/en/docs/about-claude/models/overview) — supported inputs and the official model-selection guidance.
+- Isaac Ong et al., 2024. [RouteLLM: Learning to Route LLMs with Preference Data](https://arxiv.org/abs/2406.18665) — routers that choose between a stronger and a weaker model per query.

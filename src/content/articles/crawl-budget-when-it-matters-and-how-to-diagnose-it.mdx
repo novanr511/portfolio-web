@@ -1,203 +1,74 @@
 ---
 title: "Crawl Budget: When It Matters and How to Diagnose It"
-description: "A realistic guide to crawl budget: understanding crawl capacity vs demand, identifying when crawl budget matters, and eliminating wasteful crawler traps."
-date: 2026-11-13
+description: "Crawl budget is real at scale, a distraction on small sites. Evidence from a thousand-file archive, the curated set, and live 404 and cache headers — not an indexing lever."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
   - Technical SEO
-  - Crawl Budget
-  - Web Infrastructure
-  - Crawling
+  - Crawlability
+  - Web Performance
 ---
 
-<Lead>
-In technical SEO, few topics generate as much misplaced anxiety as "crawl budget." Site owners with modest 500-page blogs often spend weeks obsessing over crawl frequency, pruning low-priority pages, and micromanaging bot hits, believing that Googlebot is running out of resources before finding their content.
-</Lead>
+Crawl budget attracts more anxiety than evidence. I treat it as an engineering question: how many URLs a crawler can fetch, how many it wants to fetch, and whether either number explains a page missing from the index. The examples below come from this site and from read-only checks run on 22 November 2026. No traffic or ranking numbers were measured, so none appear here.
 
-In reality, Google's crawling infrastructure is vast. For the vast majority of websites, Googlebot has more than enough capacity to crawl every page you publish. However, for large sites (> 100,000 URLs), dynamically generated e-commerce catalogs, or websites burdened by slow backend runtimes, crawl budget is a very real engineering bottleneck that dictates how fast updates and new pages enter the search index.
+## What is crawl budget, and what is crawl demand?
 
-**Direct Answer:** Crawl budget is the total number of URLs Googlebot can and wants to crawl on your site within a given timeframe. It is the intersection of two independent variables: **Crawl Capacity Limit** (the maximum request velocity your host can handle without degrading server health) and **Crawl Demand** (how frequently Google wants to crawl based on URL popularity and update velocity). Websites under 10,000 URLs rarely have a crawl budget constraint. When crawl bottlenecks do occur, they are almost always caused by crawler traps, infinite redirect chains, <Mark>soft 404s</Mark>, or high server response times.
+Crawl budget is the number of URLs a crawler can fetch from a host in a period, limited by origin capacity and by how many URLs the crawler finds worth revisiting. Crawl demand is the second part: the crawler's interest, driven by popularity and freshness. Confusing the two leads teams to speed up a server to fix a demand problem.
 
-<KeyPoint>
-Understanding how search engines balance capacity and demand allows engineering teams to eliminate crawl waste without micromanaging healthy sites.
-</KeyPoint>
+Capacity is the part a site owner can influence. Slow response times, elevated 5xx responses, and rate limiting cause a crawler to back off so it does not overload the origin. Demand is largely outside that control: it reflects how often a URL changes and how much the crawler values it. A fast server does not create interest where none exists, and a large budget unused on low-value URLs is still waste. Keeping the two separate is the first step in diagnosis, because the remedies target different causes and only one of them is a server setting.
 
-```text
-[Crawl Capacity Limit (Host Constrained)]
-  ├── Server Latency & TTFB (> 500ms throttles capacity)
-  └── 5xx Server Error & 429 Rate Limit Frequencies
-                       │
-                       ▼
-              [CRAWL BUDGET INTERSECTION]
-                       ▲
-                       │
-[Crawl Demand (Search Value Constrained)]
-  ├── URL Popularity & Query Impressions
-  ├── Update Velocity (Freshness Signals)
-  └── Site-wide Content Quality
-```
+## When is crawl budget a real constraint?
 
----
+It becomes real when the URL surface is large or the origin is slow. Large archives, faceted navigation, and session parameters create far more addresses than any crawler will fetch, so the budget is spent on duplicates before reaching new pages. A slow origin forces the crawler to throttle regardless of how much it wants the content.
 
-<Figure src="/images/articles/inline/crawl-budget-when-it-matters-and-how-to-diagnose-it-1.png" alt="A four-step flow: assess scale, compare capacity with demand, find crawl waste, then fix the traps." caption="Conceptual: it matters at scale, not on a small blog. Understand capacity and demand to eliminate waste without micromanaging healthy sites." />
+Faceted navigation is the clearest example. A catalogue with several filters can generate more URL combinations than it has products, and each combination is a distinct address the crawler must discover and fetch. Calendar traps and tracking parameters do the same thing. On this scale, the crawl queue fills with variants that no reader needs, and genuinely new pages wait behind them. A slow origin compounds the problem: even a well-organised site loses fetch capacity when responses degrade. These are engineering defects with engineering remedies, which is why they deserve attention on large sites.
 
-## 1. The Crawl Budget Equation: Capacity vs Demand
+## When is crawl budget a distraction?
 
-Google’s official documentation explicitly breaks crawl budget into two separate, measurable components:
+On a site with a few hundred URLs, crawl budget is usually the wrong diagnosis. My own site has roughly a thousand files on disk but only a curated set published. That is not a crawl-capacity problem — it is a publishing decision. Pages missing from the index at that scale are more likely a quality, canonical, or discovery issue.
 
-```text
-Crawl Budget = min(Crawl Capacity Limit, Crawl Demand)
-```
+The gap between files and published URLs is the whole point. The de-listed articles — the great majority of the archive — receive a permanent 308 to `/articles`, so the crawlable article set is small by design. The sitemap went from listing the whole archive to listing only the curated set. When a site has a surface this size, there is no queue to exhaust and no duplicate explosion to tame. Effort spent on crawl rate is effort not spent on the reason a page failed to index — which is a separate question, covered in [Discovered, Crawled, Rendered, Indexed](/articles/discovered-crawled-rendered-indexed-why-stages-differ). The honest answer for a small site is usually that crawl budget is not the lever.
 
-### 1. Crawl Capacity Limit (The Hardware & Protocol Boundary)
-Googlebot is engineered to be a polite crawler. It monitors origin performance in real time:
-* If your server responds rapidly with sub-200ms TTFB and zero errors, Googlebot’s crawl capacity controller expands, allowing dozens of concurrent fetch threads.
-* If your server responds sluggishly or returns `500`, `502`, `503`, or `429 Too Many Requests`, Googlebot immediately throttles request velocity to prevent crashing your origin.
+## What does a large archive do to discovery?
 
-### 2. Crawl Demand (The Value & Freshness Boundary)
-Even if your infrastructure is hosted on an infinitely scalable serverless cluster, Googlebot will not crawl every known URL every day. Crawl demand is dictated by:
-* **Popularity:** URLs that receive consistent search clicks, impressions, and external backlinks are scheduled for frequent re-crawling.
-* **Staleness Prevention:** If a page changes daily (e.g., a news homepage), Googlebot crawls it daily. If a documentation page has not changed in six months, Googlebot schedules re-crawls weeks apart.
+A large archive changes what the crawler sees, not just how much it fetches. On this site 944 articles were dated within a three-day window in November 2026, a publish burst that asked crawlers to reconsider a huge surface at once. Curation cut the published set to a small allowlist and sent the rest to the hub with permanent redirects.
 
----
+The archive also carried 810 tags, 501 of them attached to a single article, and 21 colliding category slugs caused by case variants such as "Best Practices" and "Best practices". The tag set is now a small, fixed whitelist and the collisions are gone from the curated set. None of that is a crawl-capacity metric, but all of it shapes the map a crawler builds. A taxonomy with hundreds of singletons and ambiguous slugs gives a crawler little help deciding what matters. Reducing the published set is a discovery decision before it is a budget decision. I did not measure whether discovery improved.
 
-## 2. Scale Calibration: When Does Crawl Budget Actually Matter?
+## What can live response headers tell you?
 
-Before investing engineering sprints into crawl budget optimization, determine whether your website actually possesses a crawl capacity problem:
+They show what the server actually returned, which is where diagnosis starts. On 22 November 2026 a robots.txt request returned HTTP/2 200 with `cache-control: public, max-age=0, must-revalidate`, an etag, and `server: Vercel`. A nonexistent URL returned HTTP/2 404 with `x-matched-path: /404` and `x-vercel-cache: HIT`. The status line, not the rendered layout, is the signal.
 
-```text
-Site Inventory Size    │ Crawl Budget Relevance │ Primary Focus
-───────────────────────┼────────────────────────┼────────────────────────────────────────
-Under 10,000 URLs      │ Negligible             │ Content quality, internal linking
-10,000 - 100,000 URLs  │ Moderate (Contextual)  │ Eliminating duplicate parameter loops
-100,000+ URLs          │ Critical               │ Log analysis, edge caching, crawl traps
-Fast-Changing Catalogs │ Critical               │ Instant discovery, inventory freshness
-```
+A 404 can carry a complete HTML error page; the header still says 404, and an edge cache can serve it as a HIT. That combination is healthy: the URL is not a soft 404 returning 200, and the error body does not consume origin time on a repeat request. A plain HTTP request to the apex returned a single 308 to HTTPS, so the scheme upgrade costs one hop. These captures, recorded verbatim in [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx), describe delivery only. They say nothing about how many crawls were requested or which pages were indexed, because I did not measure that.
 
-### The 10,000-URL Rule:
-If your site contains fewer than 10,000 URLs and your server responds within normal parameters, **you do not have a crawl budget problem**. If pages are failing to index on a small site, the root cause is almost certainly search quality, duplicate content, or discovery depth—not crawler starvation (as detailed in [Discovered, Crawled, Rendered, Indexed: Why Stages Differ](/articles/discovered-crawled-rendered-indexed-why-stages-differ)).
+## Do AI-facing files change the crawl budget question?
 
----
+Not directly. llms.txt and llms-full.txt are delivery artifacts, not a crawl quota. On this site llms.txt shrank from about 1,034 lines to a short curated index and llms-full.txt stopped being a 7 MB per-request file with no Cache-Control. That is response hygiene, which reduces waste without creating ranking credit.
 
-## 3. The Five Major Crawl Killers
+The large file was a delivery defect regardless of any debate about whether these files influence AI search: regenerating several megabytes on every request is expensive, and shipping it without a Cache-Control header is worse. The current build uses a one-day s-maxage. This is the same category as the 404 and cache headers above — a property of the response, not a claim about visibility. Treating a smaller llms.txt as a ranking lever would be exactly the kind of unmeasured inference I am trying to avoid.
 
-On large-scale sites, crawl budget is rarely exhausted by legitimate content. It is wasted on architectural defects known as **Crawl Traps**:
+## Does response hygiene force indexing?
 
-```text
-1. Faceted Navigation Combinatorial Explosion:
-   /catalog?color=red&size=m&sort=price&brand=nike&page=1
-   (Generates millions of low-value, duplicate URL combinations)
+No. Correct status codes, cache headers, and canonicals remove sources of waste, but they are inputs to a crawler's own decisions, not commands. A 200 says a document was returned; it does not say the document will be indexed. Speeding up an origin cannot make a crawler value a page it has no reason to revisit.
 
-2. Infinite Calendar / Date Traps:
-   /events/2026/11/13 ──► Next Month ──► /events/2027/12 ──► /events/2035/...
+This is where most crawl-budget advice overreaches. Google documents that a 2xx response does not guarantee indexing, that 5xx and 429 responses slow crawling, and that 404 and 410 sit in the same bucket. Those are vendor behaviours, not consequences of the HTTP specification, and they can change. They describe how one crawler reacts; they do not give a site owner a dial for coverage. A small, fast, clean site can still have pages that never enter the index for reasons unrelated to crawl capacity. Recognising that limit is more useful than another playbook, because it directs effort toward evidence instead of toward a quota that may not be binding.
 
-3. Session Identifier & Tracking Pollution:
-   /article?session_id=abc123xyz ──► /article?session_id=def456uvw
+## How do you diagnose waste before changing anything?
 
-4. Soft 404 Waste:
-   Returning 200 OK for out-of-stock items, forcing Googlebot to re-crawl empty pages.
+Start by separating capacity from demand. Check response codes and latency on a sample of URLs, then look at which paths the crawler actually requests in server logs. If the top paths are filters, search endpoints, or session-tagged variants, the budget is being wasted on duplicates. Change the cause, not the symptom.
 
-5. Chained Redirect Hops:
-   Requiring 3 to 5 HTTP hops per URL, burning multiple socket connections per page.
-```
+A log aggregation by path is enough to reveal a trap: strip query strings, count requests, and read the top entries. If a search endpoint or a parameter combination dominates, that is waste you can name. If the requests are mostly clean article URLs, there is no trap to fix and the problem lies elsewhere. A robots.txt disallow stops crawling, but it also prevents a crawler from reading a noindex or canonical directive on the blocked URL, so it is a tool for genuine traps rather than a way to remove indexed pages. Roll changes to a small cohort, then confirm the wire response before applying them broadly.
 
-### The Cost of a Crawl Trap:
-If Googlebot crawls 100,000 pages per day on your domain, and a faceted navigation filter generates 80,000 duplicate URL variants, **80% of your crawl budget is wasted downloading redundant HTML**. As a result, newly published articles or refreshed product inventory can sit in the crawl queue for weeks waiting for an available fetch slot.
+## What should you do with the finding?
 
----
+Fix only the cause you can name. If capacity is the limit, reduce origin load with edge caching and sane cache headers. If waste is the problem, consolidate canonicals and block genuine traps. If demand is the problem, there is no server-side lever — improve the page or accept that the crawler is not interested.
 
-## 4. Diagnosing Crawl Waste via Search Console and Logs
-
-To identify whether Googlebot is wasting capacity on low-value URLs, cross-reference Search Console data with server access logs:
-
-### 1. Search Console Crawl Stats
-Navigate to **Settings > Crawl Stats**:
-* **Crawl Requests by Purpose:** Check the proportion of **Discovery** (new URLs) vs **Refresh** (re-crawling known URLs). If Discovery is unusually high while total indexed pages remain flat, Googlebot is discovering a parameter trap.
-* **Crawl Requests by File Type:** Ensure HTML, JSON, and CSS/JS represent expected proportions. If image or PDF crawling consumes 70% of total requests, consider caching assets at the edge.
-
-### 2. Identifying Waste in Nginx Access Logs
-Run a bash aggregation on your server access logs to identify the top URL paths requested by Googlebot:
-
-```bash
-grep -i "Googlebot" /var/log/nginx/access.log \
-  | awk '{print $7}' \
-  | cut -d'?' -f1 \
-  | sort | uniq -c | sort -rn | head -n 15
-```
-
-If internal search endpoints (`/search?q=...`), infinite sorting filters, or session-tagged URLs appear in the top 15 most-crawled paths, you have identified an active crawl leak.
-
----
-
-## 5. The Crawl Budget Remediation Playbook
-
-To reclaim wasted crawler capacity and direct Googlebot exclusively to canonical, high-value pages:
-
-```text
-Step 1: Block Crawl Traps in robots.txt
-  Disallow: /search/
-  Disallow: /*?*sort=
-  Disallow: /*?*session_id=
-        │
-        ▼
-Step 2: Consolidate Canonical Signals
-  Ensure all parameterized variants have rel="canonical" to the master URL.
-        │
-        ▼
-Step 3: Accelerate Origin TTFB
-  Deploy edge CDN caching (s-maxage) to reduce server response times below 200ms.
-        │
-        ▼
-Step 4: Prune Stale Inventory
-  Return true HTTP 410 Gone for permanently discontinued products or dead categories.
-```
-
-### Important Warning on Disallowing Parameterized URLs:
-As established in [Robots.txt vs Noindex vs Sitemap](/articles/robots-txt-vs-noindex-vs-sitemap), adding a `Disallow` rule in `robots.txt` stops crawling immediately.
-
-<Trap>
-It preserves crawl budget, but it prevents Googlebot from reading `noindex` or canonical tags on those URLs.
-</Trap>
-
-Use `robots.txt` to block endless combinatorial filters, but never to remove already indexed pages.
-
----
-
-## 6. Crawl Allocation Decision Matrix
-
-| Symptom Observed | Diagnostic Signal | Underlying Cause | Engineering Remediation |
-| :--- | :--- | :--- | :--- |
-| **New pages take weeks to get crawled** | High Discovered - not indexed backlog in GSC. | Origin TTFB is slow (> 1s), throttling crawl capacity. | Accelerate TTFB with CDN caching; flatten link depth. |
-| **Crawl requests spike, indexation drops** | Millions of crawl hits on parameterized URLs. | Faceted navigation or sorting filter explosion. | Disallow non-canonical filter combinations in `robots.txt`. |
-| **Crawl rate drops suddenly by 80%** | Crawl Stats shows Host Status failures. | Server emitting elevated `500`/`502` or `429` error rates. | Stabilize application worker pool; resolve proxy bottlenecks. |
-| **Old deleted pages re-crawled endlessly** | High 404 count in Crawl Stats. | Broken internal links still pointing to dead URLs. | Clean internal link graph; return HTTP `410 Gone` on dead URLs. |
-
----
-
-## Summary & Next Steps
-
-Crawl budget is an operational reality of large-scale web systems. By understanding that crawl budget is governed by the intersection of server capacity and search demand, engineering teams can stop worrying about small sites, identify and plug faceted <Mark>crawl traps</Mark>, and ensure high-value canonical pages are fetched and refreshed without delay.
-
-Continue exploring internationalization and enterprise scalability:
-* **[Hreflang for International SEO: Build Valid Language Clusters](/articles/hreflang-for-international-seo-build-valid-language-clusters)** — Managing crawling and canonicalization across multi-regional architectures.
-* **[How Googlebot Discovers and Crawls Pages](/articles/how-googlebot-discovers-and-crawls-pages)** — The crawl frontier mechanics that dispatch fetch requests.
-* **[Website Uptime, 5xx Errors, and Crawl Reliability](/articles/website-uptime-5xx-errors-and-crawl-reliability)** — How server availability governs crawl capacity.
-
-## A worked example
-
-The following is hypothetical and illustrative. A team with a 60,000-URL catalogue asks for an engineering sprint on crawl budget after new products take weeks to appear. Three checks come first. First, calibrate scale: under <Mark>the 10,000-URL rule</Mark> this site is in the moderate band, so the team verifies that the symptom is not really search quality or discovery depth before treating it as crawler starvation. Second, look for traps in the logs: aggregating Googlebot requests by path can reveal faceted filters or session parameters consuming fetches, and if such variants dominate, the budget is being wasted rather than exhausted by legitimate pages. Third, measure capacity: slow TTFB and elevated 5xx or 429 responses cause Googlebot to throttle, so edge caching that lowers response time helps only where capacity is the binding constraint, and RFC 9111 governs that caching, not crawl scheduling. The bounded outcome is a fix aimed at the identified cause: traps are blocked and canonicals consolidated if waste is found, or origin latency is reduced if capacity is the limit; demand is left to Google's own signals.
-
-## A counterargument
-
-A reasonable critic would push back on the precision claimed for the equation. Google's own crawler and Googlebot documentation describes crawling as adaptive behavior, not a fixed quota that can be computed as a minimum of two controllable variables and tuned with a playbook; its standing advice is that crawl budget is rarely the constraint.
-
-<PullQuote>
-The remediation steps are sound hygiene, but they overstate control: demand is set by popularity and freshness signals the site does not fully own, so a faster origin cannot force more crawls of pages Google does not value.
-</PullQuote>
-
-RFC 9111 governs cache semantics, and edge caching cuts origin load without changing that scheduling decision. The framing is useful for large sites with real traps; incomplete where it implies coverage can be engineered on demand.
+For this site the finding was that crawl budget was not the problem. The published surface is the curated set, the status codes are correct, and the error path is cached at the edge. The remaining work is editorial, not infrastructural: each new article has to earn its place in the allowlist and carry evidence a reader can check. I am publishing the diagnosis and the headers, not an outcome. Without crawl logs, Search Console exports, and dates, there is no before-and-after to report, and inventing one would turn an honest engineering note into the kind of claim this site was curated to remove.
 
 ## References & Further Reading
 
-- Google, 2026. [Google Crawler (User Agent) Overview](https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers?hl=en) — How Google discovers, crawls, renders, and indexes pages.
-- Google, 2026. [What Is Googlebot](https://developers.google.com/search/docs/crawling-indexing/googlebot?hl=en) — How Googlebot identifies itself and how you can verify it.
-- R. Fielding, M. Nottingham, and J. Reschke, editors, 2022. [RFC 9111: HTTP Caching](https://www.rfc-editor.org/rfc/rfc9111) — The normative cache-control, freshness, validation, and invalidation rules.
+- Google Search Central, [Overview of Google crawlers](https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers) — how pages are discovered, crawled, and processed.
+- Google Search Central, [Crawl Stats report](https://support.google.com/webmasters/answer/9689846) — documented view of crawl requests by purpose and file type.
+- Google Search Central, [Reduce the crawl rate](https://developers.google.com/crawling/docs/crawlers-fetchers/reduce-crawl-rate) — options when a server cannot keep up.
+- IETF, [RFC 9111: HTTP Caching](https://www.rfc-editor.org/rfc/rfc9111) — normative cache-control, freshness, and validation rules.
+- Google Search Central, [What is Googlebot](https://developers.google.com/search/docs/crawling-indexing/googlebot) — how the crawler identifies itself and how to verify it.

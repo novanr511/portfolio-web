@@ -1,205 +1,99 @@
 ---
 title: "Web Performance from DNS to Browser: Find the Slow Layer"
-description: "Diagnose web performance bottlenecks across network and compute layers: waterfall decomposition, TTFB analysis, render-blocking resources, and DevTools triage."
+description: "A layer-by-layer triage table for slow pages — DNS, TCP, TLS, TTFB, transfer, render — with a first-hand TLS failure that happens before any HTTP response exists."
 date: 2026-11-13
+updated: 2026-11-22
 tags:
+  - Web Performance
   - Technical SEO
-  - Performance
-  - Web Infrastructure
-  - Network
+  - Crawlability
 ---
 
-<Lead>
-When a website feels slow, engineering teams often jump straight to optimizing client-side JavaScript or compressing images. While frontend optimizations are valuable, diagnosing performance bottlenecks without measuring the entire request lifecycle frequently addresses the wrong layer. A page with optimized JavaScript will still load sluggishly if origin database queries choke Time to First Byte (TTFB) or if un-cached DNS lookups stall initial connection negotiation.
-</Lead>
+A slow page has a layer, and the layer decides the fix. Work from DNS, TCP and TLS through time to first byte, transfer, and rendering, and assign each symptom to the system that owns it. A TLS failure is the clearest case: no HTTP response arrives, so there is no TTFB, no HTML, and no paint to optimise.
 
-**Direct Answer:** Diagnosing web performance requires deconstructing the network and compute waterfall into discrete layers defined by the W3C Navigation Timing API: DNS resolution, TCP handshake, TLS negotiation, Time to First Byte (TTFB), content download, DOM parsing, and main thread execution. Bottlenecks occurring before the first byte arrives indicate network, CDN, or server-side compute issues; bottlenecks occurring after the first byte indicate render-blocking resources, un-optimized assets, or heavy client-side JavaScript.
+## Which layer is actually slow?
 
-<KeyPoint>
-Isolating exactly where latency accumulates prevents wasted engineering effort and directly improves search engine crawl capacity.
-</KeyPoint>
+The navigation waterfall exposes boundaries. Each boundary is owned by a different system, and a change in the wrong one wastes the sprint. This triage table is the working version I use before touching code.
+
+| Layer | Symptom in the waterfall | Tool that localises it | Fix owned by that layer |
+| :--- | :--- | :--- | :--- |
+| DNS | Long `domainLookupStart` to `domainLookupEnd` | `curl -w` name lookup time, DevTools Timing | Fix authoritative records, reduce unnecessary hostnames |
+| TCP / TLS | Long connect or `time_appconnect`, or a handshake error | `curl -v`, browser security error | Terminate connections closer to users, fix the certificate |
+| Origin compute | Long time to first byte after a clean handshake | `curl -w` start-transfer, server logs | Cache the route, reduce database work, add capacity |
+| Transfer | Slow download once the first byte has arrived | DevTools Network size and timing columns | Compression, smaller payloads, image format choices |
+| Parse / render | Fast first byte, blank or jumping page | DevTools Performance trace | Defer scripts, trim render-blocking CSS, reserve layout |
+| Interaction | Page paints but responds slowly to input | Long-task markers, field INP breakdown | Break up main-thread work, reduce handler cost |
+
+The ordering is not just tidy. Layers above the first byte can prevent the layers below from running at all, and a healthy-looking lower layer can mask a broken upper one. A perfect Lighthouse score on a URL that a crawler cannot connect to is still a broken page.
+
+## What happens before HTTP exists?
+
+DNS resolves a hostname to an address, TCP establishes a socket, and TLS negotiates encryption. Only then does the browser send an HTTP request. Everything in that sequence is invisible to page-level metrics such as LCP, because those metrics start counting once navigation is under way and content can paint.
+
+I hit exactly this boundary while checking this site on 22 November 2026. Running `curl -I https://www.novandri.com/` fails with curl error 60:
 
 ```text
-[Browser / Crawler Requests URL]
-        │
-        ▼ (1. Network Tier)
-[DNS Lookup] ──► [TCP Connect] ──► [TLS 1.3 Handshake]
-        │
-        ▼ (2. Backend Compute Tier)
-[Request Sent] ──► [Server Processing & DB Queries] ──► [First Byte Received (TTFB)]
-        │
-        ▼ (3. Transfer Tier)
-[Content Download] (Streaming HTML payload)
-        │
-        ▼ (4. Browser Execution Tier)
-[DOM Parsing] ──► [Fetch Render-Blocking CSS/JS] ──► [Layout & First Paint]
+curl: (60) SSL: no alternative certificate subject name matches target host name 'www.novandri.com'
+curl failed to verify the legitimacy of the server and therefore could not
+establish a secure connection to it.
 ```
 
----
+The apex works. `curl -I https://novandri.com/` returns HTTP/2 200 with `x-vercel-cache: HIT` and preload links for the self-hosted font files. The certificate presented for the `www` variant does not cover that name, so TLS validation fails during `time_appconnect`. The request is never sent, `time_starttransfer` never completes, and there is no response body to download. No amount of JavaScript splitting, image compression, or font optimisation on that hostname would change the outcome, because none of those layers is reached.
 
-<Figure src="/images/articles/inline/web-performance-from-dns-to-browser-find-the-slow-layer-1.png" alt="A four-step flow: decompose the waterfall, isolate the layer, check TTFB, then defer blocking resources." caption="Conceptual: a waterfall, not a guess. Isolating where latency accumulates prevents wasted engineering effort." />
+This is also a crawlability problem before it is a performance problem. A crawler that cannot validate the certificate gets no HTML to parse, no links to follow, and no structured data to read. The fix lives in certificate naming and redirect configuration, not in the front end. The [HTTPS and TLS diagnosis walkthrough](/articles/https-tls-and-seo-diagnose-certificates-and-redirects) covers that class of failure in more detail.
 
-## 1. The Request Waterfall: Decomposing the Latency Timeline
+The general lesson is to read the error before reading the timing. A curl exit code or a browser security warning tells you that negotiation failed; a slow-but-successful timing breakdown tells you where time accumulated. Those are different investigations, and mixing them produces confident fixes for the wrong layer.
 
-Standardized under the **W3C Navigation Timing API**, every web transaction consists of discrete timing milestones. Inspecting these milestones exposes the exact boundary where time is lost:
+## How do I read TTFB without fooling myself?
 
-1. **`domainLookupStart` to `domainLookupEnd` (DNS Lookup):** Time spent resolving the domain name to an IP address. On cold lookups, this should take under 50ms; on warm cached connections, it takes 0ms.
-2. **`connectStart` to `connectEnd` (TCP & TLS Connection):** The physical network round trips required to establish the TCP socket and negotiate TLS encryption.
-3. **`requestStart` to `responseStart` (Time to First Byte / TTFB):** The duration from when the browser finishes sending the HTTP request until it receives the very first byte of the response from the server.
-4. **`responseStart` to `responseEnd` (Content Download):** The time required to stream the remainder of the HTML document across the network.
-5. **`domInteractive` to `domComplete` (DOM Construction & Execution):** The time the browser engine spends parsing HTML tokens, constructing the DOM tree, and executing synchronous scripts.
+Time to first byte is the span between sending the request and receiving the first byte of the response. It bundles redirect chains, connection reuse, edge cache behaviour, origin computation, and the start of the response stream. A high value narrows the problem to "before the payload", but it does not name the cause.
 
----
-
-## 2. Isolating the Slow Layer: Network vs Backend vs Frontend
-
-To fix a performance bottleneck, you must <Mark>assign responsibility to the correct engineering layer</Mark>:
-
-```text
-Symptom Observed                       │ Fault Layer         │ Responsible System
-───────────────────────────────────────┼─────────────────────┼──────────────────────────────
-High DNS duration (> 100ms)            │ Network             │ Authoritative Nameserver
-High Connect / SSL duration (> 150ms)  │ Network / Edge      │ Network routing, TLS ciphers
-High TTFB (> 600ms)                    │ Backend Compute     │ Origin app, database, or CDN
-Slow Content Download (> 300ms)        │ Transfer / Payload  │ HTML compression, MTU size
-Late First Paint / Parser Blocked      │ Frontend Execution  │ Render-blocking CSS/JS files
-```
-
-### 1. The Network Layer (DNS, TCP, TLS)
-If the waterfall shows prolonged latency before `requestStart`, your server is not at fault. The issue is network distance or connection inefficiency:
-* **Remedy:** Deploy an Anycast CDN to terminate connections close to users and crawlers; enable HTTP/2 or HTTP/3 multiplexing; and support TLS 1.3 session resumption.
-
-### 2. The Backend Compute Layer (TTFB)
-TTFB measures the latency of server-side computation. If TTFB exceeds 600ms (Google's recommended threshold for server responsiveness), the delay stems from:
-* Uncached database queries.
-* Synchronous template rendering in the application runtime.
-* Cache misses at the CDN edge that pass directly to a saturated origin server.
-
-### 3. The Frontend Execution Layer (Parsing and Rendering)
-If TTFB is fast (under 150ms), but the page remains blank for several seconds, the bottleneck is on the client:
-* Synchronous `<script>` tags in the `<head>` blocking the HTML parser.
-* Heavy external stylesheets forcing the browser to wait before computing the Render Tree.
-
----
-
-## 3. TTFB (Time to First Byte): Why Search Crawlers Care
-
-While human users experience performance as visual rendering, search engine crawlers evaluate performance at the socket and protocol level. **TTFB is the primary performance metric that directly affects search engine crawling.**
-
-```text
-Fast TTFB (< 200ms) ──► Crawler finishes fetch quickly ──► Crawl Capacity Expands
-Slow TTFB (> 1000ms) ──► Crawler socket waits idle      ──► Crawl Capacity Throttled
-```
-
-### The Crawl Capacity Equation
-Search engine crawlers allocate a finite bandwidth budget to every domain. If your server responds with sub-200ms TTFB, Googlebot can crawl dozens of URLs concurrently without taxing your origin.
-
-If your backend TTFB spikes to 1.5 seconds, Googlebot’s host capacity algorithms immediately reduce the number of concurrent connections to avoid crashing your server, leading to indexing delays across new content.
-
----
-
-## 4. Render-Blocking Resources: Critical CSS and Deferring JavaScript
-
-When a browser engine parses raw HTML, it builds the **DOM (Document Object Model)**. However, when it encounters external stylesheets or scripts, parsing behavior changes:
-
-### CSS Blocks Rendering (CSSOM)
-The browser will not render any visual content until it has fully downloaded and parsed all external stylesheets declared in the `<head>`. A browser cannot paint a page without constructing the **CSSOM (CSS Object Model)**; otherwise, users would see an un-styled flash of content (FOUC).
-
-* **Remedy:** Inline critical, above-the-fold CSS directly into the HTML `<style>` tag, and load non-critical stylesheets asynchronously.
-
-### JavaScript Blocks Parsing
-By default, when the HTML parser encounters a `<script src="...">` tag without attributes, **it pauses HTML parsing entirely**, downloads the script, and executes it before continuing down the document:
-
-```html
-<!-- BAD: Blocks HTML parser while downloading and executing -->
-<script src="/bundle.js"></script>
-
-<!-- GOOD: Downloads asynchronously, executes only after DOM parsing finishes -->
-<script src="/bundle.js" defer></script>
-
-<!-- GOOD: Downloads asynchronously, executes immediately when ready (for analytics) -->
-<script src="/analytics.js" async></script>
-```
-
-**Engineering Rule:** Never declare synchronous scripts in the document `<head>`. Use `defer` for scripts that depend on the complete DOM, or modern ES modules (`type="module"`), which defer execution by default.
-
----
-
-## 5. Diagnosing Bottlenecks via DevTools and Terminal
-
-To inspect timing breakdowns on a live URL, use DevTools Network Waterfall or terminal automation:
-
-### Recipe: Measuring Phase Latency with `curl`
-Execute `curl` with a structured timing format string to isolate every network and compute phase:
+A terminal recipe makes the phases explicit:
 
 ```bash
 curl -s -w "\
-DNS Lookup:        %{time_namelookup}s\n\
-TCP Connect:       %{time_connect}s\n\
-TLS Handshake:     %{time_appconnect}s\n\
-TTFB:              %{time_starttransfer}s\n\
-Total Request:     %{time_total}s\n\
-Response Code:     %{http_code}\n" \
--o /dev/null https://example.com/articles/slug
+DNS:       %{time_namelookup}s\n\
+TCP:       %{time_connect}s\n\
+TLS:       %{time_appconnect}s\n\
+TTFB:      %{time_starttransfer}s\n\
+Total:     %{time_total}s\n\
+Status:    %{http_code}\n" \
+  -o /dev/null https://novandri.com/
 ```
 
-#### Sample Output Analysis:
-```text
-DNS Lookup:        0.015s
-TCP Connect:       0.045s
-TLS Handshake:     0.078s
-TTFB:              0.142s
-Total Request:     0.185s
-Response Code:     200
-```
+Read the numbers as differences, not absolutes. The gap between `time_appconnect` and `time_starttransfer` is the part the origin and any cache in front of it own; the gap between `time_starttransfer` and `time_total` is the payload arriving. On the apex response above, the `x-vercel-cache: HIT` header explains why the origin is not the bottleneck for that request — the edge served it.
 
-* **Interpretation:** Network connection was negotiated in 78ms, server compute was 64ms (0.142s - 0.078s), and payload transfer took 43ms. This profile indicates healthy edge caching and optimal server response.
+Two limits keep this honest. A single curl run is one vantage point, one network path, and one cache state. It is a lab sample, not the distribution of real visits that field data reports. And a cold cache miss will look like a slow origin even when the warm path is fast. Run the recipe several times, note the cache header each time, and compare it with field data before changing anything on the server.
 
----
+For the user-facing metric that often trips people up here, remember that a fast first byte does not guarantee a fast LCP. The browser still has to discover the hero, fetch it, and paint it. The [Core Web Vitals decision tree](/articles/core-web-vitals-diagnose-lcp-inp-cls) picks up at that boundary.
 
-## 6. The Performance Triage Checklist
+## What changes after the first byte?
 
-When auditing a slow endpoint, work through these layers in order:
+Once HTML starts arriving, the browser parses it into a DOM and fetches the resources the document references. Stylesheets in the head block rendering until their CSS object model is ready, because painting unstyled content would show a flash of the wrong layout. Classic script tags without attributes pause the parser while they download and execute. Those two behaviours explain a page with an excellent TTFB that still shows a blank screen for seconds.
 
-1. **Verify Edge Caching:** Does the response header show `cf-cache-status: HIT` or `x-cache: HIT`? If MISS, fix your cache keys.
-2. **Audit Backend TTFB:** If uncached, does the server compile the dynamic document in under 300ms? If not, inspect database slow query logs.
-3. **Check Compression:** Does the response header confirm `content-encoding: br` (Brotli) or `gzip`?
-4. **Audit the `<head>`:** Are all external JavaScript files configured with `defer` or `type="module"`?
-5. **Optimize Critical CSS:** Are render-blocking stylesheets minimized and loaded without chained `@import` rules?
+The remedies are specific to the blocking resource. Scripts that need the finished DOM use `defer`; independent utilities use `async`; ES modules defer by default. Critical above-the-fold CSS can be inlined while the rest loads asynchronously. Third-party tags can be scheduled after the initial interaction rather than in the critical path.
 
----
+This site applies a few of those choices in its root layout. Fonts are self-hosted through `next/font` and emitted as preload links in the head, so the font request does not add a third-party connection during the critical path. The theme preference script is inline and runs before paint to avoid a flash of the wrong theme, and a `noscript` style rule keeps scroll-reveal content visible when JavaScript is unavailable. Google Tag Manager is loaded with `afterInteractive` strategy. These are deliberate sequencing decisions; they are not presented here as measured timings.
 
-## Summary & Next Steps
+A useful cross-check is to compare the network panel with a Performance trace. If the waterfall says bytes are arriving quickly but the trace shows a long period before first paint, the bottleneck is rendering rather than transfer. If the trace shows paint followed by long tasks, you are into interaction responsiveness rather than load.
 
-Web performance is an engineering chain: a delay at the network tier cascades into the server compute tier, which delays document delivery and stalls frontend rendering. By measuring <Mark>the full request waterfall</Mark> and isolating bottlenecks to their responsible layer, engineering teams can systematically eliminate crawl latency and improve real user responsiveness.
+## How do I turn a waterfall into a fix?
 
-Continue exploring user-centric performance metrics:
-* **[Core Web Vitals: Diagnose LCP, INP, and CLS](/articles/core-web-vitals-diagnose-lcp-inp-cls)** — Measuring user-perceived loading, responsiveness, and visual stability.
-* **[CDN Caching and Googlebot: Avoid Origin Overload](/articles/cdn-caching-and-googlebot-avoid-origin-overload)** — Edge caching strategies to achieve sub-100ms TTFB.
-* **[JavaScript SEO: SSR, CSR, SSG, and ISR Explained](/articles/javascript-seo-ssr-csr-ssg-isr)** — The rendering architectures that determine frontend parsing speed.
+Work the checklist in dependency order, and stop as soon as the evidence points away from the layer you are inspecting.
 
-## A worked example
+1. Confirm the connection succeeds at all. Check the browser security state and the curl exit code before reading any timing numbers.
+2. Check the cache header on the response. A miss changes the meaning of a slow TTFB.
+3. Compare TTFB across several runs and against field data. Do not optimise the origin on the strength of one cold request.
+4. Inspect the transfer: compression headers, payload size, and image formats. The maison WordPress theme converted roughly 29 MB of generated PNGs to about 500 KB of WebP, which is a transfer-layer change rather than a server change.
+5. Inspect the head for render-blocking stylesheets and synchronous scripts.
+6. Inspect the trace for layout work and long tasks after paint.
 
-The following is hypothetical and illustrative.
-
-<Trap>
-Imagine a site where pages feel slow and the team's first instinct is to rewrite client-side JavaScript.
-</Trap>
-
-A staged diagnosis tests that instinct. The first check is the pre-byte timeline: running the curl timing recipe and reading the Navigation Timing milestones shows DNS, TCP, and TLS all completing quickly, so the network layer and the edge are not at fault. The second check isolates Time to First Byte, which the article treats as the server-compute boundary - here TTFB sits above the 600ms threshold, pointing to an uncached database query rather than the browser. The third check examines what happens after the first byte: external scripts in the head are already deferred and critical CSS is inlined, so the frontend execution layer is clean. The outcome is bounded: the team adds edge caching for the slow route, TTFB falls back under the crawler-responsive range, and crawl capacity recovers. The JavaScript stays untouched.
-
-## A counterargument
-
-The layered waterfall is a clean teaching model, but a reasonable critic would object that it implies the tiers are independent when they are coupled: an edge cache that turns a cache MISS into a fast response can hide an origin TTFB problem until traffic patterns change, and a fast TTFB can coexist with a slow LCP that the article's own Web Vitals reference treats as the user-facing outcome.
-
-<PullQuote>
-The thresholds quoted (a 600ms TTFB, a 200ms crawler target) are presented as firm, yet the cited sources define metrics rather than universal pass/fail limits.
-</PullQuote>
-
-A single curl timing is a lab sample from one vantage point, not the distribution of real-user experiences the Web Vitals data describes, so isolating a 'slow layer' from one run risks optimizing for the measurement rather than the visitor.
+The point of the sequence is to make each fix falsifiable. If you add edge caching, the cache header and the TTFB should change. If you convert images, the transferred bytes should change. If neither moves, the hypothesis was wrong and the next layer deserves attention.
 
 ## References & Further Reading
 
-- web.dev, 2026. [Web Vitals](https://web.dev/articles/vitals) — The Core Web Vitals thresholds and what each metric measures.
-- J. Postel, 2022. [TCP Specification (RFC 9293)](https://www.rfc-editor.org/rfc/rfc9293) — The transport behaviour underneath HTTP/1.1 and HTTP/2.
-- Chrome DevTools, 2026. [Inspect network activity | Chrome DevTools](https://developer.chrome.com/docs/devtools/network?hl=en) — The reference for the panel most of the diagnostic recipes use.
+- W3C, [Navigation Timing Level 2](https://www.w3.org/TR/navigation-timing-2/) — the timing milestones the waterfall and `curl` recipe map onto.
+- web.dev, [Optimize TTFB](https://web.dev/articles/ttfb) — how first-byte time is measured and reduced.
+- Chrome for Developers, [Inspect network activity](https://developer.chrome.com/docs/devtools/network) — reference for the Network panel used in the triage steps.
+- curl, [curl manual](https://curl.se/docs/manpage.html) — documentation for the `-w` timing variables and exit codes.
+- IETF, [RFC 9293: Transmission Control Protocol](https://www.rfc-editor.org/rfc/rfc9293) — the transport behaviour underneath the connection phase.

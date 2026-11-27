@@ -1,127 +1,82 @@
 ---
 title: "Data Pipelines: Airflow, Prefect, and Orchestrating ETL at Scale"
-description: "Orchestration is about dependencies, retries, and knowing what ran. Read the mechanism, an SLA worked example, and why event semantics matter more than scheduling."
-date: 2026-11-16
+description: "Orchestration is a set of trade-offs over dependencies, triggers, retries, and proof; the tool is downstream of those choices. Four dated records show where a green run stops."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
   - Data Engineering
-  - ETL
-  - Orchestration
-  - DevOps
+  - Evaluation
+  - Machine Learning
 ---
 
-<Lead>
-A data pipeline is rarely difficult because of any single transformation. It becomes difficult when dozens of transformations depend on one another, run on different schedules, and fail in partial ways that leave downstream tables quietly wrong. Orchestration is the discipline of making those dependencies explicit and the failures visible.
-</Lead>
+Orchestrating ETL at scale is a decision about which failures become visible and which cost you pay for certainty. The tool comes after that decision.
 
-**Direct answer:** Workflow orchestration tools — Apache Airflow and Prefect are the two named here — manage task dependencies, scheduling, retries, and observability for data workflows. CloudEvents provides "a specification for describing event data in a common way", which matters when pipelines react to events rather than clocks. GitHub Actions automates "software development workflows" and can run CI/CD, which overlaps with orchestration but is optimised for code, not data dependencies. The boundary: an orchestrator does not make a pipeline correct; it makes the order and state of execution explicit.
+On 22 November 2026, a [content curation](/projects/seo-content-curation) moved 1,004 templated articles to a curated set behind an allowlist and left its traffic outcome unmeasured. The [RAG build log](/projects/rag-research-agent) recorded 193 `number_audit` checks when read on 18 November 2026: prose matched artifacts, but the check did not validate the claims. The [BTC monthly study](/projects/btc-monthly-ml) set a 92.5% model against a zero-parameter rule at 94.0% with Holm-adjusted *p* = 1.0 and declined a tradability claim. A 22 November 2026 header capture showed `www` returning one HTTP 308 to the apex in [the redirect record](/articles/redirect-chains-and-what-they-hide).
 
-<Figure src="/images/articles/inline/data-pipelines-airflow-prefect-and-orchestrating-etl-at-scale-1.png" alt="A four-step flow: declare dependencies, choose schedule or event, retry within the SLA, then make steps idempotent." caption="Conceptual: an SLA is a budget that retries spend. An SLA is a budget of time, and retries, dependencies and delays spend it." />
+Each record separates an observation from the story built on it; this article asks which orchestration criteria make that possible.
 
-## What an orchestrator actually provides
+## What does orchestrating ETL at scale change?
 
-Four capabilities distinguish orchestration from a collection of cron jobs.
+It changes the unit you reason about: a single job becomes a graph whose state, order, and partial failures can be inspected later. Airflow and Prefect are documented ways to encode that graph, but the useful question is which failures become visible and what each guarantee costs. The decision sits above the tool.
 
-**A dependency graph.** Tasks are declared as a directed acyclic graph: this transformation runs after those two complete. The graph is the system's memory of how data is produced, which is valuable precisely when the original author has left.
+Wikipedia's [Apache Airflow entry](https://en.wikipedia.org/wiki/Apache_Airflow) (read 24 November 2026) describes a workflow platform using directed acyclic graphs: tasks and dependencies are defined in Python, and Airflow handles scheduling and execution on a defined schedule or from external event triggers. Prefect's [tasks documentation](https://docs.prefect.io/v3/concepts/tasks) (read 24 November 2026) describes decorated functions whose run time and final state are tracked automatically, with retries, caching, and timeouts. Those are descriptions of what each tool models, not a measurement of which is better.
 
-**Retry and failure semantics.** A transient failure should be retried; a deterministic one should not. A good orchestrator lets you declare retries, backoff, and the conditions under which a task is considered failed.
+Airflow starts from a declared graph; Prefect from units whose dependencies can be inferred from data passed between functions. Choosing between them means choosing where the declaration burden sits: in a Python DAG that reads as a schedule, or in small functions observed as they run. Prefect's rule of thumb — keep tasks small, each a logical step — is a source-reported design preference. Scale makes this consequential: with one job you can read the log, but with dozens depending on one another, the graph tells you which table a failed task poisoned. For what a green run certifies, see [What ETL Orchestration Actually Measures](/articles/what-etl-orchestration-actually-measures).
 
-**State and history.** You should be able to answer "did yesterday's load succeed?" and "which run produced this table?" without reading logs. That history is <Mark>the basis of trust in a data warehouse</Mark>.
+## Which dependency model fits the work?
 
-**Backfills.** When a transformation changes, you need to recompute past periods in the correct order. A tool that cannot backfill reliably forces manual work and creates silent inconsistencies.
+Choose the model whose failure modes you can explain. An explicit DAG makes order and trigger rules readable at a glance; data-driven state dependencies reduce bookkeeping but hide the relationship inside function arguments. Neither removes the need to declare what upstream data a task actually requires.
 
-## Scheduling versus events
+Airflow's documented model is the DAG: the structure dictates which tasks run in what order (source-reported, Wikipedia entry read 24 November 2026). Prefect resolves dependencies implicitly when a task receives the result or future of an upstream task as input, and allows explicit state dependencies with `wait_for` (source-reported, Prefect docs read 24 November 2026). Both describe mechanism; neither claims the output is correct.
 
-Two trigger models appear in practice.
+The trade-off shows up when something changes overnight. In a declared DAG you can point to the edge and argue about whether it should exist. In an inferred dependency the edge is a consequence of how data was passed, so a refactor that changes an argument can quietly change the schedule. The first model makes the dependency easy to review and harder to refactor; the second makes it easy to write and harder to see. The www-to-apex 308 capture on 22 November 2026 was one response with a `location` and a timestamp; it did not describe a graph.
 
-**Scheduled pipelines** run at fixed times — hourly, nightly. They are predictable and easy to reason about, and they assume the inputs are ready when the clock fires. When they are not, the pipeline either fails or processes stale data.
+## When should a trigger be a clock and when an event?
 
-**Event-driven pipelines** run when something happens: a file arrives, an order is placed. CloudEvents exists because "the lack of a common way of describing events means developers have to write new event handling logic for each event source"; a standard format gives "accessibility" through common libraries and tooling and "portability" across environments. AMQP provides the messaging substrate for reliable delivery.
+A clock is right when inputs are predictably ready and lateness is the main risk. An event is right when work should follow an arrival. Airflow's documentation covers both scheduled and event-triggered DAG runs; the choice changes what you assert before a run starts, not just when it starts.
 
-The two models are often combined. A nightly aggregate can be scheduled while a fraud feature is computed on each order event. The orchestrator's job is to make both models visible in one place, not to force a single trigger style.
+Wikipedia's Airflow entry says DAGs can run on a defined schedule or from external event triggers, giving a file appearing as its example (source-reported, read 24 November 2026). GitHub's [workflow syntax reference](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax) (read 24 November 2026) defines workflows in YAML with an `on` key that can include a `schedule`, alongside jobs and steps.
 
-## A worked example of an SLA
+The mistake is treating a trigger as proof of readiness. A nightly aggregate fired at 06:15 assumes yesterday's extracts are complete; if they are late, the job fails or reads a partial partition, and a green run can still produce a plausible table. Event triggers narrow that gap because the arrival is the signal, but move the problem upstream: the producer's event must be reliable, and a duplicate event can run the same transformation twice. The 308 capture is a discipline here: one status, one `location`, one date. Write the condition that starts the run, the input it assumes, and when that assumption was checked — a checkable statement even without timing data.
 
-Suppose a daily revenue table must be ready by 07:00, and three jobs feed it:
+## How do retries spend an SLA?
 
-| Job | Duration | Depends on |
-| --- | --- | --- |
-| Extract orders | 20 min | — |
-| Extract refunds | 10 min | — |
-| Join and aggregate | 15 min | both extracts |
+Retries are a budget, not a default. Set their count from the time between the last possible start and the deadline, then check whether a repeated task leaves one effect. RFC 9110 defines idempotency by intended effect, which is the right question to ask before enabling automatic retries.
 
-Run sequentially, the total is 45 minutes, so a 06:15 start meets the 07:00 SLA with 15 minutes of slack. Run the two extracts in parallel, <Mark>the critical path</Mark> is 20 + 15 = 35 minutes, giving 25 minutes of slack.
+Suppose a revenue table must be ready by 07:00 and three jobs feed it. ASSUMED: extract orders takes 20 minutes, extract refunds 10 minutes, and the join 15 minutes; the orders extract has a 10% chance of one retry at the same duration. DERIVED: run in parallel, the critical path is 20 + 15 = 35 minutes, so a 06:15 start leaves 25 minutes of slack; one retry raises the expected path to about 37 minutes and the 10% tail to 55 minutes. A second retry breaches the deadline in that tail. These figures are a worked example, not a pipeline measurement.
 
-Now add a retry. If the orders extract has a 10% chance of failing once and taking 20 minutes again, the expected duration is 20 + 0.1 × 20 = 22 minutes, and the 10% tail is 42 minutes on the critical path. With a 06:15 start, a single retry still finishes around 06:57 — just inside the SLA. Two retries would breach it.
+Prefect documents retries with configurable delay and limits, plus caching that reuses a prior result (source-reported, docs read 24 November 2026). [RFC 9110 §9.2.2](https://www.rfc-editor.org/rfc/rfc9110.html#section-9.2.2) (read 24 November 2026) names PUT, DELETE, and safe methods idempotent by intended effect. An orchestrator will retry a non-idempotent write: the run state says "retrying", the log says nothing about the duplicate row. The decision is two-sided — how many attempts fit the deadline, and whether a second attempt can leave two rows. A policy answering only the first is a throughput setting. [Tool Calling Reliability Under Retries](/articles/tool-calling-reliability-under-retries) takes the effect side further.
 
-This arithmetic explains three design choices:
+## What can a successful run certify?
 
-1. **Parallelise independent extracts** to buy slack before you need it.
-2. **Set retry limits from the SLA**, not from a default of three.
-3. **Alert on predicted breach**, not only on failure — a delayed input at 06:30 is already a problem even if nothing has failed yet.
+A run certifies execution: the tasks ran in the declared order and reached a final state. dbt documents data tests as assertions that return failing rows, separate from the scheduler that invokes them. A green run is input to a trust decision, not the decision itself.
 
-<KeyPoint>
-The numbers are hypothetical, but the method is the point: an SLA is a budget of time, and retries, dependencies, and delays spend it.
-</KeyPoint>
+The [dbt data tests documentation](https://docs.getdbt.com/docs/build/data-tests) (read 24 November 2026) describes assertions about models — unique, not null, accepted values, relationships — and says a test passes when its query returns zero failing rows. The orchestrator reports state; the assertion reports data, and the two layers answer different questions.
 
-## Where CI/CD overlaps and where it does not
+The RAG build log makes the same distinction at document scale. Its `number_audit` ran 193 checks, read on 18 November 2026, and established that a memo's figures matched retrieved artifacts; it could not tell whether the artifacts described the world correctly. The BTC study illustrates the cost of skipping that question — 92.5% described `P(GREEN | move so far this month)`, while a zero-parameter rule reached 94.0% and every Holm-adjusted comparison returned *p* = 1.0 (source-reported, figures read 18 November 2026). The 308 capture on 22 November 2026 was one observed response, `www` returning HTTP 308 with `location: https://novandri.com/`; traffic consequences were not measured. A run history is the same kind of object, and becomes misleading only when asked to stand in for an outcome.
 
-GitHub Actions is designed to "automate, customize, and execute your software development workflows", including CI/CD, with workflows, runners, and secrets. It can run a data transformation on a schedule, which is why teams sometimes use it as a lightweight orchestrator.
+## When does a CI runner become the wrong tool?
 
-The difference is in the object being managed. CI/CD cares about code versions, test results, and deployments. Data orchestration cares about data partitions, freshness, upstream availability, and backfills. A tool optimised for the first can run a SQL job, but it will not tell you that a partition is stale or help you recompute six months of history in dependency order.
+CI runners manage code versions and steps; data orchestration manages partitions, freshness, and backfills in dependency order. GitHub Actions can run a scheduled transformation, and the documented difference is the object each system models. Use both with an explicit handoff between deploy and run.
 
-Use both, with clear boundaries: CI/CD to build and deploy the transformation code, the orchestrator to run it against data.
+GitHub's workflow syntax defines jobs, steps, and triggers in YAML (docs read 24 November 2026). Airflow's DAGs are Python files that declare tasks and dependencies (source-reported, Wikipedia entry read 24 November 2026). Prefect's tasks are decorated functions with tracked state (docs read 24 November 2026). The question is which object you need to inspect after a failure.
 
-## Idempotency is the safety property
+A CI run tells you which commit was tested and which step failed. It does not tell you which date partition a transformation overwrote or whether six months of history were recomputed in order. That is scope, not an inherent limit — a workflow can do more — but a CI system's vocabulary is built around code, and extending it to partitions is work you own. The practical split is a handoff: CI builds and deploys the code, the orchestrator runs it against data and owns its state. Write down where one ends and the other begins; without that line, two schedulers produce two histories and no single answer to which version produced a table.
 
-A pipeline will be retried. A task will run twice after a worker loses its connection at the moment it was writing. The question is whether a second execution produces the same result as the first — the property called <Mark>idempotency</Mark>.
+## What should you decide before choosing a tool?
 
-Three patterns make it achievable:
+Decide the assertion first: what must be true before a run starts, what a retry is allowed to repeat, and what evidence will count as success. Then pick the tool whose documented model makes those decisions easy to inspect. Revisit the choice when the dependency graph or the deadline changes.
 
-**Overwrite by key.** Instead of appending rows, write a partition keyed by the date being processed. A rerun replaces the partition rather than duplicating it. This is the most reliable pattern for batch aggregates.
+Four questions survive contact with the records above. Which dependencies are declared, and who can audit them? Which trigger starts the work, and what does it assume? How many attempts fit inside the deadline, and which effects may be repeated? Which assertion, separate from run state, tells you the output is plausible? None mentions a product name.
 
-**Transactional writes.** If the destination supports transactions, wrap the write so that a partial failure leaves no trace. The orchestrator's retry then starts from a clean state.
+The curation on 22 November 2026 is an analogue for recording the answer. It stated structural facts — 1,004 templated articles, a curated set behind an allowlist — and plainly reported no traffic outcome. An orchestration decision deserves the same two columns: what the configuration changed, and what was never observed. This site runs no ETL orchestrator, so whether these criteria would change a real pipeline here is not measured. That limits the evidence, not the criteria. The documented mechanisms — DAGs, tracked task states, data tests, idempotent methods — are checkable in the sources below. For the wider architecture around these runs, see [Microservices Architecture](/articles/microservices-architecture-service-mesh-event-driven-and-saga-pattern).
 
-**Deduplication keys.** For event streams, attach a stable identifier to each event and make the destination reject duplicates. This is where CloudEvents' common format helps: the identifier travels with the event in a standard field rather than being invented by each consumer.
-
-The alternative — hoping that retries are rare — fails at scale. A one-in-a-thousand duplicate rate on a million-row load produces a thousand wrong rows, and the error surfaces weeks later as a discrepancy nobody can reproduce.
-
-## What orchestration does not solve
-
-Three limits matter.
-
-**A green task is not a correct table.** An orchestrator confirms that a job exited successfully. It does not know whether the row count is plausible, whether a join silently dropped records, or whether a source changed its schema. Data-quality checks are a separate concern and should be part of the pipeline.
-
-**Dependencies must be declared.** The orchestrator cannot infer that table B needs table A if nobody encoded it.
-
-<Trap>
-An undocumented dependency is a hidden failure waiting for a change in timing.
-</Trap>
-
-**The graph rots.** Pipelines accumulate tasks that nobody remembers the purpose of. Keep a Changelog's discipline — "all notable changes to this project will be documented in this file", with categories such as Added, Changed, and Removed — applies to pipeline definitions: record why a task was added and when it was retired.
-
-## A decision test
-
-1. **Draw the dependency graph** and identify the critical path.
-2. **Parallelise independent work** to buy SLA slack.
-3. **Set retries and timeouts from the SLA**, not from tool defaults.
-4. **Add data-quality checks** that run after each task, not just success/failure states.
-5. **Use standard event formats** such as CloudEvents when triggers are event-driven.
-6. **Keep CI/CD and data orchestration separate** with a clear handoff.
-7. **Log changes to the pipeline** with reasons and retirement dates.
-
-For the operational side, see [MLOps](/articles/mlops-from-experiment-to-production-pipeline); for the broader architecture, see [Microservices Architecture](/articles/microservices-architecture-service-mesh-event-driven-and-saga-pattern).
-
-## A counterargument
-
-The article draws a firm boundary between an orchestrator and a CI/CD tool, then claims the orchestrator makes scheduled and event-driven work "visible in one place." A reasonable critic would say that boundary is a convention rather than a property established by the sources. CloudEvents and AMQP, as cited, specify an event envelope and a messaging protocol; neither supplies dependency graphs, run history, or backfills, so the "one place" is something the orchestrator adds rather than something the standards guarantee. GitHub Actions is described as automating "software development workflows," but the cited documentation does not say it cannot run a scheduled, retried data job - the claim that it "will not tell you that a partition is stale" is a feature gap, not an inherent limit.
-
-<PullQuote>
-The distinction is useful, yet the article presents a tool boundary as a principle.
-</PullQuote>
+The standard is modest and checkable: name the failure you are trying to see, price the guarantee you are buying, and keep the observation separate from the interpretation. Airflow and Prefect are two documented ways to do that; the decision is yours.
 
 ## References & Further Reading
 
-- CloudEvents, 2026. [CloudEvents](https://cloudevents.io/) — The vendor-neutral event envelope standard.
-- OASIS, 2012. [Advanced Message Queuing Protocol (AMQP) v1.0 - OASIS Open](https://www.oasis-open.org/standard/amqp) — The message-protocol standard behind most enterprise brokers.
-- GitHub, 2026. [GitHub Actions Documentation](https://docs.github.com/en/actions) — The CI platform's own documentation, including required status checks.
-- Olivier X, 2026. [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) — The changelog format used by the project.
+- Wikipedia contributors, entry read 24 November 2026. [Apache Airflow](https://en.wikipedia.org/wiki/Apache_Airflow) — DAG-based workflow management, Python-defined tasks, scheduled and event-triggered runs.
+- Prefect, docs read 24 November 2026. [Tasks](https://docs.prefect.io/v3/concepts/tasks) — tracked task state, retries, caching, timeouts, and state dependencies.
+- dbt Labs, docs read 24 November 2026. [Data tests](https://docs.getdbt.com/docs/build/data-tests) — SQL assertions that return failing rows, distinct from run state.
+- GitHub, docs read 24 November 2026. [Workflow syntax for GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax) — `on`, `jobs`, `steps`, and the `schedule` trigger.
+- IETF, 2022. [RFC 9110 §9.2.2 — Idempotent Methods](https://www.rfc-editor.org/rfc/rfc9110.html#section-9.2.2) — idempotency defined by intended effect.

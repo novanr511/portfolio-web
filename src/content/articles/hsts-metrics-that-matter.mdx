@@ -1,75 +1,81 @@
 ---
 title: "HSTS Metrics that Matter"
-description: "HSTS is a browser rule with a lifetime. Read what to measure, a worked deployment, and why the header cannot fix a broken certificate."
-date: 2026-11-18
+description: "HSTS metrics that change decisions are coverage, lifetime, scope, preload readiness, and a dated re-check after each deploy."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Security
-  - Web
-  - HTTP
-  - Measurement
+  - Technical SEO
+  - Evaluation
 ---
 
-<Lead>
-HSTS tells a browser to use HTTPS for a host, which makes downgrade attacks harder. The metric that matters is not whether the header was added but whether it is <Mark>present, correct, and intact on every response</Mark>, as MDN's HSTS reference explains the directive, as the OWASP ASVS material treats controls as something to verify, as [Security Headers Explained](/articles/security-headers-explained) treats a header set as a claim until checked.
-</Lead>
+An HSTS metric is useful only when it can change a deployment decision. Counting a header once on one hostname says little about what a browser will enforce next month; coverage, retention, scope and a record of re-checks say much more. The directive's syntax and the wider header family are covered in [Security Headers Explained](/articles/security-headers-explained), and certificate and redirect diagnosis in [HTTPS, TLS, and SEO](/articles/https-tls-and-seo-diagnose-certificates-and-redirects). This article starts after both: given a working HTTPS host, which measurements change what you do next?
 
-**Direct answer:**
+Four first-hand records fix the standard. On 22 November 2026 the [curation pass](/projects/seo-content-curation) reduced a 1,004-article templated archive to a curated set behind an allowlist and stated that the traffic outcome was not measured. The [RAG agent's `number_audit`](/projects/rag-research-agent) ran 193 checks with zero failures, read 18 November 2026, establishing consistency between prose and artifacts rather than validity. The [BTC monthly study](/projects/btc-monthly-ml) recorded 92.5% accuracy against a zero-parameter rule at 94.0% with Holm-adjusted *p* = 1.0 and made no tradability claim. On 22 November 2026 a `www` request here stopped at curl (60), returned HTTP/2 200 after a certificate reissue, then HTTP/2 308 to the apex ([TLS capture](/articles/https-tls-and-seo-diagnose-certificates-and-redirects)) — no upgrade rule could be observed until the handshake succeeded. [MDN's Strict-Transport-Security reference](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Strict-Transport-Security) defines the directives; it certifies no deployment. Every figure below is source-reported with a reading date or labelled ASSUMED or DERIVED.
 
-<KeyPoint>
-Measure HSTS by the presence and correctness of the header on real responses, its max-age and scope, and the absence of mixed content or certificate errors.
-</KeyPoint>
+> **Educational only.** The Bitcoin figures above come from a finished research study used here as an artifact for reasoning about evidence. This article names no security, claims no return, and reports no author position or tradable edge.
 
-MDN documents the directive, and OWASP ASVS provides the verification frame. The boundary: HSTS is defence in depth, not a fix for a broken certificate or mixed content, which the HTTPS-and-SEO article treats as separate diagnostics, as the publication standard forbids guaranteed security outcomes.
+## What do HSTS metrics actually measure?
 
-<Figure src="/images/articles/inline/hsts-metrics-that-matter-1.png" alt="A four-step flow: check presence, directives, scope and max-age, then mixed content." caption="Conceptual: the header cannot fix a broken certificate. A header on one endpoint is a partial control, which the first check reveals." />
+They measure whether a browser-visible rule was delivered and retained: which hostnames returned the header, with what `max-age` and scope, on which date, and whether the values survived a deploy. The header instructs future requests, so a count of configuration lines is a poor proxy for it.
 
-## The metrics
+MDN states that the header affects how a browser makes future requests rather than the response that carries it, and that each HTTPS response refreshes the stored expiry. RFC 6797 goes further: when a later response from a known HSTS host omits the header, the user agent keeps treating that host as HSTS until `max-age` expires. One capture therefore describes one visitor at one moment, not the whole audience. The metric is a property of delivered responses over time, which is why the record needs a hostname, a value and a date for each observation. A configuration file remains a claim about intent; the response is the evidence.
 
-**Presence on every response.** The header should appear on HTTPS responses, which MDN's reference describes, as the diagnostics article advises checking the actual response, as the observability article treats signals as evidence. A header on one endpoint only is a partial control, as [Security Headers Explained](/articles/security-headers-explained) advises for verification.
+## Which measurement changes a decision first?
 
-**max-age and scope.** <Mark>The lifetime and whether subdomains are included</Mark>, which MDN's reference explains, as the preload discussion treats a longer commitment, as the decision-memo article requires for a recorded judgement, as the risk-assessment article requires residual risk.
+Coverage on every hostname a reader can reach. Record the header from the apex and `www` separately, over HTTPS, with a date; a header present on one endpoint is a partial control. The 22 November 2026 `www` sequence shows why the layer has to be right before the count is taken.
 
-**Certificate validity.** A valid certificate must exist for HSTS to help, which the HTTPS-and-SEO article treats as a diagnostic, as the TLS discussion explains the protocol, as [Security Headers Explained](/articles/security-headers-explained) treats controls as separate.
+At curl (60) there was a transport error and no status line, so there was no response in which a header could appear. After reissue the same hostname returned HTTP/2 200, and only later did middleware add the 308 to the apex. MDN notes that each subdomain host should send the header itself even when a parent uses `includeSubDomains`, because a browser may contact the subdomain before it ever sees the parent. Coverage is therefore a set of hostnames, not a single flag. No security outcome was measured for this site's headers; the capture supports a statement about responses on 22 November 2026 and nothing beyond it.
 
-**No mixed content.** Pages that load resources over HTTP undermine the rule, which the HTTPS-and-SEO article advises diagnosing, as [Security Headers Explained](/articles/security-headers-explained) covers related browser rules, as the diagnostic article recommends for verification.
+## What does max-age actually commit you to?
 
-Three consequences follow. The header should be checked in production, as the diagnostics article advises, as the observability article treats signals as evidence. The max-age should be chosen deliberately, as MDN's reference advises, as the decision-memo article requires. And the result should be reviewed after an infrastructure change, as the monitoring article treats as a trigger.
+It commits the browser to remember the host for a stated number of seconds, refreshed on each response. A long value is a long commitment: if HTTPS later breaks, visitors who received it cannot click through the error. The preload service's staged ramp-up exists to test that commitment before it grows.
 
-## A worked deployment
+MDN describes the refresh precisely — each receipt adds `max-age` to the current time, so a fixed value keeps pushing expiry forward, and a missing header leaves the previous policy in force until it lapses. Setting `max-age=0` is the documented way to expire a policy, and it only takes effect once a secure request delivers it. The [preload service's deployment recommendation](https://hstspreload.org/#submission-requirements) gives staged values of 5 minutes, 1 week and 1 month, with broken-page checks and metric monitoring at each stage and a full wait before advancing. Those durations are source-reported, not measured here. An ASSUMED value of `max-age=31536000` is DERIVED from MDN's example as roughly one year.
 
-The following is hypothetical and illustrative. A site enables HSTS with a long max-age after checking its HTTPS setup.
+## Does includeSubDomains widen a metric or a risk?
 
-Three checks decide whether the deployment is sound. First, do all endpoints return the header on HTTPS responses, as MDN's reference requires, with verification from actual responses, as the diagnostics article advises? Second, is the max-age and subdomain scope appropriate, as MDN's reference explains, with a recorded decision, as the decision-memo article requires, as the risk article requires residual risk? Third, are certificates valid and free of mixed content, as the HTTPS-and-SEO article advises, as [Security Headers Explained](/articles/security-headers-explained) treats related controls?
+It widens both. The directive applies the policy to every subdomain, so coverage becomes a scope question: a single host still on HTTP sits inside a rule that now forces HTTPS. The preload service requires all subdomains over HTTPS before submission, including internal names and `www` when a DNS record exists.
 
-Three conclusions follow.
+RFC 6797 treats the implications of `includeSubDomains` as a deployment consideration rather than a strength setting, and MDN notes that browsers store policies for each hostname independently. A parent's header can cover a child without the child sending one of its own, which makes a hostname-level capture the only way to see actual coverage. The lockout risk is neutral and structural: a subdomain that cannot serve HTTPS becomes unreachable for visitors holding the cached rule, and removing a long-lived policy takes time to propagate. That is a reason to inventory subdomains before widening scope, not a reason to avoid the directive. The 22 November 2026 `www` failure is the concrete case — the name was missing from the certificate, and the handshake ended before any header mattered.
 
-<Trap>
-A header on one endpoint is a partial control, which the first check reveals.
-</Trap>
+## When is a site ready for preload?
 
-<Mark>A long max-age is a commitment</Mark>, as MDN's reference advises, as the decision-memo article requires. And the deployment should be reviewed, as the monitoring article advises, as the verification article recommends for evidence.
+When the requirements have been verified on real responses, not inferred from configuration: a valid certificate, an HTTP-to-HTTPS redirect on the same host, every subdomain over HTTPS, and a base-domain header with `max-age` of at least 31536000, `includeSubDomains` and `preload`. The `www` failure above would have failed that check.
 
-## What HSTS metrics cannot do
+The preload service states that the redirect itself must carry the HSTS header, that new entries are hardcoded into Chromium and can take months to reach stable, and that inclusion cannot easily be undone. It also advises against adding the `preload` directive by default in tooling, because operators have landed on the list without discovering that a subdomain could not support HTTPS; removal is described as slow and painful. The directive is a request for inclusion, not inclusion itself — submission is a separate step. MDN adds that preloading addresses the first-visit gap: until a browser has received the header once, an initial HTTP request remains exposed. These are source-reported requirements, not results observed on this site.
 
-They cannot prove security, which the publication standard forbids claiming, as the risk-assessment article requires residual risk, as [Security Headers Explained](/articles/security-headers-explained) treats headers as defence in depth. They do not fix an invalid certificate, which the HTTPS-and-SEO article treats as a separate diagnostic, as the TLS discussion explains. And they cannot remove the need for other controls, which the OWASP ASVS material treats as a set, as [Security Headers Explained](/articles/security-headers-explained) argues for a defined boundary.
+## How do you keep HSTS observable after a deploy?
 
-<PullQuote>
-The counterargument that enabling HSTS solves HTTPS is fair about downgrade protection and incomplete about certificates and mixed content, which the worked deployment shows, as the HTTPS-and-SEO article advises.
-</PullQuote>
+By storing dated response captures per hostname and re-checking after infrastructure changes. RFC 6797 says a browser keeps treating a host as HSTS when a later response omits the header, until `max-age` expires — so a missing header can look harmless while new visitors are left uncovered.
 
-## A decision test
+The `number_audit` is a useful analogy for the check itself. Its 193 checks, read 18 November 2026, compared a written memo with retrieved artifacts and reported consistency; they could not tell whether the artifacts were right. A header checker likewise compares a deployed response with an intended rule and reports drift. It is not a security verdict. The curation pass of 22 November 2026 changed a publication default through an allowlist and recorded that the traffic outcome was not measured; that habit — state the structural fact, name the missing outcome — is what an observability record should copy. Store the status line, the header value, the hostname and the date, then repeat after a certificate, middleware or platform change. See [SEO Observability](/articles/seo-observability-turn-logs-and-checks-into-useful-alerts) for the wider practice of turning checks into alerts.
 
-1. Check the header on actual HTTPS responses, as MDN's reference and diagnostics advise.
-2. Verify max-age and subdomain scope, as MDN's reference explains.
-3. Confirm valid certificates, as the HTTPS-and-SEO article advises.
-4. Check for mixed content, as the HTTPS-and-SEO article recommends.
-5. Verify related headers, as [Security Headers Explained](/articles/security-headers-explained) advises.
-6. Record the decision and residual risk, as the decision-memo and risk articles require.
-7. Review after an infrastructure change, as the monitoring article advises.
+## What can an HSTS metric never prove?
 
-For the directive, see [MDN HSTS](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Strict-Transport-Security); for the related controls, see [Security Headers Explained](/articles/security-headers-explained).
+It cannot prove security. A valid header can coexist with a broken certificate, mixed content, or weak application logic; the directive acts in the browser after the response is sent. No security outcome was measured for this site, so the honest claim stops at what a dated response contains.
+
+RFC 6797 names phishing and malware as threats the mechanism does not address, and describes a bootstrap gap before the first secure visit. The certificate failure here is the same boundary from the other side: with curl (60), the client never reached the stage where a server could send any header, so no HSTS measurement existed. The BTC study supplies the statistical version of the same warning. A 92.5% figure looks decisive until a zero-parameter rule reaches 94.0% with Holm-adjusted *p* = 1.0; a headline value without its comparator and information set is not evidence. A header count deserves the same treatment — attach the hostname, the date and the limits, and refuse to promote a green check into a security claim.
+
+## What decision do these metrics support?
+
+They support a staged decision: which hostnames to cover, how long to retain the rule, whether to widen scope, and when to submit for preload. Record each measurement with its date, re-check after changes, and name the controls that remain outside the header.
+
+The protocol follows the order the evidence supports.
+
+1. Capture the header from each hostname over HTTPS, with the date and status line.
+2. Read `max-age` and scope from the response rather than from configuration.
+3. Ramp the lifetime in stages, checking for breakage and waiting out each stage.
+4. Inventory every subdomain before enabling `includeSubDomains`.
+5. Treat preload as a long-lived commitment that needs its own verification and submission.
+6. Re-check after certificate, middleware or platform changes, and keep the older captures.
+7. State plainly which outcomes were not measured and which controls the header does not cover.
+
+Seven steps, one dated record per hostname, and a smaller claim than a security badge. The decision this supports is narrow and real: whether the browser rule that was intended is the browser rule that arrived, and whether the operators understand how long it will remain. That is the metric worth keeping.
 
 ## References & Further Reading
 
-- MDN Web Docs, 2026. [Strict-Transport-Security header - HTTP | MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Strict-Transport-Security) — Reference for the HSTS response header and its security effect.
-- OWASP Foundation, 2026. [OWASP Application Security Verification Standard](https://owasp.org/www-project-application-security-verification-standard/) — A verification framework for web application security controls.
+- MDN Web Docs. [Strict-Transport-Security header](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Strict-Transport-Security) — source-reported syntax, refresh behaviour, first-visit gap and preload note; checked 24 November 2026.
+- IETF, November 2012. [RFC 6797, HTTP Strict Transport Security](https://www.rfc-editor.org/rfc/rfc6797.html#section-5) — mechanism, subdomain implications and the rule for missing headers; deep section link.
+- Chromium / hstspreload.org. [HSTS Preload List Submission — requirements](https://hstspreload.org/#submission-requirements) — staged ramp-up values, submission requirements and removal caveats.
+- OWASP. [HTTP Strict Transport Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Strict_Transport_Security_Cheat_Sheet.html) — deployment problems and browser-support caveats collected in one reference.
+- novanr511, 2026. [BTC monthly study reproduction package](https://github.com/novanr511/btc-monthly-close-prediction) — figures read 18 November 2026, including the 92.5%/94.0% comparison and Holm-adjusted *p* = 1.0.

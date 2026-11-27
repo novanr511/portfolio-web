@@ -1,87 +1,70 @@
 ---
 title: "How to Get INP Optimization Right"
-description: "INP measures the delay from a user interaction to the next paint. Learn what web.dev defines, a field-data example, and why a lab score cannot prove responsiveness."
+description: "INP is interaction-to-next-paint, not 'optimize JavaScript'. Diagnose long tasks, event handlers and rendering, then remeasure field data."
 date: 2026-11-18
+updated: 2026-11-22
 tags:
-  - Technology
-  - Measurement
   - Web Performance
-  - Verified
+  - Technical SEO
+  - Evaluation
 ---
 
-<Lead>
-INP is reported as a single responsiveness score, yet users experience delays one interaction at a time. web.dev documents what the metric measures and how Web Vitals frames thresholds. The real problem is moving from an aggregate number to a specific interaction that a team can actually fix.
-</Lead>
+INP measures the time from an interaction to the next painted frame, reported at a percentile of real sessions. Optimizing it means finding the specific interaction with the slow tail — usually a long task on the main thread — and removing that work. Broad advice to "optimize JavaScript" skips the diagnosis and usually changes the wrong code.
 
-**Direct answer:**
+## What does interaction-to-next-paint actually measure?
 
-<KeyPoint>
-INP measures the time from a user interaction to the next rendered frame, summarized across interactions on a page.
-</KeyPoint>
+An interaction starts with an input event — a click, a tap, or a keypress — and ends when the browser paints the frame that confirms the result. Three spans sit between those points. Input delay is the wait while the main thread finishes whatever it was doing. Processing duration is the event handler, its state changes, and the DOM updates it makes. Presentation delay is the style, layout and paint work needed to show the result.
 
-web.dev defines it as a responsiveness metric and Web Vitals sets how thresholds are reported. The number describes experienced latency, not the cause of a slow interaction.
+That split matters because a single INP value can come from three unrelated causes. A handler that waits behind a long task, a handler that does too much synchronous work, and a handler that triggers an expensive reflow all produce the same symptom. Only a trace of the worst interaction tells you which span to attack.
 
-**Delta:** This article adds a claim-status table and a field-to-fix mapping beyond the sources: it maps an INP observation to a diagnostic decision, with claim status explicit.
+INP replaced First Input Delay in March 2024. FID sampled the delay before the first handler ran and ignored what happened afterwards; INP considers interactions across a visit and reports a representative slow one. The implication for diagnosis is that the interaction you care about is rarely the first one, and it may not be the one a scripted test performs.
 
-## The mechanism
+## Why doesn't a lab score settle INP?
 
-web.dev defines Interaction to Next Paint, or INP, as a metric that assesses a page's responsiveness to user interactions. Rather than sampling a single event, it observes the latency of interactions across a visit and reports a representative value. The interactions considered include clicks, taps, and keyboard input, and the measurement runs from the input event until the next frame is painted. This makes INP a user-facing measure: it reflects what a person waits for after acting, not how busy a server was.
+A lab tool runs a fixed script under controlled conditions. It clicks the elements it was told to click, on a machine and network chosen by the runner. Field data records what real visitors did, on their devices, in the middle of their own tasks. Those are different populations of interactions, so a passing lab score cannot rule out a poor field INP.
 
-<Figure src="/images/articles/inline/how-to-get-inp-optimization-right-1.png" alt="A five-step flow: a field interaction contributes to the INP percentile, the distribution is broken down by element, the slow work is traced to the main thread, then a fix is applied and remeasured." caption="Conceptual: INP is a starting question, not a diagnosis of the slow interaction." />
+This is not a claim that lab tools are useless. They are the fastest way to reproduce a suspected long task once field data has named the element. The sequence is field first, lab second: use the aggregate to find which interaction is slow, then replay it locally while watching the Performance panel. Reversing that order produces a lot of careful optimisation of interactions nobody actually performs.
 
-Web Vitals is a Google initiative that consolidates guidance on page quality, and it groups the core metrics that web.dev recommends tracking. Under this framing, INP is reported at a percentile of the observed distribution, which means a small share of slow interactions still affects the score. A practical consequence is that optimizing the average interaction is not enough. A page can <Mark>feel responsive in most cases and still receive a poor INP</Mark> because a few interactions are slow. Teams therefore need the distribution, not just the headline number.
+A related trap is reporting only the headline number. A percentile summarises a distribution, so a page can feel fine in most interactions and still have a slow tail. The useful question is which element and which event type produce that tail, not whether one test passed.
 
-The metric also separates cause from symptom. web.dev documents what is measured, but a high INP is a signal that something happened during input handling, rendering, or script execution. The same score can arise from long JavaScript tasks, from expensive style and layout work, or from a slow paint. Because the sources describe the measurement rather than the remedy, choosing a fix is an inference. The mechanism is a chain: an interaction is delayed, the delay is aggregated into INP, and a team must then locate the specific work that caused it.
+## How do I find the slow interaction?
 
-That chain has a practical implication for tooling. Field data captures the interactions real users perform, while lab tools replay a fixed script and cannot reproduce every delay. web.dev distinguishes the observed experience from controlled measurement, so a number from one source is not interchangeable with the other. A team that treats a lab score as <Mark>a substitute for field INP</Mark> will miss the slow interactions that only appear under real conditions. The useful question is which interactions are slow, not whether a single test passed.
+Start with the breakdown, not the fix. Field tooling that groups INP by interaction type and element narrows the search to a control and an event. Once you have a candidate, record a Performance trace of that exact interaction and look for long tasks — main-thread work that runs for more than about 50 ms and cannot be interrupted to acknowledge input.
 
-## A worked example
+From there the remedies are concrete. Split the handler so that the visual acknowledgement happens first and the remaining work is yielded, using `scheduler.yield()` where supported and a `setTimeout` fallback otherwise. Debounce expensive input handling so that keystrokes do not each trigger a full pass. Separate DOM reads from DOM writes to avoid synchronous layout, and move work that does not affect the next frame to a later task or a worker.
 
-The following is hypothetical and illustrative. A team sees a page with a high field INP and assumes a third-party script is to blame. Three checks guide the investigation. First, the team confirms the score comes from field interactions rather than a lab replay, so the delays are ones users actually experienced. Second, it breaks the distribution down by interaction type and element, looking for whether taps on one control account for the slow tail. Third, it traces the worst interactions to main-thread work, distinguishing script execution from rendering. The checks show that <Mark>a single filter control triggers a long task</Mark>, not the third-party script. The team optimizes that handler and remeasures. The numbers are hypothetical; the diagnostic method is the contribution.
+One boundary is worth stating plainly: responding quickly is not the same as completing the task. Showing an immediate pressed state and then finishing the work in a later task is usually better than blocking the button until everything is done, but a handler that acknowledges an action it never completes is a different kind of bug. Keep the visual response honest about what has happened.
 
-## Evidence status
+There is no legitimate reason to shorten work purely to move a number while degrading the interaction. Treat the metric as a signal about user-perceived delay, not as a target to satisfy in isolation.
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| INP assesses responsiveness from interaction to next paint | `source-reported` | web.dev, INP | 2026-11-18 | Metric definition revised |
-| Web Vitals reports core metrics including INP at a percentile | `source-reported` | web.dev, Web Vitals | 2026-11-18 | Thresholds or reporting changed |
-| Map a high INP to a specific interaction and fix | `inferred` | Derived from the sources | 2026-11-18 | Diagnostic tooling or app changes |
+## Where does main-thread contention come from in a real build?
 
-The first two rows restate definitions published by web.dev and can be verified against the source pages. The third row is an inference, because the sources define the metric but do not prescribe a diagnostic sequence. Recheck the source rows if the metric definition or reporting thresholds change, and recheck the inferred row when the application or the available diagnostic tools change.
+Third-party tags are the usual suspects, but a first-party handler is often the actual culprit. A filter control that re-renders a large list on every click can produce a long task without any third party involved. That is why attribution by element comes before attribution by vendor.
 
-## What it cannot do
+The codebase behind this site makes a few sequencing choices worth noting, though they are not evidence of any measured INP result. The root layout loads Google Tag Manager with `afterInteractive` strategy, so the tag script does not execute during the initial HTML parse or compete with first paint. The theme preference script is inline in the head and applies the stored choice before paint, avoiding a flash of the wrong theme without a post-load style recalculation. Scroll reveals use `IntersectionObserver` and are gated on JavaScript being active and motion being allowed, with a `noscript` rule that keeps content visible — no polling loop runs just to watch an element.
 
-INP cannot identify what caused a slow interaction. It reports that a delay occurred and how large it was, but the sources describe the metric rather than the mechanism behind any given score. A high value is compatible with long JavaScript tasks, with layout and style recalculation, or with a paint that waited on the main thread. The metric narrows the search to interactions without naming the culprit. A team that treats INP as a diagnosis will waste time applying fixes that do not address the actual source of the delay.
+In the custom WordPress theme built for this portfolio, the collections carousel is a small vanilla-JavaScript scroll controller rather than a framework bundle, and asset versions are derived from `filemtime()`. Those are implementation details that reduce unnecessary work on the page; they are not a claim that this site passes any threshold.
 
-The hidden cost is the effort spent chasing the wrong signal. Field data is noisy, and a single poor score can reflect a small number of users on slow devices or a specific interaction pattern. Optimizing against that noise can lead to changes that help the measured tail but do little for typical users. There is also a cost to chasing the metric itself: shortening work to improve a number can degrade functionality or accessibility if the interaction is made to respond before it is complete. The sources do not discuss these trade-offs, so they remain inferences.
+The more general point is that main-thread budget is spent by design decisions made long before a performance audit. Choosing when a script executes and how much work an event handler performs is part of building the feature, not a later cleanup pass.
 
-<Trap>
-The main failure mode is confusing lab and field results.
-</Trap>
+## How do I verify the fix?
 
-A lab test runs a fixed sequence under controlled conditions and will not reproduce the interactions that real users perform. web.dev separates these measurement contexts, but teams often cite a passing lab score as evidence that responsiveness is solved. When field INP stays high, the lab result becomes a misleading comfort. A related failure is reporting only the aggregate, which hides the specific element or interaction that produces the slow tail. The number can look acceptable while one control remains painful to use.
+Change the named cause, then go back to the same measurement that found it. If the slow tail came from one handler, replay that interaction in the lab to confirm the long task is gone, then wait for field data to show the distribution moved. A lab win without a field change is a hypothesis still waiting for evidence.
 
-There is a boundary around what web performance data covers. INP describes interactions on pages that are instrumented and observed; it says nothing about why a user hesitated, what they intended, or whether the page achieved a business outcome. A fast interaction on a confusing flow is still a poor experience, and the metric will not reveal that. It also cannot rank improvements by value, since it treats all interactions alike. Deciding which delays are worth fixing requires judgment that the metric does not supply.
+Record four things for each attempt: the element and event you targeted, the cause you identified, the change you made, and the field observation after release. That record matters because field INP moves for reasons unrelated to your change — a release, a traffic mix shift, or a new third-party script. Without a record, the next regression is a fresh investigation rather than a check against a known cause.
 
-Because both the application and the metric's reporting evolve, responsiveness work needs periodic review. Field data should be rechecked after releases, since new code can introduce long tasks that were not present before. Thresholds and definition details should be verified against web.dev when the sources change. A record of which interactions were fixed, and how the field distribution moved, makes the work auditable. Without that record, a team can regress to a slow state and only notice when users complain.
+Re-check after releases, since new code can introduce long tasks that were not there before. INP is a useful starting question, not a verdict: it tells you that some interaction was slow and how slow, but the cause still has to be located. The [Core Web Vitals decision tree](/articles/core-web-vitals-diagnose-lcp-inp-cls) places INP alongside loading and stability, and [what INP actually measures](/articles/what-inp-optimization-actually-measures) covers the metric definition in more depth.
 
-<PullQuote>
-The counterargument that a single score is fair for tracking progress over time is reasonable for trend detection and incomplete for diagnosis, since an aggregate cannot show which interaction needs fixing.
-</PullQuote>
+## What can INP not tell me?
 
-## A decision test
+It cannot explain why a visitor hesitated, whether the interaction achieved what they wanted, or which delay is worth fixing first. All interactions count alike, so a painfully slow control used by a handful of people can dominate the score, while a fast but confusing flow looks healthy. Judgment about value sits outside the metric.
 
-1. Confirm the INP value comes from field data, not a lab replay.
-2. Break the distribution down by interaction type and element.
-3. Identify which interactions produce the slow tail.
-4. Trace those interactions to main-thread work or rendering.
-5. Form a hypothesis about the specific cause, not the metric.
-6. Apply the smallest change that addresses that cause.
-7. Remeasure field INP and record the interaction and outcome.
-
-INP is most useful as a starting question rather than a verdict. The test moves from an aggregate score to a named interaction and a recorded fix, so responsiveness work can be checked rather than asserted. For further reading, see [Data Quality in Practice](/articles/data-quality-in-practice).
+It also cannot separate causes on its own. A high value is compatible with a blocked main thread, an expensive handler, and a paint that waited on layout. The metric narrows the search to interactions and gives them a magnitude; the trace supplies the mechanism. Treating the number as a diagnosis is the mistake this whole protocol is designed to avoid.
 
 ## References & Further Reading
 
-- web.dev, 2026. [Interaction to Next Paint (INP) - web.dev](https://web.dev/articles/inp?hl=en) — Core Web Vitals metric for interaction responsiveness.
-- web.dev, 2026. [Web Vitals](https://web.dev/articles/vitals) — The Core Web Vitals thresholds and what each metric measures.
+- web.dev, [Interaction to Next Paint (INP)](https://web.dev/articles/inp) — the official metric definition and reporting behaviour.
+- web.dev, [Optimize Interaction to Next Paint](https://web.dev/articles/optimize-inp) — techniques for reducing input delay, processing and presentation delay.
+- web.dev, [Long tasks](https://web.dev/articles/long-tasks) — what makes a task long and why it blocks input.
+- MDN Web Docs, [Scheduler.yield()](https://developer.mozilla.org/en-US/docs/Web/API/Scheduler/yield) — the API for yielding back to the main thread.
+- Chrome for Developers, [Chrome User Experience Report](https://developer.chrome.com/docs/crux) — the field-data source used to find slow interactions.

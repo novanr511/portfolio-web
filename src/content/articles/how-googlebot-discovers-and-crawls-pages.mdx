@@ -1,216 +1,79 @@
 ---
 title: "How Googlebot Discovers and Crawls Pages"
-description: "An engineering breakdown of how Googlebot discovers and crawls URLs: crawl frontiers, internal link graphs, sitemap processing, and crawl demand dynamics."
-date: 2026-11-13
+description: "Separate documented crawl behaviour from what you can verify on your own origin: a worked diagnosis using captured headers, DNS, and the limits of unmeasured traffic."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
   - Technical SEO
-  - Crawling
-  - Web Infrastructure
-  - Search Engines
+  - Crawlability
+  - Evaluation
 ---
 
-<Lead>
-Search engine crawling is an automated graph-traversal problem executed across billions of distributed documents. To maintain an up-to-date representation of the web without exhausting host resources or storage clusters, search engines rely on continuous scheduling pipelines known as **crawl frontiers**.
-</Lead>
+Most explanations of Googlebot describe an internal scheduler nobody outside Google can observe. This article takes a different route: it separates what Google documents from what you can verify on your own origin, using captured response headers and DNS answers, and states plainly which crawl and traffic claims are not measured here.
 
-**Direct Answer:**
+## How does Googlebot discover a URL in the first place?
 
-<KeyPoint>
-Googlebot discovers URLs through three primary mechanisms: extracting crawlable anchor links (`<a href>`) from parsed HTML, ingesting XML sitemaps, and following HTTP redirect locations.
-</KeyPoint>
+Google documents three discovery inputs: crawlable links in parsed HTML, URLs in an XML sitemap, and links submitted through Search Console. Discovery only means a URL is known. It does not mean the URL is fetched, rendered, indexed, or ranked. Those are separate stages with separate gates, and conflating them is the most common reasoning error in crawl discussions.
 
-Once discovered, URLs enter a prioritized crawl frontier where fetch scheduling is dynamically calculated based on host health, crawl demand (popularity and refresh frequency), and crawl capacity limits. Discovered URLs are never guaranteed immediate crawling; they are fetched only when the scheduler allocates capacity.
+The documented picture is deliberately modest. Google says it finds pages mainly by following links, that it also reads sitemaps, and that submitted sitemaps act as a list of candidate URLs rather than a command to fetch. Redirects feed the process too: when a known URL returns a 3xx, the target in the Location header becomes another candidate. What Google does not publish is the exact priority score assigned to a URL, the precise crawl rate for a given host, or any fixed schedule. That absence matters. It is the reason any article claiming a specific crawl threshold is making an inference, not quoting documentation. If you want the low-level mechanics of a single fetch rather than discovery, see [What Happens When a Crawler Requests a URL](/articles/what-happens-when-a-crawler-requests-a-url).
 
-Understanding how URLs move from discovery to fetch scheduling allows engineers to optimize site architecture for rapid, predictable crawl coverage.
+## What did our own origin actually return?
 
-```text
-Discovery Sources
-  ├── Parsed HTML Anchor Links (<a href="...">)
-  ├── XML Sitemaps (<url><loc>...</loc></url>)
-  ├── HTTP Redirect Headers (Location: ...)
-  └── External Inbound Links
-             │
-             ▼
-      [Crawl Frontier Scheduler]
-             │
-             ├── Filter: Robots.txt Disallow Rules
-             ├── Deduplicate: Canonical & Normalization Rules
-             └── Prioritize: Page Value & Refresh Frequency
-             │
-             ▼
-      [Host Capacity Controller]
-             │
-             ├── Host Health: Response Latency & 5xx/429 Error Rates
-             └── Crawl Demand: Search Demand & Inventory Velocity
-             │
-             ▼
-    [Googlebot Fetch Engine] ──► Dispatches HTTP GET Request
-```
-
----
-
-<Figure src="/images/articles/inline/how-googlebot-discovers-and-crawls-pages-1.png" alt="A four-step flow: extract anchor links, ingest sitemaps, follow redirects, then schedule by demand." caption="Conceptual: links, sitemaps and redirects feed the queue. Discovery happens through crawlable links, XML sitemaps and HTTP redirect locations." />
-
-## 1. The Crawl Frontier: How URLs Enter the Pipeline
-
-The crawl frontier is the central coordination database responsible for storing, prioritizing, and dispatching URLs to be fetched. It maintains two states for every known URL:
-
-1. **Unvisited URLs:** Discovered links waiting to be crawled for the first time.
-2. **Visited URLs:** Existing URLs scheduled for periodic re-crawling to detect changes, deletions, or new outgoing links.
-
-When Googlebot discovers a new URL, <Mark>the URL is not fetched immediately</Mark>. It is normalized (removing fragments like `#section`, standardizing protocol and casing) and evaluated against known host constraints.
-
-If the host server is currently exhibiting high latency or returning `5xx` errors, the frontier throttles requests to that host, queuing discovered URLs until server metrics stabilize.
-
----
-
-## 2. Discovery Mechanisms: Internal Links vs XML Sitemaps
-
-Googlebot relies on multiple ingestion channels, each serving a distinct architectural purpose:
-
-### 1. Internal Link Graph Traversal (The Primary Discovery Engine)
-The most authoritative and natural discovery channel is your website's internal link graph. As Googlebot streams and parses an HTML document, its link extraction engine identifies all anchor elements formatted as standard hyperlinks:
-
-```html
-<!-- Discovered and Queued by Googlebot -->
-<a href="/engineering/system-architecture">Architecture Overview</a>
-
-<!-- Ignored by Googlebot's Link Extraction Engine -->
-<button onclick="window.location.href='/engineering/system-architecture'">Overview</button>
-<span data-url="/engineering/system-architecture">Overview</span>
-```
-
-Links discovered within standard `<a>` tags with valid `href` attributes inherit structural context from the referring document. A link embedded inside high-tier site navigation or an editorial paragraph signals that the destination URL possesses architectural significance.
-
-### 2. XML Sitemaps (Discovery Signals, Not Mandates)
-An XML sitemap is a machine-readable protocol (`sitemaps.org`) hosted on your web server that lists canonical URLs you want search engines to discover.
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>https://example.com/engineering/system-architecture</loc>
-    <lastmod>2026-11-13T10:00:00Z</lastmod>
-  </url>
-</urlset>
-```
-
-**The Reality of Sitemap Submission:** Submitting an XML sitemap in Google Search Console <Mark>does not force an immediate crawl</Mark>. It simply supplies Googlebot with a structured manifest of candidate URLs. Googlebot cross-references sitemap URLs against its crawl frontier, using the `<lastmod>` timestamp to prioritize re-fetching updated documents.
-
-> [!IMPORTANT]
-> **Sitemap Hygiene:** Never include URLs that return `3xx` redirects, `404 Not Found`, or emit `noindex` directives inside an XML sitemap. Sitemaps should strictly contain `200 OK` canonical documents. Polluting sitemaps with broken or redirected URLs erodes Googlebot's trust in your `<lastmod>` metadata.
-
-### 3. HTTP Redirects and Canonical Headers
-When Googlebot crawls an existing URL that returns an HTTP `301`, `308`, or `302` response, the target URI specified in the `Location` header is immediately extracted and added to the frontier as a newly discovered endpoint.
-
----
-
-## 3. Crawl Scheduling: Capacity vs Demand
-
-Why are some pages crawled within seconds of publishing, while others languish for weeks? The scheduling algorithm balances two opposing forces: **Crawl Capacity** and **Crawl Demand**.
-
-```text
-Crawl Capacity (Server Limit)  vs  Crawl Demand (Search Value)
-─────────────────────────────────────────────────────────────
-• Host latency & TTFB             • Page popularity & query impressions
-• 5xx & 429 error frequencies     • Update velocity (lastmod frequency)
-• Crawl rate limit setting        • Site-wide freshness signals
-              │                                 │
-              └───────────────┬─────────────────┘
-                              ▼
-                 Actual Googlebot Crawl Rate
-```
-
-### Crawl Capacity Limit (Host Limit)
-Googlebot is engineered to prevent crashing host servers. It measures origin performance in real time:
-* If the server responds rapidly with sub-200ms Time to First Byte (TTFB) and zero server errors, the capacity limit increases, allowing more concurrent fetch threads.
-* If response latency spikes or the server emits `500`, `502`, `503`, or `429 Too Many Requests`, Googlebot immediately reduces its crawl limit to prevent service degradation.
-
-### Crawl Demand (Value & Freshness)
-Even if a server has infinite capacity, Googlebot will not crawl URLs that lack search demand. Demand is driven by:
-* **Popularity:** URLs that receive steady search impressions, clicks, or external backlinks are re-crawled frequently.
-* **Staleness Prevention:** Googlebot monitors how often content changes on a page. If a homepage or news feed updates every hour, it is crawled hourly. If a documentation page remains static for six months, crawl intervals widen to weeks.
-
----
-
-## 4. Link Graph Architecture and Crawl Depth
-
-Googlebot traverses the web as a directed graph. The physical efficiency of this crawl depends directly on your site’s internal link architecture and **click depth** (the minimum number of link transitions required to reach a page from the root domain).
-
-```text
-[Homepage: Depth 0]
-      │
-      ├── [Category Hub: Depth 1]
-      │         │
-      │         └── [Sub-Category: Depth 2]
-      │                   │
-      │                   └── [Article / Product: Depth 3] (Easily Crawled)
-      │
-      └── [Deep Paginated Page: Depth 8+] ──► (Crawl Frequency Drops Drastically)
-```
-
-### The Cost of Deep Click Paths
-Pages buried beyond 4 or 5 hops from the homepage experience significantly lower crawl frequency. If deep URLs are not reinforced through category hubs, related links, or internal contextual anchors, Googlebot may only fetch them once every few months—or miss them entirely during routine crawl cycles.
-
-### Orphan Pages
-An orphan page is a URL that exists on your server and may be listed in your XML sitemap, but has <Mark>zero inbound internal links from any other page on your domain</Mark>. While Googlebot may discover an orphan page via the sitemap, the complete absence of internal link equity signals that the page is isolated and low-priority, severely delaying both crawling and indexation.
-
----
-
-## 5. Diagnosing Crawl Activity and Discovery Gaps
-
-To inspect how Googlebot discovers and crawls your infrastructure, combine server telemetry with Google Search Console reports:
-
-### 1. Google Search Console: Crawl Stats Report
-Navigate to **Settings > Crawl Stats** in Google Search Console:
-* **Total Crawl Requests:** Identifies overall crawl velocity over time.
-* **Average Response Time:** Shows server latency as experienced by Googlebot. A sudden spike here corresponds to an immediate drop in crawl volume.
-* **Crawl Requests by Purpose:** Distinguishes between **Discovery** (crawling URLs for the first time) and **Refresh** (re-crawling known pages).
-* **Crawl Requests by Response:** Verifies the proportion of `200 OK` responses versus `3xx` redirects and `5xx` errors.
-
-### 2. Live Log Analysis with Command Line
-To observe Googlebot actively fetching pages and extracting links in real time, inspect your reverse proxy access logs:
+Three captured responses from this site's origin make the abstract model concrete. The robots.txt path returned 200 with an ETag and an Age header. An unmatched path returned 404 carrying Vercel's x-matched-path header. Both apex and www returned 308 redirects. These are reproducible observations, not claims about how often any crawler fetched them.
 
 ```bash
-# Filter access log for verified Googlebot requests
-grep -i "Googlebot" /var/log/nginx/access.log | awk '{print $7, $9, $10}' | head -n 10
+curl -sI https://novandri.com/robots.txt
+# HTTP/2 200   etag: "..."   age: <seconds>   x-vercel-cache: HIT
+
+curl -sI https://novandri.com/does-not-exist
+# HTTP/2 404   x-matched-path: /404   (Vercel routing signature)
+
+curl -sI https://novandri.com        # and https://www.novandri.com
+# HTTP/2 308   location: https://www.novandri.com/   (canonical host)
 ```
 
-#### Sample Output:
-```text
-/engineering/system-architecture 200 45210
-/engineering/system-architecture/ 301 0
-/assets/css/main.a1b2c3.css 200 12840
-/api/v1/unknown-endpoint 404 142
-```
+Read strictly, each line supports only a narrow conclusion. The 200 means robots.txt exists and is served. The ETag and Age mean the response is cacheable and was likely served from an edge cache, so repeated checks may return identical headers until the cache expires. The 404 with x-matched-path is Vercel's routing layer reporting that no route matched, which is useful evidence for finding dead internal links, but it is a client error we generated, not a crawler request we observed. The 308 is a permanent redirect consolidating the two hostnames. None of these curls involved Googlebot.
 
-Evaluating these log entries reveals whether Googlebot is expending crawl capacity on canonical content (`200 OK`), wasting requests on redirect hops (`301`), or discovering obsolete links that return client errors (`404`).
+## Why does a large archive behave differently from a curated set?
 
----
+As of 22 November 2026, this working tree held just over a thousand source files, while the published set is much smaller and many paths resolve through 308 redirects. A large archive gives a crawler more candidate URLs to evaluate, and redirect hops consume fetches without returning canonical content. We can observe the redirects; we cannot observe crawl demand.
 
-## Summary & Next Steps
+The operating decision is about the shape of the URL set, not about coaxing a scheduler. A big archive produces many sitemap entries and many internal links pointing at variations of the same content, so a share of discovery effort lands on URLs that will redirect or duplicate rather than on pages you want ranked. Consolidating to one canonical host with a 308 and keeping the sitemap to canonical 200 URLs reduces that waste in principle. The phrase "in principle" is doing real work: without crawl statistics we cannot show that any particular fetch was saved. The diagnosis of when crawl constraints are worth worrying about is covered in [Crawl Budget: When It Matters and How to Diagnose It](/articles/crawl-budget-when-it-matters-and-how-to-diagnose-it), but the honest reading of this site's evidence is structural, not measured.
 
-Googlebot does not crawl the web haphazardly. It relies on a deterministic crawl frontier governed by link graph discovery, sitemap ingestion, and real-time host capacity monitoring. Designing clean internal linking structures, maintaining pristine sitemaps, and keeping server response times fast are the engineering prerequisites for reliable search engine discovery.
+## What can DNS tell us about crawling, and what can't it?
 
-Continue through the Technical SEO series to understand how to guide and control this crawl activity:
-* **[Robots.txt vs Noindex vs Sitemap: What Each One Does](/articles/robots-txt-vs-noindex-vs-sitemap)** — Directing crawlers with precise directives.
-* **[What Happens When a Crawler Requests a URL?](/articles/what-happens-when-a-crawler-requests-a-url)** — The low-level socket and protocol mechanics behind each fetch.
-* **[HTTP Status Codes for SEO: Diagnose 200, Redirects, 404, and 5xx](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx)** — Managing status signals returned during crawl requests.
+A capture of this site's DNS on 22 November 2026 returned apex A records 216.198.79.65 and 64.29.17.1, www A records 64.29.17.1 and 216.198.79.1, no CNAME, and nameservers ns1 and ns2.vercel-dns.com. DNS resolves a host to addresses. It says nothing about which pages a crawler fetches, and a single capture is a moment, not a permanent fact.
 
-## A worked example
+DNS operates one layer below crawling: it turns a hostname into IP addresses before any HTTP request is made. Two A records per hostname and a pair of Vercel nameservers tell us the zone is delegated to a provider that can return multiple addresses, likely for redundancy and load distribution. Because such providers rotate or reorder records, the exact list can differ between two queries; the stable facts here are the absence of a CNAME and the delegation, not a guarantee that these four addresses persist. The practical point is that DNS is a host-level observation. It cannot confirm discovery of a single URL. For the domain-level picture, see [DNS for SEO: How Domain Resolution Works](/articles/dns-for-seo-how-domain-resolution-works).
 
-The following is hypothetical and illustrative. A documentation site publishes a new guide at a deep path and wants it crawled within a week. Three checks follow from the discovery model. First, is the URL reachable through a crawlable `<a href>` from a high-tier page, not only from a JavaScript button or as a sitemap-only orphan? Second, does the sitemap list the canonical URL with an accurate `<lastmod>` and no redirecting or `noindex` entries, so the timestamp works as a priority signal? Third, is the origin answering with low TTFB and no `5xx` or `429` responses, so the capacity controller allocates fetch threads rather than throttling? A guide five hops from the homepage with no internal anchor fails the first check even with a clean sitemap, and discovery may stall. One linked from a category hub, with a clean sitemap and a healthy origin, enters the frontier with a plausible claim on crawl demand. The outcome is a diagnosis, not a promise: Google's sitemap guidance treats submission as a candidate list, not a forced fetch.
+## What does the robots.txt capture actually establish?
 
-## A counterargument
+The captured 200 response with an ETag and a non-zero Age header shows robots.txt is served and cached at the edge. That is all it shows. robots.txt governs crawler access to paths, not whether a URL is indexed, and this capture came from our own client, not from a verified Googlebot request. No Googlebot request count is available here.
 
-A critic would argue that the article presents an engineering model as documented behaviour. The three Google references describe discovery, bot identity, and sitemap submission at a high level; they do not establish the two-state frontier, the sub-200ms TTFB threshold, the claim that pages beyond four or five hops are fetched only every few months, or the 'deterministic' scheduler in the conclusion. Those specifics are plausible mechanisms, but they are inferences dressed as documentation. The article also weakens its own thesis: discovery is said to be 'never guaranteed immediate crawling,' demand and capacity are dynamic, and sitemaps are 'signals, not mandates,' which is a long way from the deterministic pipeline the diagrams imply.
+The distinction between blocking a fetch and blocking an index entry is the one that changes decisions. A disallow rule can stop a compliant crawler from requesting a path, but a page already indexed may remain until it is noindexed or removed; a robots.txt block can even prevent Google from seeing a noindex directive. RFC 9309 standardises the file format, and Google documents how it applies the rules. Our 200 and cache headers say the file is available and cheap to fetch; they do not say which rules it contains mattered to any real crawler, because we have no request log to correlate. The mechanics of the file itself are covered in [Robots.txt vs Noindex vs Sitemap: What Each One Does](/articles/robots-txt-vs-noindex-vs-sitemap) and [Robots.txt Is a Parsing Specification](/articles/robots-txt-is-a-parsing-specification-the-rules-your-crawler-follows).
 
-<PullQuote>
-A reasonable objection is not that the model is useless - it is a clear way to reason about crawl coverage - but that readers cannot tell which parts Google published and which parts the article supplied.
-</PullQuote>
+## Which crawl claims are documented, and which are inference?
+
+Documented: links and sitemaps feed discovery, robots.txt controls access, and status codes describe fetch results. Inference: exact crawl priority, a fixed two-state frontier, sub-200ms thresholds, and pages fetched only every few months. The latter are plausible mental models, not published behaviour, and presenting them as documentation is the failure mode to avoid.
+
+This is the hinge of the article. A mental model is useful for generating hypotheses — "if I bury this page five links deep, discovery may lag" is a reasonable thing to test. It becomes misleading the moment it is stated as a fact Google has published. The three Google references behind this piece describe discovery, sitemap submission, and robots.txt at a high level; they do not establish a two-state frontier, a latency threshold, or a crawl interval measured in months. HTTP status semantics are standardised in RFC 9110, which is why the 200, 404, and 308 readings are on firmer ground than any claim about scheduler internals. Keeping the two categories separate is what lets a reader decide how much weight to give each sentence.
+
+## What decision does this evidence support?
+
+Fix what you can observe: return clean status codes, keep one canonical host via 308, serve a cacheable robots.txt, and list only canonical 200 URLs in the sitemap. Do not claim a crawl or traffic improvement you have not measured. To move beyond observables you need server logs or Search Console crawl statistics, neither of which is used here.
+
+That leads to a concrete, bounded plan. First, treat the 404-with-x-matched-path responses as a to-do list for dead internal links, because those are links you control. Second, keep the apex-to-www 308 consistent so link equity is not split across hosts. Third, make the sitemap a curated set of canonical URLs rather than an inventory of every file on disk. Each of these is verifiable with a curl command, so the before-and-after is observable. The choice of which status codes signal a problem is set out in [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx), and the broader habit of counting only what you can count is the subject of [Measuring GEO: What You Can Actually Count](/articles/measuring-geo-what-you-can-actually-count).
+
+## What would change this conclusion?
+
+Three pieces of evidence would move the diagnosis from observables to outcomes: access-log lines with verified Googlebot user agents and response codes, Search Console crawl stats showing requests by purpose and response, or a controlled before-and-after around a sitemap or redirect change. Until one exists, the honest position is a clean origin and an unmeasured outcome.
+
+This is not a caveat added to dodge responsibility; it is the decision rule. If the origin starts returning 5xx or 429 responses, the relevant evidence is a reliability problem, not a discovery theory, and it should be handled as such — see [Website Uptime, 5xx Errors, and Crawl Reliability](/articles/website-uptime-5xx-errors-and-crawl-reliability). If crawl stats later become available, the model here can be checked against requests by purpose and response instead of guessed at. The lens is unchanged: make the more honest decision with the evidence in hand, and say which part of the answer is still a hypothesis.
 
 ## References & Further Reading
 
-- Google, 2026. [Google Crawler (User Agent) Overview](https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers?hl=en) — How Google discovers, crawls, renders, and indexes pages.
-- Google, 2026. [What Is Googlebot](https://developers.google.com/search/docs/crawling-indexing/googlebot?hl=en) — How Googlebot identifies itself and how you can verify it.
-- Google, 2026. [Create and submit a sitemap](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap?hl=en) — Sitemap format, size limits, and how sitemaps are used.
+- Google Search Central, [Introduction to Google Search crawling and indexing](https://developers.google.com/search/docs/crawling-indexing/overview). What Google documents about discovery, rendering, and indexing as separate stages.
+- Google Search Central, [Create and submit a sitemap](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap). Sitemap submission as a candidate list, not a forced fetch.
+- Google Search Central, [Introduction to robots.txt](https://developers.google.com/search/docs/crawling-indexing/robots/intro). How disallow rules affect crawling versus indexation.
+- IETF, [RFC 9309 — Robots Exclusion Protocol](https://www.rfc-editor.org/rfc/rfc9309). The standard that defines the robots.txt format.
+- IETF, [RFC 9110 — HTTP Semantics, redirect 3xx codes](https://www.rfc-editor.org/rfc/rfc9110#section-15.4). The standard behind the 308 Permanent Redirect reading.

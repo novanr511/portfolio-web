@@ -1,65 +1,88 @@
 ---
 title: "Ensemble Methods: Stacking, Blending, and the Case for a Simple Champion"
-description: "A stack is a model that learns which models to trust. When stacking earns its complexity, how inner validation should choose the weights, and why a zero-parameter rule can remain the champion."
-date: 2026-11-18
+description: "When stacking earns its complexity, how inner validation chooses the weights, and why a zero-parameter rule can remain the champion."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
   - Machine Learning
-  - Model Evaluation
-  - Analytics
+  - Evaluation
+  - Data Engineering
 ---
 
-An ensemble combines several models to produce one prediction. That sounds like free accuracy, and sometimes it is. Often it is a way of hiding the fact that none of the individual models found much signal.
+An ensemble combines several models into one prediction, which sounds like free accuracy. In a 133-month Bitcoin study it was not. A seven-model stack reached 92.5% at day 25 and lost to a zero-parameter sign rule at 94.0%. The interesting question is when that machinery is worth keeping at all.
 
-**Direct answer:** Stacking is useful only when the weights that combine members are learned out of sample and the resulting stack beats a simple alternative on data it has not seen. Complexity must earn its place; if a one-line rule ties the stack, prefer the rule.
+## What is an ensemble actually estimating?
 
-<Figure src="/images/articles/inline/ensemble-methods-stacking-vs-blending-1.png" alt="A four-step flow: train diverse members, learn weights out of fold, test the champion, then prefer the simple rule." caption="Conceptual: complexity has to earn its place. If a one-line rule ties the stack, prefer the rule." />
+Different models fail differently: a linear model misses interactions, a shallow tree misses smooth trends, a boosted tree can chase noise. Combining them estimates which member to trust in which regime. That estimate is itself a model, so an ensemble can overfit the combination even when every member is honest.
 
-## What an ensemble is actually estimating
+The combination is an estimate of relative reliability, and estimates carry risk. If the members make correlated mistakes, averaging does little; if a member happened to get the training rows right, a combiner fitted on those rows will reward it. An ensemble of seven weak models is therefore not automatically better than one decent model. It is better only when the errors are genuinely different and the weights that combine them are estimated honestly — on data none of the members learned from.
 
-Different models make different mistakes. A linear model misses interactions; a shallow tree misses smooth trends; a boosted tree overfits noise if left unchecked. Combining them can reduce variance and partially cancel errors. The combination is an estimate of which model to trust in which regime — and that estimate is itself a model, with its own risk of overfitting.
+Blending is the simpler cousin: hold out a slice, look at member predictions on it, and fit a combiner once. Stacking uses cross-validation so every row contributes an out-of-fold prediction. The distinction is how much data you can spend on learning the combiner, not a different mathematical goal.
 
-This is why an ensemble of seven weak models is not automatically better than one decent model. It is only better if the errors are genuinely different and the combination weights are estimated honestly.
+## How do bagging, boosting, and stacking differ?
 
-## Bagging, boosting, and stacking are three different ideas
+Bagging resamples the data and averages members, mainly cutting variance. Boosting trains members sequentially on earlier errors, mainly cutting bias, and needs regularisation to stay usable. Stacking learns a meta-model over member outputs — a logistic regression on logits is common — so the combiner is itself fitted.
 
-**Bagging** trains members on resampled data and averages them. It mainly reduces variance, which is why random forests are hard to beat on tabular data with little tuning.
+These are not interchangeable labels for "several models". Each targets a different error. Bagging helps when individual models are unstable and their averaged errors cancel; random forests are hard to beat on tabular data with little tuning for exactly that reason. Boosting helps when members are too simple to capture structure, but its sequential focus on errors makes it easy to overfit noise, which is why shallow trees and strong regularisation are controls rather than timidity.
 
-**Boosting** trains members sequentially, each focused on the errors of the last. It mainly reduces bias, which makes it powerful and easy to overfit. Regularisation and shallow trees are not timidity; they are the controls that make boosting usable.
+Stacking answers a third question: given several already-trained models, how should their outputs be weighted? The meta-model is the ensemble's opinion about which members are reliable in which region. That opinion can be useful, and it can also be a fresh source of overfitting — which is what the next section is about.
 
-**Stacking** learns a meta-model over the outputs of the base models. A logistic regression on member logits is a common choice. The meta-model is the ensemble's opinion about which members are reliable.
+## Why must stacking weights be learned out of fold?
 
-These are not interchangeable. Choosing among them is a decision about the error you expect to reduce, not a matter of taste.
+A meta-model fitted on the same predictions that trained the base models learns which members were lucky on the training rows. That is leakage. Weights must come from out-of-fold predictions inside a validation loop that the final holdout never enters. For time-ordered data, those inner folds have to stay chronological.
 
-## Stacking weights must be learned out of sample
+The mechanics are strict for a reason. Inside each training window, train the base models, score the next block, extend the window, and repeat. The meta-model sees only those out-of-fold scores, so it cannot memorise a member's success on rows that member already fitted. Random folds would let information from the future leak into a model whose job is to forecast the future.
 
-A meta-model fitted on the same predictions used to train the base models will learn which members happened to get the training rows right. That is leakage in a familiar disguise. The weights must come from an inner validation loop: train base models inside each fold, generate out-of-fold predictions, fit the meta-model on those, then evaluate on a holdout that was never used for either stage.
+The case study followed this discipline: stacking weights, the decision threshold, and a meta-learner (logistic regression on member logits) were all chosen on chronological inner folds. The last 12 months were sealed as a frozen holdout and opened once at the end. Because the combiner never saw those months, the holdout result can be read as unseen data rather than as a rearranged training score. The general tuning problem behind this is the same one that makes hyperparameter search require its own validation split.
 
-For time-ordered data, the inner loop must also respect chronology. Expanding folds — train on the past, score the next block, extend the window — mirror the deployed task. Random folds let the meta-model see the future. The mechanics are covered in [Time Series Forecasting](/articles/time-series-forecasting-arima-prophet-and-deep-learning-models), and the general tuning problem in [Hyperparameter Tuning](/articles/hyperparameter-tuning-grid-search-random-search-and-bayesian-optimization).
+## How does a skill guard change what gets shipped?
 
-## The champion test
+A skill guard refuses to emit a signal unless the model beats the majority prediction and clears a minimum validation score. In the case study the bar was an inner-validation ROC-AUC of at least 0.53. A model that cannot clear it stays silent, which is closer to deployment, where declining to act is a legitimate outcome.
 
-Here is the part many pipelines skip: put a simple rule in the competition. If the task is to classify a direction, a rule based on the sign of the move so far may be a serious contender. If the rule wins, or ties, the stack should not ship.
+Abstention is a feature, not a bug. A classifier that is forced to answer on every row will produce confident calls in regions where it has no evidence. The guard makes silence available: if the model cannot beat the majority rule and cannot rank cases above the threshold, no signal is emitted. That protects the consumer of the prediction from noise dressed up as output.
 
-A tie should be resolved in favour of the simpler model. The reason is practical as much as statistical: a zero-parameter rule has no training variance, no stale artifacts, and no hidden dependence on a particular fitting window. It is easier to audit and easier to explain.
+It also changes how you report the result. Selective prediction has a cost — coverage falls, because some rows are never scored. Report how often the model abstains alongside its accuracy, otherwise a high score on the remaining rows is easy to misread. The guard belongs in validation, never on the holdout; setting its threshold using the final 12 months would bake the answer into the reported number.
 
-This is not an argument against ensembles. It is an argument for giving them a real competitor. For how to compare models fairly once they are on the same holdout, see [Classification Metrics Beyond Accuracy](/articles/classification-metrics-beyond-accuracy).
+## What does the champion test decide?
 
-## Skill guards and abstention
+Before a stack ships, a simple rule enters the competition. The case study used `p_normal(d) = Phi(mtd_z(d))`, an analytic champion with no fitted parameters, plus the zero-parameter `sign(mtd_ret)` rule. Stacking was admitted only if it beat the rule on a chronological holdout; ties were awarded to the rule.
 
-A model does not have to emit a signal on every row. A skill guard — refuse to predict unless the model beats the majority rule and clears a minimum validation score — converts a weak classifier into a selective one. It also makes evaluation closer to deployment, where declining to act is a legitimate outcome.
+The analytic champion is worth stating precisely. With `mtd_z(d)` defined as the month-to-date return divided by the remaining-month volatility and `Phi` the standard normal CDF, the rule gives the normal-model probability of GREEN under the assumption that the rest of the month is directionless. It needs no training data and has no parameters to fit. Alongside it, `sign(mtd_ret)` simply predicts GREEN when the month-to-date return is positive.
 
-Selective prediction has a cost: coverage falls. Report how often the model abstains, otherwise accuracy on the remaining rows is easy to misread.
+A tie going to the rule is a deliberate asymmetry, not a coin flip. A zero-parameter rule has no training variance, no stale artifacts, no dependence on a particular fitting window, and no combiner that can drift. It is easier to audit and easier to explain. The default is conservative: complexity must pay for itself before it is admitted. For how to compare models fairly once they share a holdout, see [Classification Metrics Beyond Accuracy](/articles/classification-metrics-beyond-accuracy).
 
-## A decision test
+## When does complexity pay for itself — and when does it not?
 
-- What error are you trying to reduce: variance, bias, or combination risk?
-- Were stacking weights fitted on out-of-fold predictions?
-- Does the inner validation respect time order?
-- Did a simple rule compete, and who won the tie?
-- How often does the model abstain?
+In this study it did not. At day 25 the model scored 92.5% accuracy and 0.980 ROC-AUC against 94.0% for the sign rule, an edge of −1.5 points. Every model-versus-rule comparison carried a Holm-adjusted p-value of 1.0, meaning no evidence of a difference after correcting for the comparisons tried. The frozen 12-month holdout gave 91.7% with an edge of 0.0.
+
+Ablation locates the signal. Dropping the month-to-date block cut accuracy from 92.48% to 87.22%, a loss of 5.26 percentage points. Dropping the 71 hand-curated event features raised it to 93.99%. The feature block that actually carried the forecast was the one available without a model; the learned machinery around it added at most a point or two, statistically indistinguishable from zero.
+
+This is a negative result, and it is the point. Without the sign rule in the table, 92.5% reads as success. With it, the same number reads as evidence that most of the month had already happened by day 25. The full protocol, outputs, and reproduction package are in the [BTC Monthly ML case study](/projects/btc-monthly-ml). No PnL, Sharpe, slippage, or transaction costs were computed, so no claim of tradability is made — the 92.5% is `P(GREEN | move so far this month)`, not an edge executable at the prior month-end price.
+
+## What decision framework should you apply before stacking?
+
+Ask five questions in order: which error are you reducing; were the weights fitted out of fold; does the inner loop respect time order; did a simple rule compete and win any tie; how often does the model abstain. If the answers are weak, the honest output is the rule, not the stack.
+
+1. **Which error are you reducing?** Variance points to bagging, bias to boosting, combination risk to a carefully validated stack.
+2. **Were the weights fitted out of fold?** If the meta-model saw in-sample predictions, the result is leakage wearing a different name.
+3. **Does the inner loop respect time order?** Expanding chronological folds mirror deployment; random folds let the future leak back.
+4. **Did a simple rule compete, and who won the tie?** A rule chosen after seeing the scores is not a baseline but a retelling.
+5. **Is the abstention rate reported?** Accuracy without coverage can flatter a selective model.
+6. **Does the holdout stay sealed until every decision is frozen?** Otherwise it is another validation set in disguise.
+
+The framework is deliberately conservative because ensembles are easy to justify after the fact. A stack is a system with more moving parts, more artifacts that can go stale, and more chances to fit noise. Unless it clears a real competitor on data it never saw, the simpler model is not the boring choice — it is the better-engineered one.
+
+## What does a negative ensemble result actually tell you?
+
+It tells you where the signal lives. The month-to-date block alone carried the forecast; the learned machinery added at most a point or two, statistically indistinguishable from zero after correction. Reporting that plainly is more useful than shipping a stack whose only achievement is reproducing a one-line rule.
+
+Negative results are easy to hide and hard to publish, which is exactly why they need an explicit place in the report. The case study recorded them rather than trimming them: the secondary price-range model lost to a simple calibrated Gaussian band at both published cut-offs, and a 12-month path forecast produced directional accuracy near a coin flip. A pipeline that only surfaces its wins is not giving you evidence; it is giving you a selection effect.
+
+The practical lesson is about spending complexity, not about rejecting ensembles. Bagging, boosting, and stacking are all legitimate tools when the error they target is the error you actually have. The discipline is to make the simple rule a standing competitor, let chronological out-of-fold validation decide, award ties to the simpler model, and accept the outcome even when the outcome is that the one-line rule wins. That is a more defensible result than a 92.5% figure presented without its 94.0% comparison.
 
 ## References & Further Reading
 
-- [Hyperparameter Tuning: Grid Search, Random Search, and Bayesian Optimization](/articles/hyperparameter-tuning-grid-search-random-search-and-bayesian-optimization).
-- [Classification Metrics Beyond Accuracy: Baselines, ROC-AUC, and Paired Tests](/articles/classification-metrics-beyond-accuracy).
-- [Why Data Quality Matters More Than Model Complexity](/articles/why-data-quality-matters-more-than-model-complexity).
+- D. H. Wolpert, [Stacked Generalization](https://doi.org/10.1016/S0893-6080(05)80023-1), Neural Networks 5(2), 1992. The original description of stacking as learning a combiner from out-of-fold predictions.
+- L. Breiman, [Bagging Predictors](https://doi.org/10.1007/BF00058655), Machine Learning 24, 1996. The variance-reduction argument for averaging unstable models.
+- scikit-learn developers, [Ensemble methods](https://scikit-learn.org/stable/modules/ensemble.html) — official documentation covering bagging, boosting, and stacking implementations and their out-of-fold mechanics.
+- J. H. Friedman, [Greedy function approximation: a gradient boosting machine](https://doi.org/10.1214/aos/1013203451), Annals of Statistics 29(5), 2001. The source of the gradient-boosting procedure behind the shallow-tree members.

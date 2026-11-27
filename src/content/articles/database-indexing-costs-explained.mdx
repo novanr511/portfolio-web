@@ -1,85 +1,82 @@
 ---
 title: "Database Indexing Costs Explained"
-description: "Indexes speed reads but cost storage and slow writes. Learn what index structures and query optimizers do, a worked trade-off, and when an index fails to pay."
-date: 2026-11-18
+description: "Indexes speed reads but charge every write. A decision guide to database indexing costs built on dated records about baselines, consistency checks, and layered fixes."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Engineering
-  - Method
-  - Databases
-  - Verified
+  - Data Engineering
+  - Evaluation
+  - Web Performance
 ---
 
-<Lead>
-Indexes are often added as a reflex whenever a query feels slow, without asking what the database must give up in exchange. The database index entry describes a structure that speeds retrieval at a cost, and the query optimization entry describes how a database chooses among plans. The real problem is deciding <Mark>when an index earns its keep rather than simply adding one</Mark>.
-</Lead>
+Database indexing costs are paid on every write, whether a query ever uses the structure, so the decision turns on a workload you can inspect rather than a reflex to add an index when reads feel slow. Four dated records make that trade visible: a curation, a consistency check, a benchmark whose headline lost, and a redirect that could not be applied where the fault sat.
 
-**Direct answer:** A database index is a structure that improves the speed of data retrieval, usually by maintaining an ordered or hashed access path, at the cost of extra storage and slower writes. A query optimizer decides whether to use available indexes when it plans a query.
+As of 22 November 2026, a curation pass cut 1,004 templated articles to a curated, restorable set behind an allowlist — a structural change whose traffic outcome was not measured ([curation case study](https://novandri.com/projects/seo-content-curation)). A RAG agent's `number_audit` ran 193 checks, read on 18 November 2026, establishing that its memos matched retrieved files and nothing about their validity ([build log](https://novandri.com/projects/rag-research-agent)). A BTC study set a 92.5% model against a 94.0% zero-parameter rule with Holm-adjusted p = 1.0, a headline that lost to the simpler comparator ([study record](https://novandri.com/projects/btc-monthly-ml)). A `www` request returned curl error 60 before a reissued certificate produced a 200 and then a 308 to the apex ([wire captures](/articles/https-tls-and-seo-diagnose-certificates-and-redirects)). Each is a cost that changed a decision.
 
-<KeyPoint>
-An index pays off only when the read benefit exceeds its write and storage cost.
-</KeyPoint>
+This is a decision article from the Technology & AI desk, not a catalogue of index types. The documentation supplies mechanisms; the dated cases supply the discipline for reading them.
 
-**Delta:** This article adds a claim-status table and an index-to-workload mapping beyond the sources: it maps an index structure to a read-write trade-off decision, with claim status explicit.
+## What are database indexing costs, really?
 
-## The mechanism
+An index is a copy of selected columns arranged for fast lookup, maintained on every insert, update and delete. The costs are storage for that copy, write amplification on each change, and planner risk when the structure no longer matches the query. Each cost recurs; the benefit appears only on queries the optimizer actually uses.
 
-The database index entry describes a data structure that improves the speed of data retrieval operations on a table, typically at the cost of additional writes and storage. In practice, an index keeps a copy of selected columns in a form that can be searched quickly, so the engine can find matching rows without scanning the whole table. The source presents the index as a trade-off, not a free improvement. That framing is the key: <Mark>every index is paid for on every write</Mark>, whether or not any query ever uses it.
+The [PostgreSQL introduction to indexes](https://www.postgresql.org/docs/current/indexes-intro.html) presents the structure as a trade-off, source-reported and read on 22 November 2026: indexes speed retrieval but must be updated on every write, and the planner may still prefer a sequential scan. That framing matters more than any type list. An index is a standing obligation on writes, not a one-off purchase.
 
-<Figure src="/images/articles/inline/database-indexing-costs-explained-1.png" alt="A four-step flow: understand the query shape, choose an index structure, pay the write and storage cost, then verify the optimizer uses it." caption="Conceptual: an index pays only when reads outweigh writes." />
+Take an illustrative workload, ASSUMED and not measured on this site: a table receiving 50,000 writes per hour while serving one selective lookup by customer identifier. Adding one B-tree adds another structure to maintain on each write — 50,000 index changes per hour, DERIVED by arithmetic on the assumed rate. If the lookup is rare, the site pays all of them for little return; if it is the critical path, the same bill may be trivial beside the latency saved. The number is invented; the obligation it describes is not.
 
-The query optimization entry describes how a database examines possible execution plans and selects one it estimates to be efficient. Indexes are inputs to that choice. An optimizer may use an index for a selective lookup and ignore it for a query that returns most of a table, because a full scan can be cheaper than many index lookups. The sources treat these as separate topics: one describes the structure, the other the decision to use it. Useful evaluation requires both.
+The durable question is which query, at what write rate, with what recheck. [Database indexes and query plans](/articles/database-indexes-and-query-plans) covers the structural side; this article stays with the decision.
 
-The practical consequence is that <Mark>indexing is a workload decision</Mark>. A read-heavy table with selective filters can benefit from indexes; a write-heavy table may suffer because each insert and update must maintain every index. Because the sources describe mechanisms rather than workloads, deciding which columns to index is an inference. That decision should be recorded with the queries it was meant to serve, because an index added for one access pattern can become dead weight when that pattern disappears.
+## How do you tell whether an optimizer actually uses an index?
 
-A further consequence is that an index is not a guarantee of speed. It helps only when the optimizer chooses it and when the query shape suits its structure. A function applied to an indexed column, a mismatched data type, or a broad filter can make the index irrelevant. The mechanism is therefore a chain: understand the queries, choose an index structure, pay the write and storage cost, then verify the optimizer uses it. Every link is a decision that should be visible when performance is reviewed.
+An index can exist and still sit idle: the predicate may not match, a function may wrap the column, or a sequential scan may cost less. The check is the plan, not the schema. Read `EXPLAIN` output for the query shape you care about, then confirm usage over time rather than at creation.
 
-## A worked example
+The [PostgreSQL `EXPLAIN` documentation](https://www.postgresql.org/docs/current/using-explain.html), source-reported and read on 22 November 2026, is explicit that the output describes a plan for current statistics and data. A saved plan from last quarter is a snapshot, not a verdict. Index usage also needs a time series, because a structure can be chosen once and abandoned after a data-distribution shift.
 
-The following is hypothetical and illustrative. A team considers adding an index to a table that is written frequently and queried by one common filter. Three checks shape the decision. First, the team confirms the query is selective, returning a small fraction of rows, since a broad filter would not benefit. Second, it estimates the write cost by counting how often the table changes, because every change must maintain the new index. Third, it inspects the query plan after the index is created to verify that the optimizer actually uses it. The checks show that the filter is selective but the table is write-heavy, so the index helps reads while slowing ingestion. The team adds the index only to the read replica. The figures are hypothetical; the verification method is the contribution.
+The RAG agent's 193-check `number_audit` is a useful analogue precisely because of what it did not do. Read on 18 November 2026, it confirmed that every percentage in a memo appeared in the retrieved artifacts — consistency between prose and files. It did not confirm that the files described the world or that the comparison inside them was sound. A green plan check has the same shape: it verifies that the index matches the query text under today's statistics. It says nothing about whether the query was worth optimizing. [Agent evaluation examples](/articles/agent-evaluation-examples) separates that signal from a verdict on the run.
 
-## Evidence status
+Treat the plan as one signal, not the answer. Re-run it after growth, a query change, or a statistics refresh, and record what you saw and when.
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| Indexes speed retrieval at a write and storage cost | `source-reported` | Database index - Wikipedia | 2026-11-18 | Definition revised |
-| Optimizers choose among execution plans | `source-reported` | Query optimization - Wikipedia | 2026-11-18 | Description changed |
-| Match index choice to the read-write workload | `inferred` | Derived from the sources | 2026-11-18 | Query mix or write rate changes |
+## When does the simple baseline beat an added index?
 
-The first two rows restate the mechanisms as the source entries present them and can be checked directly. The third row is a synthesis, because neither source tells you which columns a particular workload should index. Recheck the source rows if the entries change, and recheck the inferred row when the query mix or write rate changes.
+A sequential scan is the zero-structure comparator: no extra storage, no write amplification, and a planner free to choose it when most rows match. The BTC study shows why that comparator must be on the page before the impressive number. Its 92.5% model lost to a 94.0% zero-parameter rule, with Holm-adjusted p = 1.0.
 
-## What it cannot do
+The study's figures are source-reported from the [BTC monthly case study](https://novandri.com/projects/btc-monthly-ml), read on 22 November 2026. At day 25 the model scored 92.5% across 133 out-of-sample months; the rule using only the sign of the month-to-date move scored 94.0%. Every model-versus-rule comparison carried a Holm-adjusted p-value of 1.0, and the study made no tradability claim because no execution costs were evaluated. Read alone, 92.5% looks like a result. Read beside the fixed comparator, it becomes a question about what information arrived by day 25.
 
-An index cannot make every query faster. It helps specific access patterns, chiefly selective lookups and ordered retrieval, and can be ignored by the optimizer when a scan is cheaper. A query that returns most of a table gains little from an index and may run no faster than before. The sources describe the structure and the planning process, not a promise of improvement. Adding an index to satisfy a vague sense that reads are slow is a guess, and a guess that is never verified will leave the original problem untouched while adding cost elsewhere.
+Indexing has the same trap. A new index is the extra structure; the existing scan is the free rule you must beat under identical conditions. If a query returns most of a table, the index adds maintenance without changing the amount of data read, and the planner is justified in ignoring it. Put "with index" and "without index" in the same table, on the same query mix, before the decision is defended. A comparator chosen after the timings are read can rescue any index in hindsight.
 
-The hidden cost is ongoing rather than one-time. Each index consumes storage and must be updated on every relevant write, so a write-heavy workload pays repeatedly for a structure that may be used rarely or never. There is also a maintenance cost: indexes accumulate as applications change, and unused ones are seldom removed because nobody owns them. The result is a table that grows slower to write over time, with no clear culprit. Neither source addresses this operational cost, so it is an inference from the gap between adding an index and living with it.
+A write-heavy table deserves a stated baseline: the index earns its keep only when its read benefit exceeds the scan it replaced.
 
-<Trap>
-The main failure mode is indexing without checking the plan.
-</Trap>
+## Why can a fix at the wrong layer leave an index useless?
 
-An index can exist and still be unused because the query does not match its structure, a function wraps the indexed column, or the optimizer judges a scan cheaper. A related failure is assuming the optimizer is always right: it chooses from available indexes and estimates, so a missing index or stale statistics can produce a poor plan. The sources describe the mechanism without guaranteeing correct choices, so verification remains the team's responsibility.
+An index is one layer of a query's path; predicate shape, data types and statistics sit around it. The `www` failure put this in wire terms: a redirect cannot rescue a handshake that never completes. curl error 60 came first, then a reissued certificate produced a 200, and only then a 308 to the apex.
 
-There is a boundary around what these topics cover. The database index entry describes access structures; it does not cover schema design, normalization, or the cost of joins. Query optimization describes plan selection; it does not tune the application queries that feed the planner. An indexing decision can improve one query while leaving a deeper design problem in place. It also cannot substitute for measurement, because the benefit depends on real data distribution and real load, which no definition supplies.
+On 22 November 2026, a request to `www.novandri.com` stopped before any HTTP status line because the certificate's subject alternative names covered the apex but omitted `www`. Adding the hostname to the project produced a new certificate; a repeat request returned HTTP/2 200. Only then did middleware redirect `www` to the apex with a 308, recorded in [HTTPS, TLS, and SEO](/articles/https-tls-and-seo-diagnose-certificates-and-redirects). The order was the decision: a rule at the HTTP layer could not fix a TLS-layer failure, so capability came first.
 
-Because workloads change, indexing needs periodic review. Query plans should be rechecked when access patterns shift, and index usage should be examined before assuming an old index still earns its cost. Each index should be recorded with the query it was added for and a date, so it can be challenged when that query disappears. Without that record, indexes persist as invisible write overhead long after their purpose has passed.
+The indexing analogue is exact. Wrapping an indexed column in a function, comparing a mismatched data type, or filtering on a prefix the structure cannot serve leaves the index present and unused. Adding a second index is a fix above the layer where the query stopped being usable. Diagnose the predicate and statistics before prescribing another structure.
 
-<PullQuote>
-The counterargument that adding more indexes is fair because it covers more query shapes is reasonable for read flexibility and incomplete for writes, since every extra structure is maintained on every change whether or not it is used.
-</PullQuote>
+Neither case produced a performance measurement; both establish where a fix belongs without claiming a result that was never recorded.
 
-## A decision test
+## What does a curation decision teach about index maintenance?
 
-1. Identify the specific query the index is meant to serve.
-2. Check that the filter is selective rather than broad.
-3. Estimate the write and storage cost of the new structure.
-4. Match the index structure to the query's access pattern.
-5. Inspect the query plan to confirm the optimizer uses it.
-6. Measure performance under realistic load before and after.
-7. Record the index, its purpose, and a recheck date.
+The 22 November 2026 curation cut 1,004 templated articles to a curated set behind a reversible allowlist. That is a maintenance decision about what enters a system, with its traffic outcome not measured. Indexes behave the same way: add one with a purpose and a recheck date, or it persists as invisible write overhead.
 
-An index pays off when it speeds a real query more than it slows the writes that maintain it. The test keeps that trade-off visible, so an indexing decision is defended by a measured plan and a known workload rather than by the assumption that indexes are always good. For further reading, see [Data Quality in Practice](/articles/data-quality-in-practice).
+The curation was structural, not a measured win. The dated snapshot records 1,004 templated articles, 1,287,042 words, and 944 published in a three-day burst; tags fell from 810 to roughly ten and 21 colliding slugs were resolved. The allowlist made the new default mechanical — nothing enters until evidence is attached — and the case study leaves its outcome row blank. No traffic result was measured before the cut or after it. The reasoning is in [why most of the archive was removed](/articles/why-i-killed-966-articles).
+
+Index maintenance fails for the opposite reason: no default blocks entry. An index is added for a ticket, the ticket closes, the query changes, and the structure stays because nobody owns its retirement. Each unused index is a small recurring write tax with no visible line item. A table accumulates these the way the archive accumulated templates — not from one bad decision but from the absence of a rule about what gets in.
+
+The transfer is a recheck habit with a date attached. Record the query the index served, the plan that justified it, and a revisit date. When the pattern disappears, treat removal as maintenance.
+
+## What can database indexing costs never tell you?
+
+They cannot supply a workload, a data distribution, or a measurement of the decision. Source definitions describe mechanisms; the dated cases describe what was checked. No index benchmark was run for this article, so any claim that a particular index sped up a particular query here is not measured.
+
+The boundary is plain. The PostgreSQL pages describe how structures and planners behave; they cannot say which columns a product should index. The curation, audit, study and redirect are records from other domains, used as evidence standards — dated, attributed, and candid about what they leave blank. None is a timing run against a live table. Treating an analogy as a measurement would repeat the error under discussion: reading a green signal as a verdict.
+
+Use the cases as a checklist, not a substitute for evidence. Name the query, state the write rate, put the zero-structure baseline beside the index, inspect the plan and schedule the recheck. [Query planners in practice](/articles/query-planners-in-practice) explains why statistics go stale; the habit is to act on that. An index earns its place when a dated claim survives the next review.
 
 ## References & Further Reading
 
-- Wikipedia contributors, 2026. [Database index - Wikipedia](https://en.wikipedia.org/wiki/Database_index) — Data structure that speeds up row retrieval.
-- Wikipedia contributors, 2026. [Query optimization - Wikipedia](https://en.wikipedia.org/wiki/Query_optimizer) — How a planner chooses an execution strategy.
+- PostgreSQL Global Development Group. [Indexes — Introduction](https://www.postgresql.org/docs/current/indexes-intro.html) — write overhead and scan preference; read 22 November 2026.
+- PostgreSQL Global Development Group. [Using EXPLAIN](https://www.postgresql.org/docs/current/using-explain.html) — plan output and the caveats about changing statistics.
+- Novan, 22 November 2026. [Curating 1,004 articles down to about 34](https://novandri.com/projects/seo-content-curation) — the dated before/after table and the blank outcome row.
+- novanr511, 2026. [RAG research agent build log](https://novandri.com/projects/rag-research-agent) — the 193-check audit, read 18 November 2026.
+- Rachmadwipa Novandri, 2026. [Predicting Monthly Bitcoin Close Direction](https://novandri.com/projects/btc-monthly-ml) — 92.5% versus 94.0%, Holm-adjusted p = 1.0, no tradability claim.

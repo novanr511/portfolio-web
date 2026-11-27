@@ -1,99 +1,88 @@
 ---
 title: "Tool Calling Reliability: When Function Calls Fail in Agent Systems"
-description: "An agent is only as reliable as its tool calls. Read the four failure modes, a worked retry design, and why the tool is the boundary."
-date: 2026-11-17
+description: "Five tool-call failure modes, the guards that catch each one, and a number audit that checks consistency — not validity — in a real research agent."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Agents
-  - LLM
-  - Engineering
-  - Reliability
+  - Evaluation
+  - RAG
+  - Machine Learning
+  - Data Engineering
 ---
 
-<Lead>
-Tool calling is the moment an agent stops describing an action and performs one. That is also where most agent incidents happen: the wrong tool is chosen, the arguments are malformed, the call succeeds but the effect is wrong, or the model retries an action that already completed. A demo that calls one tool once does not exercise any of those cases.
-</Lead>
+Tool calling is where an agent stops describing an action and performs one. Reliability is not a property of the model's judgement but of the boundary around it: validate arguments, record every call, and check that numbers trace to retrieved evidence. A research agent I built shows both the guards and their hard limit.
 
-**Direct answer:**
+## What goes wrong when an agent calls a tool?
 
-<KeyPoint>
-Tool-calling reliability comes from tight tool definitions, validation at the tool boundary, idempotency for retried actions, and logging that records which arguments were used.
-</KeyPoint>
+Five failure modes cover most incidents. The model picks the wrong tool, sends invalid arguments, reads a stale result, times out waiting for a dependency, or states a number it never retrieved. Each needs a different guard, so lumping them under one label hides which control actually applies.
 
-Anthropic's tool-use documentation covers how tools are defined and called, and the Toolformer paper is the origin point for models learning when to call an API. The boundary: the model chooses a call, but the tool must authorise and validate it — reliability cannot depend on the model always deciding correctly.
+The five are worth separating precisely. A **wrong tool** is a selection error: the request maps to a search call when it needed an account lookup. **Invalid arguments** are a schema error: a required field is absent or a value has the wrong type. A **stale result** is a freshness error: the call succeeds but returns an artifact that no longer matches the current outputs. A **timeout** is an availability error: the dependency never answers in time. A **hallucinated result** is a grounding error: the prose contains a figure that came from parametric memory rather than from any retrieved document. None of these is fixed by asking the model to "be careful". Each is a different boundary condition, and the control has to meet it at the boundary where the call crosses from language into action.
 
-<Figure src="/images/articles/inline/tool-calling-reliability-when-function-calls-fail-in-agent-systems-1.png" alt="A four-step flow: tighten definitions, validate at the boundary, make retries idempotent, then log arguments." caption="Conceptual: the tool is the boundary. The model calls the search tool when it should call the account lookup." />
+## How do you catch a wrong-tool call?
 
-## Four failure modes
+A run registry that logs every tool name and argument makes a wrong-tool call visible on replay instead of invisible in the final prose. Pair it with few, sharply distinct tool descriptions that say when not to use each tool. The model still chooses freely; the log makes the choice reviewable.
 
-**Wrong tool.**
+This matters because a wrong-tool call can look healthy in the output: the memo reads fluently, and nothing in the final text records which tool produced it. The research agent kept a run registry so any run could be inspected afterwards — the exact call, its arguments, and what came back. That turns a mysterious answer into a replayable trajectory.
 
-<Trap>
-The model calls the search tool when it should call the account lookup.
-</Trap>
+Distinct definitions are the preventive half. Overlapping descriptions invite the model to guess between near-identical options. In the agent, retrieval was deliberately lexical: BM25 and TF-IDF over project artifacts merged with reciprocal rank fusion. The strings that had to be retrieved exactly — `0.980 ROC-AUC`, `outputs/model_metrics.json`, `mtd_z_remaining` — change meaning when one digit changes, so approximate semantic similarity was the wrong retrieval tool for them.
 
-Clear, distinct descriptions reduce this; <Mark>overlapping tools increase it</Mark>.
+## What stops invalid arguments before they execute?
 
-**Malformed arguments.** A required field is missing or a value has the wrong type. A schema and validation on receipt catch this, as the structured-output article explains.
+Deterministic validation at the boundary, not a prompt. A schema check on receipt rejects a missing field or a wrong type before the call has any effect. In the research agent the corresponding guard was deterministic validation of arguments: a malformed request failed cleanly at the boundary instead of returning plausible nonsense that the memo would then quote.
 
-**Wrong effect.** The call is well-formed but the decision behind it is wrong — a refund issued without policy grounds. Authorisation rules inside the tool are the control, not the prompt.
+The principle is that the caller proposes and the boundary disposes. The model supplies a tool name and a set of arguments; code decides whether that call is well-formed and admissible. A prompt can lower the frequency of malformed calls, but it cannot be the control, because the whole point of a generative caller is that it may produce something unexpected. Validation that runs on every call, regardless of how the call was phrased, is the only version that scales.
 
-**Duplicate execution.** The first call succeeded, the response was lost, and the model retries. The action happens twice. <Mark>Idempotency keys are the standard remedy</Mark>, which the idempotency article covers in an API context.
+Validation also gives you a clean failure to recover from. A rejected call produces a specific error — which field, which type — that can be fed back into the run or logged for a later fixture. Silent acceptance produces a corrupt result that surfaces much further downstream, where the cause is far harder to find.
 
-## A worked retry design
+## How do stale results and timeouts get handled?
 
-The following is hypothetical and illustrative.
+A timeout is handled by an offline fallback: the OpenAI-compatible model in the research agent could still generate when the remote path was unavailable. A stale result is caught by provenance rather than speed — the agent retrieved the artifact containing each figure before writing it, so a value that no longer matched its source failed the check.
 
-An agent requests a refund with a tool that accepts an order ID and an amount. A transient network error causes the response to be lost after the server has processed the request.
+These two failures need opposite intuitions. A timeout is an availability problem, so the answer is redundancy: a second path that produces a usable result rather than an exception. An offline fallback is not a quality upgrade; it is a continuity mechanism that keeps the run from collapsing when a dependency is down. SQLite checkpoints served the same purpose from the other direction, letting a run resume from its last recorded state instead of replaying every earlier call after an interruption.
 
-Three designs change the outcome:
+A stale result, by contrast, is a correctness problem and redundancy makes it worse if both paths return the same outdated value. The guard is provenance: fetch the source artifact at the moment of writing and check the figure against it. If the underlying outputs changed, the retrieved text changes with them, and a number that no longer matches cannot pass. Freshness is enforced by re-fetching, not by trusting a cache that looks convincing.
 
-1. **No protection.** The model retries with the same arguments. Two refunds are issued. This is the failure mode that makes agents expensive in production.
-2. **Client-generated idempotency key.** The agent includes a unique key derived from the order ID and the attempt's purpose. The server records the key and returns the original result on a retry. One refund is issued.
-3. **Server-side check.** Independently, the tool checks whether a refund already exists for that order and refuses a duplicate. This is a second layer that works even if the key is mishandled.
+## Why does a hallucinated number need a provenance check?
 
-Three lessons follow:
+Because a fabricated percentage looks identical to a real one in a memo. The `number_audit` checked every percentage in a generated memo against the retrieved context; a number that could not be found in a source artifact failed. The gate is provenance, not fluency — a well-written sentence with an invented figure does not pass.
 
-- **Retries are normal**, so duplicate handling is required by design, not as an edge case.
-- **Two layers are better than one** — an idempotency key and a business rule check.
-- **The model does not need to know** how the tool prevents duplication. That is an implementation detail of the boundary.
+This is the failure mode retrieval alone does not solve. The agent could fetch the right artifacts and still have the generator reach into parametric memory for a plausible percentage. A language model does not signal which tokens were grounded, so the only reliable test is external: look for every percentage in the text actually fetched. If it is absent, the check fails.
 
-## Designing tools for reliability
+The published status was **193 checks with 0 failed**, alongside **55 tests passed and 1 skipped**. That is a green consistency gate across the figures in the memo. For the broader picture of scoring a whole run — tool selection, recovery, provenance, and cost — see [Agent Evaluation Examples](/articles/agent-evaluation-examples). What such a gate does not establish is the subject of the next section, and it is the most important qualification in this article.
 
-**Make tools few and distinct.** Six tools with clear boundaries beat twenty with overlapping descriptions. The model must choose among them at every step, and ambiguity compounds.
+## Where does a number audit stop being evidence?
 
-**Describe when not to use a tool.** A description that says "use for refunds up to 200, not for billing disputes" prevents a whole class of wrong calls.
+Here is the limit. The audit answers consistency — "does the memo match the outputs?" — not validity — "is the method correct?" A green check means every percentage traces to a retrieved artifact; it says nothing about whether the comparison behind those numbers was sound. Conflating the two turns a spelling check into false scientific authority.
 
-**Return structured, small results.** A tool that dumps a full database row into the context consumes attention and invites the model to misread it. Return the fields the decision needs.
+The case study makes the gap concrete. At day 25 the walk-forward model reaches 92.5% accuracy and 0.980 ROC-AUC across 133 out-of-sample months, but a zero-parameter rule, `sign(mtd_ret)`, reaches 94.0%, and every model-versus-rule comparison carries a Holm-adjusted p-value of 1.0. The audit verifies each of those figures against its source file. It cannot tell you that comparing against the sign rule was the right experimental design, or that the 92.5% is `P(GREEN | move so far this month)` — a descriptive quantity that rises because most of the month has already happened — rather than an executable edge. The full protocol is recorded in the [BTC Monthly ML case study](/projects/btc-monthly-ml). No PnL, Sharpe, slippage, or tradability claim is made.
 
-**Log arguments and results.** An incident should be reconstructible without reading the model's reasoning. The tool log is the audit trail, which the governance checklist requires.
+So treat the audit as one signal in the trajectory — provenance — and leave judgements about meaning to the people reading the work. Reporting "193 checks passed" without the qualification describes a consistency check and calls it peer review. The distinction is easy to state and remarkably easy to lose the moment a dashboard turns green.
 
-## What tool calling cannot guarantee
+## What belongs in a recovery checklist?
 
-**It cannot make the model's decision correct.** A well-formed call can serve a wrong goal. Authorisation and limits belong in the tool.
+Recovery is a property you design, not a mood you hope for. When a call fails, replay it from the run registry, validate the arguments again, switch to the offline path if the dependency timed out, re-retrieve the source artifact, and re-run the number audit before accepting the memo. Never accept a result whose provenance you did not check.
 
-**It cannot prevent adversarial misuse.** A poisoned document can instruct the agent to call a tool improperly. The security checklist treats the tool boundary as the control.
+1. Identify which of the five failure modes occurred; do not treat every error as a retry opportunity.
+2. Replay the exact call from the run registry — tool name, arguments, and result — before changing anything.
+3. Re-validate arguments deterministically; a malformed call repeated is still malformed.
+4. On a timeout, take the offline fallback and resume from the last SQLite checkpoint rather than restarting the run.
+5. Re-retrieve the artifact containing each figure, then re-run `number_audit` across every percentage in the memo.
+6. Record the recovery in the registry so the next incident is comparable to this one.
+7. Report the consistency result with the validity caveat attached, every time.
 
-**It cannot remove monitoring.** A sudden spike in a tool's use is a signal that something has changed in the inputs or the model. The observability article covers the alerting discipline.
+A fixed checklist makes recovery independent of the model noticing its own mistake. Each step is a property of the boundary rather than an instruction in the prompt.
 
-<PullQuote>
-The counterargument — that a careful prompt prevents bad calls — is wrong in direction.
-</PullQuote>
+## What can tool-calling reliability never guarantee?
 
-A prompt reduces the frequency; <Mark>a tool boundary limits the damage when it fails</Mark>.
+It cannot make the model's decision correct. A well-formed, fully validated call can still serve the wrong goal, and a poisoned document can steer a tool call that passes every schema check. Guards limit the damage; they do not supply judgement. That judgement stays with the reviewer reading the memo and the protocol behind it.
 
-## A decision test
+A fixed set of checks covers the cases it was written for, not every future request. Tool schemas change, data drifts, and a model upgrade can alter the distribution of calls. The recorded scores describe the system tested — its prompts, tools, and model version — so those versions belong beside the results; when one changes, the result measures a different system.
 
-1. **List every tool** and the decision it serves.
-2. **Check descriptions are distinct** and state when not to use each tool.
-3. **Validate arguments** on receipt against a schema.
-4. **Add idempotency** to any action that can be retried.
-5. **Enforce authorisation inside the tool**, not in the prompt.
-6. **Return minimal structured results.**
-7. **Log arguments and outcomes** with an owner for alerts.
-
-For the security boundary, see [Prompt Injection in LLM Applications](/articles/prompt-injection-llm-applications-threat-model); for the wider agent design, see [From LangChain to LangGraph](/articles/langchain-to-langgraph).
+None of that makes reliability engineering optional. It makes the claim narrower and more honest. Log the trajectory, validate at the boundary, keep a fallback, check provenance, and then state plainly what the checks do not cover. That is a more defensible position than a single green indicator presented as proof that the agent works.
 
 ## References & Further Reading
 
-- Anthropic, 2026. [Tool use with Claude - Claude Platform Docs](https://docs.anthropic.com/en/docs/build-with-claude/tool-use/overview) — How client tools are defined, called and validated in an agent loop.
-- Timo Schick et al., 2023. [Toolformer: Language Models Can Teach Themselves to Use Tools](https://arxiv.org/abs/2302.04761) — Self-supervised training for API use, and the cost of tool calls.
+- Anthropic, [Tool use with Claude](https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview) — how client and server tools are defined, called, validated, and returned in an agent loop.
+- Timo Schick et al., 2023. [Toolformer: Language Models Can Teach Themselves to Use Tools](https://arxiv.org/abs/2302.04761) — the origin point for models learning when to call an external API.
+- Shunyu Yao et al., 2023. [ReAct: Synergizing Reasoning and Acting in Language Models](https://arxiv.org/abs/2210.03629) — interleaving reasoning traces with tool actions.
+- Edoardo Debenedetti et al., 2024. [AgentDojo: A Dynamic Environment to Evaluate Prompt Injection Attacks and Defenses for LLM Agents](https://arxiv.org/abs/2406.13352) — evaluating tool-using agents over untrusted data, where a call can pass every schema check and still be hijacked.

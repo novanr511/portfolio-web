@@ -1,102 +1,68 @@
 ---
 title: "How to Reduce Hallucinations in LLM Applications"
-description: "Hallucinations are a system property, not just a model flaw. Read the causes, the controls that work, and a worked example of grounding."
-date: 2026-11-17
+description: "Hallucinations enter at retrieval, generation, or verification; ground answers in sources, require checkable citations, and measure refusal on labelled cases."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - LLM
-  - Hallucinations
-  - AI
-  - Reliability
+  - RAG
+  - Evaluation
+  - AI Search
 ---
 
-<Lead>
-A hallucination is <Mark>a confident answer that is not supported by the evidence available to the system</Mark>. The usual response is to change the prompt, which addresses one cause and leaves the others. A survey of hallucination in natural language generation distinguishes multiple sources — data, model, and process — and each needs a different control.
-</Lead>
+A hallucination is a confident answer with no support in the evidence the system can actually see, and reducing it is a system-design job rather than a prompt-writing exercise. Four dated local records set the standard for what a check can establish. On 22 November 2026 an archive of 1,004 templated articles was reduced to a curated, restorable set behind an allowlist; no traffic outcome was measured ([curation case study](https://novandri.com/projects/seo-content-curation)). A retrieval agent's `number_audit` ran 193 checks on figures read 18 November 2026, proving its memos matched retrieved files, meaning consistency rather than validity ([build log](https://novandri.com/projects/rag-research-agent)). In a walk-forward study published 18 November 2026, a 92.5% model lost to a zero-parameter rule at 94.0% with a Holm-adjusted p of 1.0, and the authors claimed no tradability ([BTC study](https://novandri.com/projects/btc-monthly-ml)). A `curl` check of `www.novandri.com` stopped at error 60 before any HTTP status existed; a reissued certificate produced 200, then a 308 to the apex ([diagnosis](/articles/https-tls-and-seo-diagnose-certificates-and-redirects)). Each record is a claim about an artifact with a date and a limit. Hallucination control deserves the same treatment: name the stage, name the check, and say what it cannot prove.
 
-**Direct answer:** Reduce hallucinations by grounding answers in supplied sources, requiring citations that can be checked, constraining the model to say "not found" when evidence is absent, and evaluating the full system on a labelled set. Anthropic's prompt-engineering guidance lists reducing hallucinations as a distinct task with its own approach. The boundary: no control eliminates the possibility of a wrong answer — the goal is to make unsupported claims detectable and less likely to reach the user.
+## How to reduce hallucinations in LLM applications?
 
-<Figure src="/images/articles/inline/how-to-reduce-hallucinations-in-llm-applications-1.png" alt="A four-step flow: ground in sources, require citations, allow a not-found answer, then evaluate the system." caption="Conceptual: grounding, citations and a refusal path. A model that is about to fabricate does not gain information from the warning." />
+Reduce hallucinations by changing the system, not only the prompt: retrieve the passages that contain the answer, require a citation that a reader can check, define an exact refusal for missing evidence, and evaluate the pipeline on labelled cases. Each control targets a different failure stage. A passing check narrows one error; it does not certify truth.
 
-## Three causes, three controls
+Source-reported in 2022, a survey of hallucination in natural language generation separates causes in the data, the model, and the process behind a response, and maps each cause to a different family of mitigations ([Ji et al.](https://arxiv.org/abs/2202.03629)). The separation is the useful part. A missing source, an over-confident generator, and a downstream step that accepts an unchecked value are three problems with three owners, and a single instruction to the model addresses only one of them. The controls below are worth adopting because each one can be tested on your own cases, independent of which vendor supplies the model. None of them is a guarantee that an answer is correct, and that is a feature of the framing rather than an embarrassment: a control with a known limit can be evaluated, while a promise of perfect truth cannot.
 
-**Input causes.** The source material may be missing, ambiguous, or contradictory. No prompt can recover information that was never provided. The control is retrieval quality and source coverage, which is a data-engineering problem.
+## Where does a wrong answer enter the system?
 
-**Model causes.** The model is trained to produce plausible text, which is not the same as true text. The control is grounding: require it to use the supplied context and cite specific passages.
+Three stages produce unsupported answers: the source is missing or ambiguous before generation, the model fills a gap with plausible text, or a downstream step accepts an unchecked value. Attribution matters because each stage has a different owner and a different test. A refusal at generation cannot repair a passage retrieval never fetched.
 
-**Process causes.** A long conversation can drift; a tool can return a stale result; a retry can produce a different answer. The control is verification at the point where the answer is used — a schema check, a citation check, or a human review.
+The retrieval agent built for the BTC study makes the first stage concrete. Its corpus held exact strings such as `p_Holm`, `mtd_ret`, `sign(mtd_ret)` and filenames like `information_curve.csv`, so it used BM25 and TF-IDF merged by reciprocal rank fusion rather than dense embeddings. That was a design decision, not a finding that embeddings are weak: a query for an exact token wants the document holding that token. The published build log records that paraphrased questions degraded, because a paraphrase may share no token with the artifact that answers it. For the retrieval pipeline itself, see [Retrieval-Augmented Generation](/articles/rag-explained), and for the failure mode where a retrieval check passes but the answer stays wrong, see [Retrieval Groundedness Checks That Fail](/articles/retrieval-groundedness-checks-that-fail).
 
-<KeyPoint>
-The practical implication is that hallucination reduction is a system design task.
-</KeyPoint>
+## What does grounding actually change?
 
-A prompt-only approach is the least reliable of the three controls.
+Grounding turns open-ended generation into extraction from a supplied passage, so a claim has a place to point to. It narrows the answer space but does not make the source true: a grounded system reproduces a wrong document fluently. The check is whether the cited passage contains the claim, not whether the prose sounds authoritative.
 
-## The controls that work
+The `number_audit` module in that agent extracts numeric claims from a memo and checks each against retrieved context. On figures read 18 November 2026 the wider pipeline reported 193 checks with zero failed, alongside 55 tests passed and one skipped. Those are measured facts about consistency: a percentage with no matching artifact fails. The module would have reproduced a wrong figure just as faithfully had one sat in the source file, because it compares prose to artifacts and never artifacts to the world. The study's headline is the counterexample: an agent could report 92.5% accuracy against a 94.0% zero-parameter rule with a Holm-adjusted p of 1.0, cite every figure correctly, and still not judge whether that comparison was the right one. Consistency is not validity; the two belong in separate sentences.
 
-**Ground the answer.** Provide the relevant passages and instruct the model to answer only from them. This turns an open-ended generation problem into a constrained extraction problem. The long-context article discusses the limit: a model may not use every part of a long prompt reliably, so position the critical material well and keep the context focused.
+## Why do checkable citations matter more than confidence?
 
-**Require checkable citations.** Ask for the section or line that supports each claim. A citation is useful only if a reviewer can verify it, which means the source must be identifiable in your system.
+A citation is useful only when a reviewer can open the passage and confirm the claim; a stated confidence is a generated number unless it has been calibrated against outcomes. In the retrieval agent, a percentage with no matching artifact failed the audit. That is a check on provenance, not a verdict on the method.
 
-**Define the refusal.** Give exact wording for "I don't have that information". Without an explicit refusal path, the model will fill gaps with plausible text.
+Source-reported in 2023, research on long contexts found that information placed in the middle of a prompt is used less reliably than material at the edges ([Liu et al.](https://arxiv.org/abs/2307.03172)). A citation can therefore be present in the context and still not influence the answer; the position of the passage matters alongside its existence. Keep three distinct checks in the ledger: was the passage retrieved, is it cited, and does its text support the claim. The third is the one a reader can repeat. The first two are properties of your pipeline. The Holm-adjusted p of 1.0 in the BTC study is a useful reminder of what a cited number means: it records that no difference was detected after correcting for the comparisons tried, not that a near-discovery was found. [Why a Single Citation Check Misleads](/articles/why-a-single-citation-check-misleads) and [Agent Evaluation Examples](/articles/agent-evaluation-examples) separate the same provenance signal from a verdict on the answer.
 
-**Verify structured output.** If the answer is data — a date, an amount, a code — validate it against a schema or a second source. <Mark>A model's confidence is not evidence</Mark>.
+## When should the system refuse to answer?
 
-**Keep a human in the loop for high-impact answers.** The human-in-the-loop article covers the design: the reviewer needs time, information, and authority to override.
+Define refusal as an exact, testable output for questions whose evidence is absent: a fixed sentence plus a handoff, not a paraphrase that changes between runs. Measure it on out-of-scope questions where the correct behaviour is silence about the missing fact. A low refusal rate on those cases means the model is guessing into the gap.
 
-## A worked example of grounding
+A concrete test is worth more than a principle. Imagine a support assistant answering from a policy handbook with two passages: domestic orders carry a 30-day refund window, international orders 14 days. Ask about the international window and the grounded answer should say 14 days and cite the section it used. Ask about lifetime warranties and the correct output is the fixed refusal, because neither passage covers them. This example is illustrative, not a measured result from a deployed assistant. Three checks make it repeatable: does the cited passage contain 14 days, does the refusal appear verbatim, and was the relevant passage retrieved at all? If it was not retrieved, the failure happened before the model saw it, and no change to the refusal wording will help. The product side of that choice is covered in [Abstention as a Product Decision](/articles/abstention-as-a-product-decision).
 
-The following is hypothetical and illustrative.
+## What does a labelled evaluation actually measure?
 
-A support assistant answers questions from a policy handbook. A user asks: "What is the refund window for international orders?"
+Score the assembled system on cases with a known answer and a known correct refusal, then report citation correctness and refusal rate beside answer accuracy. Separate retrieval failures from generation failures, because they need different fixes. The 193-check audit measured consistency with files; it was never a test of whether the method was sound.
 
-**Ungrounded prompt:** "Answer the user's question about our refund policy."
-The model may draw on general e-commerce knowledge and answer "30 days" — plausible, possibly wrong, and unverifiable.
+The BTC study supplies the comparator discipline that such an evaluation needs. A 92.5% score on its own reads as success; placing a zero-parameter rule at 94.0% beside it turns the number into a question about baselines. Every model-versus-rule comparison carried a Holm-adjusted p of 1.0, and a frozen 12-month holdout returned 91.7% with an edge of 0.0. The same habit applies to a hallucination score: an answer-accuracy figure without a simple comparator, a stated information window, and a labelled refusal set is hard to interpret. The curation case study shows the other half: it records a structural change to what the site publishes, states that no traffic outcome was measured, and leaves no room for a later reader-response claim. [Evaluating LLM Applications](/articles/evaluating-llm-applications) covers the scoring setup; [Classification Metrics Beyond Accuracy](/articles/classification-metrics-beyond-accuracy) shows what a comparator does to an impressive rate.
 
-**Grounded prompt:**
-> Answer only from the `<source>` passages. If the answer is not present, reply exactly: "I don't have that information. A human will follow up." Cite the section heading you used.
->
-> Source: [Section 4: Domestic orders — refunds accepted within 30 days of delivery.]
-> Source: [Section 7: International orders — refunds accepted within 14 days of delivery, customs duties excluded.]
+## Which prompt tricks fail to move the error rate?
 
-A grounded answer should say 14 days and cite Section 7. Three checks make this measurable:
+Telling a model not to hallucinate restates the goal without adding information, and longer system prompts dilute the instructions that map to observed errors. Confidence scores become evidence only after calibration against outcomes. Newer models make fewer mistakes at the margin; at volume a smaller rate still produces wrong answers.
 
-1. **Citation correctness.** Does the cited section actually contain the claim? If not, the answer failed even if the number is right.
-2. **Refusal rate on out-of-scope questions.** Ask "Do you offer lifetime warranties?" — the correct behaviour is the exact refusal. A low refusal rate means the model is guessing.
-3. **Coverage of the retrieval step.** If Section 7 was not retrieved, the failure happened before the model saw it. No prompt fixes a missing passage.
+Three habits survive contact with a labelled set: ground in supplied passages, demand a checkable citation, and define the refusal string. Everything else should earn its place by changing a measured failure. Structured output validation is a good example of the boundary: a schema check proves the answer has the right shape, not that the value inside it is true, which is the distinction drawn in [Structured Output Validation Boundaries](/articles/structured-output-validation-boundaries). A system prompt is a versioned artifact whose instructions should trace to observed errors; [How to Write a System Prompt That Actually Works](/articles/how-to-write-a-system-prompt-that-actually-works) treats it as change control. Keep the techniques vendor-neutral: every check can run against whichever model you deploy, and a model swap means re-running the same labelled cases rather than accepting a new claim of improved honesty.
 
-The lesson is that <Mark>a hallucination incident has a stage: retrieval, generation, or verification</Mark>. Diagnosing the stage decides the fix.
+## What decision does a hallucination check support?
 
-## What does not work
+Use the checks to decide whether an answer may reach a user without review: require a retrieved source, a verified citation, and an exact refusal path before automation. Where the cost of a wrong answer is high, keep a reviewer with authority to override. Record which stage failed so the next fix targets the right layer.
 
-**"Do not hallucinate" as an instruction.** It restates the goal without changing the mechanism.
-
-<Trap>
-A model that is about to fabricate does not gain information from the warning.
-</Trap>
-
-**Longer system prompts without a failure to prevent.** Each instruction should map to an observed error. Unbounded instructions dilute priority, as the system-prompt article explains.
-
-**Relying on confidence scores.** A model's stated confidence is a generated number, not a calibrated probability unless it has been measured as such. HELM's inclusion of calibration as a metric exists because accuracy alone hides this.
-
-<PullQuote>
-The counterargument — that newer models hallucinate less, so the problem is shrinking — is true at the margin and irrelevant to system design.
-</PullQuote>
-
-A lower error rate at high volume still produces errors, and the cost of an unsupported claim in a regulated domain is not linear.
-
-## A decision test
-
-1. **Classify the failure stage** — retrieval, generation, or verification.
-2. **Ground the answer** in supplied passages, with a clear source boundary.
-3. **Require a checkable citation** for each factual claim.
-4. **Define the exact refusal** for missing information.
-5. **Validate structured outputs** against a schema or second source.
-6. **Measure citation correctness and refusal rate**, not only answer accuracy.
-7. **Keep human review** where the cost of a wrong answer is high.
-
-For the retrieval side, see [Retrieval-Augmented Generation](/articles/rag-explained); for the evaluation method, see [Evaluating LLM Applications](/articles/evaluating-llm-applications).
+A workable sequence is short. Classify the failure as retrieval, generation, or verification. Ground the answer and mark the source boundary. Require a checkable citation for each factual claim. Define the exact refusal for missing information. Validate structured fields against a schema or a second source. Measure citation correctness and refusal rate alongside accuracy, and keep human review where an unsupported claim is expensive. Each step leaves an artifact: a retrieved chunk, a cited passage, a refusal log, a scored case set. The TLS diagnosis in the opening makes the same point from another field. A redirect rule looked like the fix, but the evidence was a curl error with no status line, so the correct action sat at the certificate layer. Looking one layer too late is the common failure in both systems. Carry forward one question: not whether the model sounds certain, but whether the evidence behind the sentence can be opened, dated and checked.
 
 ## References & Further Reading
 
-- Ji et al., 2022. [Survey of Hallucination in Natural Language Generation](https://arxiv.org/abs/2202.03629) — A survey of hallucination types, causes and mitigation approaches in language generation.
-- Anthropic, 2026. [Prompt engineering overview - Claude Platform Docs](https://docs.anthropic.com/en/docs/build-with-claude/prompt-engineering/overview) — The prerequisite framing for prompt work: define success criteria, empirical tests and a first draft before optimising.
+- Ji, Z. et al., 2022. [Survey of Hallucination in Natural Language Generation](https://arxiv.org/abs/2202.03629) — source-reported taxonomy of data, model and process causes with mitigation families; read for the cause-to-control mapping.
+- Liu, N. F. et al., 2023. [Lost in the Middle: How Language Models Use Long Contexts](https://arxiv.org/abs/2307.03172) — source-reported result on position effects in long prompts, relevant to cited-but-unused passages.
+- Rachmadwipa Novandri, 2026. [A RAG research agent that checks its own numbers](https://novandri.com/projects/rag-research-agent) — build log of lexical retrieval, `number_audit`, and the 193-check consistency result read 18 November 2026.
+- Rachmadwipa Novandri, 2026. [BTC monthly walk-forward study](https://novandri.com/projects/btc-monthly-ml) — the 92.5% versus 94.0% result with Holm-adjusted p of 1.0 and an explicit refusal to claim tradability.
+- Rachmadwipa Novandri, 2026. [Curating 1,004 articles to a curated, restorable set](https://novandri.com/projects/seo-content-curation) — the dated structural decision with no traffic outcome measured, used as the evidence-discipline example.

@@ -1,112 +1,80 @@
 ---
 title: "How AI Models Are Trained: From Data to Deployment"
-description: "Training a model is a chain of budget decisions, not a checklist. Learn how data, architecture, compute allocation, evaluation, and deployment each constrain the last."
-date: 2026-11-16
+description: "Training is a chain of budget decisions: data, architecture, compute, evaluation, and deployment. Judge each stage against first-hand artifacts, not leaderboards."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - AI
   - Machine Learning
-  - Training
-  - Deployment
+  - Evaluation
+  - Data Engineering
 ---
 
-<Lead>
-Most explanations of model training are a list of stages, and the list is the problem. It reads as if the stages were independent, when in practice each one spends a budget that the next one then has to live with. Data choice constrains what the model can learn. The compute budget constrains which architecture is even worth training. The evaluation design constrains which numbers you are allowed to believe.
-</Lead>
+Training is a chain of budget decisions, and each stage earns its claim only against documentation or a checkable result. Gebru and colleagues' [datasheets for datasets](https://arxiv.org/abs/1803.09010) supply the documentation standard, [Chinchilla](https://arxiv.org/abs/2203.15556) the compute-allocation result, and scikit-learn's [common pitfalls](https://scikit-learn.org/stable/common_pitfalls.html) the split-before-preprocessing rule. The local standard is the [BTC monthly pipeline](https://novandri.com/projects/btc-monthly-ml): a frozen holdout, a retrieval agent whose source choice was mine, and a consistency audit over the numbers both produced, with a 92.5% model losing to a zero-parameter rule at 94.0%. A statement about training has to survive that kind of check, whether the evidence is a first-hand artifact or a named paper.
 
-**Direct answer:**
+## Where does a model's ceiling actually come from?
 
-<KeyPoint>
-Training is a sequence of budget decisions: how much data to collect and how to document it, which architecture to instantiate, how to split a fixed compute budget between model size and training tokens, how to evaluate without leaking information, and what to ship.
-</KeyPoint>
+From the data, before training begins. Documentation is the test: a dataset with no datasheet and a model with no card leave a later reader unable to reconstruct what the system was trained on or what it was measured against. In my own work the pipeline, not a leaderboard, is the artifact I check when a result looks suspicious. No foundation model was trained for this article; the local artifacts are a classical pipeline, a retrieval agent and a consistency audit over both.
 
-Every stage can invalidate the last one. The most common failure is not a bad model — it is a good model measured on a broken split, or a well-trained model that was never a good idea to deploy. The paper that most usefully reframes the whole process is the compute-optimal training study, because it shows that the popular instinct — make the model bigger — is frequently the wrong allocation of a fixed budget.
+Gebru et al. proposed *datasheets for datasets* by analogy with electronics, where every component ships with a datasheet describing operating characteristics, test results, and recommended uses. A dataset should carry the equivalent: motivation, composition, collection process, recommended uses, and known limits. Their stated problem is that machine learning has no standardised documentation process, which "can lead to severe consequences in high stakes domains". That is an evidentiary claim, not a sentimental one. An undocumented dataset is one whose provenance nobody can reconstruct.
 
-<Figure src="/images/articles/inline/how-ai-models-are-trained-from-data-to-deployment-1.png" alt="A four-step flow: choose the data, pick architecture, split compute, then evaluate cleanly." caption="Conceptual: each stage spends a budget the next must live with. If you fit a scaler before splitting, the test set has already leaked into training." />
+The same argument applies one step later to the trained artefact. A card that records intended use and the evaluation procedure turns a headline metric into a claim with stated conditions. Without it, "accurate" quietly means "accurate on the distribution someone happened to collect" — which is a different and much weaker statement.
 
-## Where the ceiling is set: the data
+In my own pipeline the data decision was concrete: a walk-forward evaluation over 133 out-of-sample months with a frozen final holdout kept aside for seven candidate models. I could write down why each split existed. That is the minimum standard. If a team cannot explain its split and its candidate list, the modelling that follows is decoration.
 
-Data is usually described as the input to training. It is more accurately <Mark>the ceiling on what training can achieve</Mark>, and it is also the part of the pipeline most often undocumented.
+## What did the transformer actually change?
 
-Gebru et al. proposed *datasheets for datasets* by analogy with electronics: every component ships with a datasheet describing its operating characteristics, test results, and recommended uses, and they argue a dataset should ship with the equivalent — its motivation, composition, collection process, recommended uses, and known limits. The problem they set out to solve is that the machine learning community has no standardised process for documenting datasets, and that this "can lead to severe consequences in high stakes domains". That is a claim about evidence, not about sentiment: a dataset nobody documented is a dataset whose provenance nobody can reconstruct.
+It made attention the whole mechanism and parallelism the default, which changed what a fixed budget could buy. Vaswani et al. report 28.4 BLEU on WMT 2014 English-to-German and a single-model 41.8 BLEU on English-to-French after 3.5 days on eight GPUs. Those are source-reported translation figures, not a law for your domain.
 
-Mitchell et al. make the complementary argument for models, proposing *model cards* — short documents accompanying trained models that report benchmarked evaluation "in a variety of conditions, such as across different cultural, demographic, or phenotypic groups ... and intersectional groups" relevant to the intended application. Their motivation is equally concrete: trained models are used for tasks "in areas such as law enforcement, medicine, education, and employment", where intended-use context and evaluation procedure are part of the artefact, not optional metadata.
+The paper describes a network "based solely on attention mechanisms, dispensing with recurrence and convolutions entirely". The English-to-German result improved on previous best results "including ensembles by over 2 BLEU", and the paper then generalised the model to English constituency parsing with both large and limited training data. All of those numbers are reported by the authors; none is a property of attention in every setting.
 
-The practical consequence for a team: a dataset card and a model card are not paperwork. They are the only artefacts that let a later reader tell the difference between a model that is accurate and a model that is <Mark>accurate on the distribution someone happened to collect</Mark>.
+Two decisions follow from reading it this way. The quality-per-compute gain is real, and it explains why transformers displaced recurrent stacks — but it was measured on translation, and transferring it to a new domain is an assumption to test, not a law to inherit. The paper also frames the result as an efficiency result as much as a quality result. When a leaderboard entry impresses you, ask what it cost to produce.
 
-## Architecture: what the transformer actually changed
+## How should a fixed compute budget be split?
 
-Architecture choice is usually justified by pointing at a leaderboard. The original transformer paper is more useful because it explains what the architecture *enabled*.
+This is where instinct and evidence part company. Hoffmann et al. trained over 400 language models from 70 million to 16 billion parameters on 5 to 500 billion tokens, then found that model size and token count should scale together. Their 70B Chinchilla beat much larger models at the same compute budget.
 
-Vaswani et al. proposed a network "based solely on attention mechanisms, dispensing with recurrence and convolutions entirely", and the reason it won was not only quality but parallelism: on WMT 2014 English-to-German the model reached 28.4 BLEU, improving on previous best results "including ensembles by over 2 BLEU", and on English-to-French it set a single-model state-of-the-art 41.8 BLEU "after training for 3.5 days on eight GPUs, a small fraction of the training costs of the best models from the literature". The paper then generalised the model to English constituency parsing, with both large and limited training data.
+Earlier scaling work had recommended very large models trained on a relatively modest amount of data and stopped well before convergence. Hoffmann et al. re-examined that allocation and diagnosed existing large models as "significantly undertrained". Their prescription was that for every doubling of model size, the number of training tokens should also double. Chinchilla, trained on four times the data of Gopher at equal compute, "uniformly and significantly outperforms Gopher (280B), GPT-3 (175B), Jurassic-1 (178B), and Megatron-Turing NLG (530B)" on a range of downstream tasks; on MMLU it reached "a state-of-the-art average accuracy of 67.5%, greater than a 7% improvement over Gopher". Every figure in this paragraph is source-reported from that paper.
 
-Two things follow. The quality-per-compute gain is real, and it is why transformers displaced recurrent stacks — but the gain was measured on translation, and transferring it to a new domain is an assumption you have to test, not a law. And the paper frames this as an efficiency result as much as a quality result. When you read a leaderboard entry, ask what it cost.
+The decision this changes is concrete. Halving the parameter count and doubling the tokens is a different experiment from keeping the parameters and training longer. The popular path — scale the model, hold the data roughly constant — is the one the compute-optimal work identifies as undertrained. The detailed treatment of how the two scaling studies conflict is in [Chinchilla and the Scaling Laws](/articles/chinchilla-and-the-scaling-laws-why-bigger-stopped-being-the-rule).
 
-## The compute allocation: the finding that changes the decision
+## Why can evaluation invalidate every earlier stage?
 
-This is where the popular instinct and the evidence diverge.
+Because a clean score on a broken split is a measurement of the split. scikit-learn defines leakage as using information unavailable at prediction time and says to split before any preprocessing. A scaler fitted on the full set lets the test set into training, and no model choice repairs that afterwards.
 
-Kaplan et al. studied empirical scaling laws and found that the loss "scales as a power-law with model size, dataset size, and the amount of compute used for training, with some trends spanning more than seven orders of magnitude", while "other architectural details such as network width or depth have minimal effects within a wide range". Their optimisation conclusion was that compute-efficient training involves "training very large models on a relatively modest amount of data and stopping significantly before convergence". On that reading, a bigger model is the efficient choice.
+The scikit-learn guidance is blunt: "Always split the data into train and test subsets first, particularly before any preprocessing steps", and a pipeline "ensures that the appropriate method is performed on the correct data subset". That second point is the one teams skip. The symptom is a validation score that looks wonderful and a production score that does not, which reads like model failure and is usually an evaluation failure.
 
-Hoffmann et al. re-examined the allocation under a fixed compute budget and reached a different conclusion. They trained "over 400 language models ranging from 70 million to over 16 billion parameters on 5 to 500 billion tokens", and found that "for compute-optimal training, the model size and the number of training tokens should be scaled equally: for every doubling of model size the number of training tokens should also be doubled". Their diagnosis was that existing large models were "significantly undertrained, a consequence of the recent focus on scaling language models whilst keeping the amount of training data constant".
+This is where my own artifacts become a working standard rather than decoration. The retrieval agent I built ran a `number_audit` over every percentage in a generated memo, checking each against text actually retrieved. The published run recorded 193 checks with no failures, alongside 55 tests passed and one skipped, figures read on 18 November 2026. I treat that as a consistency gate, never as validity evidence: it confirms the memo matches the artifacts, and it says nothing about whether the artifacts were right. A check that can fail in a specific, understood way is worth more to me than a reassuring aggregate.
 
-They then tested it: Chinchilla, a predicted compute-optimal model with 70B parameters trained on 4× more data than Gopher at the same compute budget, "uniformly and significantly outperf[o]rmed Gopher (280B), GPT-3 (175B), Jurassic-1 (178B), and Megatron-Turing NLG (530B) on a large range of downstream evaluation tasks". On MMLU it reached "a state-of-the-art average accuracy of 67.5%, greater than a 7% improvement over Gopher".
+## What changes once a model is deployed?
 
-The decision this changes is concrete. Under a fixed budget, halving the parameter count and doubling the tokens is a different experiment from keeping the parameter count and training longer. The popular path — scale the model, keep the data roughly constant — is the one the compute-optimal work identifies as undertrained. The detailed treatment of how these two studies conflict is in [Chinchilla and the Scaling Laws](/articles/chinchilla-and-the-scaling-laws-why-bigger-stopped-being-the-rule).
+The deliverable changes. Hinton et al. distilled an ensemble into a single model "much easier to deploy", reporting a significant gain to the acoustic model of a heavily used commercial system. Serving cost, not validation accuracy, usually sets the constraint, so compression is a decision about which validated capability to keep.
 
-<KeyFigures items={[
-  { value: "67.5%", label: "MMLU average accuracy reported for Chinchilla, greater than a 7% improvement over Gopher", source: "Hoffmann et al., Training Compute-Optimal Large Language Models" },
-  { value: "28.4 BLEU", label: "WMT 2014 English-to-German score for the transformer model", source: "Vaswani et al., Attention Is All You Need" },
-]} />
+The same paper reports "some surprising results on MNIST" for the compression approach. That is the general pattern for production inference: the accuracy you validated was often produced by something more expensive than what you can serve. Distillation, quantisation, or a smaller architecture are not abstract sacrifices of accuracy — they are choices about which part of the validated behaviour survives contact with a latency budget.
 
-## Evaluation: the stage that silently invalidates the others
+After deployment, the failure modes are not the ones the training loop optimised. A monitored system watches input distribution shift, latency, error rate, and a quality proxy, and it names a person who gets paged. The organisational gap between a model that works in a notebook and a model users can rely on is mostly data plumbing, serving infrastructure, and monitoring rather than algorithm choice. The adoption-side version of that argument is in [Why AI Adoption Is Harder Than Building an AI Model](/articles/why-ai-adoption-is-harder-than-building-an-ai-model).
 
-A model that scores well on a broken evaluation tells you nothing about the model. scikit-learn's guidance on data leakage is the cleanest statement of the failure mode: "Data leakage occurs when information that would not be available at prediction time is used when building the model." Their remedy is blunt — "Always split the data into train and test subsets first, particularly before any preprocessing steps" — and they note that a pipeline "ensures that the appropriate method is performed on the correct data subset".
+## What can I check on my own pipeline this week?
 
-That last point is the one teams skip.
+Use artifacts, not opinions. Ask whether someone else can rebuild the split, whether token count moved with parameter count, whether the data and model are documented, what the validated artefact costs to serve, and which production signal pages a person. I apply these questions to my own work before I believe a result.
 
-<Trap>
-If you fit a scaler, an imputer, or a feature selector on the full dataset before splitting, the test set has already leaked into training, and no amount of careful model selection repairs it.
-</Trap>
+1. **Can someone else rebuild the split?** Produce the partition and show that every preprocessing step was fitted inside the training fold only. If you cannot show it, assume leakage.
+2. **What did the compute actually buy?** Record parameter count, token count, and budget. If tokens did not scale with parameters, you are in the undertrained regime the compute-optimal work describes.
+3. **Are the data and model documented?** If not, write the datasheet and card before publishing — most of the content is already in your notebooks.
+4. **What does the validated artefact cost to serve?** If you validated an ensemble and intend to ship one model, measure the accuracy gap you are accepting.
+5. **What breaks first in production?** Name the monitoring signal and the owner. "We will watch the dashboards" is not an answer.
 
-The symptom is <Mark>a validation score that looks wonderful and a production score that does not</Mark>.
+Running that list honestly can produce a negative result, and that is the point. The Bitcoin study reports that at day 25 the model reached 92.5% accuracy while a zero-parameter rule, `sign(mtd_ret)`, reached 94.0%, with every model-versus-rule comparison at a Holm-adjusted p-value of 1.0 (source-reported from the reproduction package, figures read 18 November 2026). The study reported the loss and refused to claim tradability. Its walk-forward pipeline and the agent's lexical retrieval choice — BM25 and TF-IDF over local artifacts merged by reciprocal rank fusion — are the two first-hand evaluation standards I bring to any training claim.
 
-Broader evaluation is a separate job, and it is where model cards earn their place: reporting performance across demographic and other relevant groups, disclosing intended use, and describing the evaluation procedure, rather than reporting one headline metric on one aggregate.
+## What would a careful critic say?
 
-## Deployment: the stage that changes the model
+That the budget chain is tidier than the evidence. The compute-optimal result is defined by a fixed training budget, not by serving cost, and the deployment stage can replace the model that was so carefully allocated. My own artifacts are small-scale: a classical pipeline and a retrieval agent, not a foundation-model run.
 
-A trained model is not the deliverable. Hinton et al. showed the shape of the trade-off in a direction people often forget — the constraint at deployment is usually serving cost, not accuracy. Their approach compresses an ensemble into a single model "which is much easier to deploy", reporting "some surprising results on MNIST" and a "significant" improvement to "the acoustic model of a heavily used commercial system" by distilling an ensemble into one model.
-
-That is the pattern for most production inference: the accuracy you validated was produced by something more expensive than what you can serve. Distillation, quantisation, or a smaller architecture are not accuracy sacrifices in the abstract — they are decisions about which part of the validated capability to keep.
-
-And then the model is in production, where the failure modes are not the ones the training loop optimised. Sculley et al. catalogued the "hidden technical debt in machine learning systems", and the recurring theme is that most of the work is not the model: data collection, feature extraction, serving infrastructure, and monitoring. The upstream consequence is organisational rather than algorithmic, which is why adoption so often stalls after the model works.
-
-## A repeatable check you can run this week
-
-Before you believe any training result, walk these five questions and answer them with artefacts rather than opinions:
-
-1. **Can someone else rebuild this split?** Produce the training/validation/test partition and confirm that every preprocessing step was fitted inside the training fold only. If you cannot show it, assume leakage.
-2. **What did the compute actually buy?** Write down the parameter count, the token count, and the budget. If tokens did not scale roughly with parameters, you are in the undertrained regime the compute-optimal work describes.
-3. **Does the dataset have a datasheet and the model a card?** If not, write them before publishing — most of the content is already in your head and in the notebooks.
-4. **What is the serving cost of the thing you validated?** If the validated artefact was an ensemble and you intend to ship one model, measure the gap you are accepting.
-5. **What breaks first in production?** Name the monitoring signal — input distribution shift, latency, error rate, or a quality proxy — and who gets paged. If the answer is "we will look at the dashboards", the pipeline is not finished.
-
-For the organisational side of this — why a working model so often fails to reach users — see [Why AI Adoption Is Harder Than Building an AI Model](/articles/why-ai-adoption-is-harder-than-building-an-ai-model).
-
-## A worked example
-
-The following is hypothetical and illustrative. A team plans to train a language model under a fixed compute budget and audits the plan first. Check one, can the split be rebuilt: the training, validation, and test partition is written down and every preprocessing step is fitted inside the training fold, following the leakage rule scikit-learn states, because a scaler fitted on the full set lets the test set leak into training. Check two, what did the compute buy: the team records parameter and token counts and finds tokens scaled with parameters, matching Hoffmann et al.'s compute-optimal allocation; an undertrained large model would be the wrong allocation of the same budget. Check three, what is the serving cost of the validated artefact: if the tested model is an ensemble but a single model must ship, the team measures the accuracy gap that distillation, as Hinton et al. describe, would accept, and names the production monitoring signal. The bounded outcome is a budget spent on a reproducible split, a token count that matches the model, and a deployable artefact with a known gap, recorded in a datasheet and model card.
-
-## A counterargument
-
-A critic could argue that the budget-chain framing is tidier than the evidence it cites. The compute-optimal result is presented as the decision that changes everything, but Kaplan and Hoffmann disagree, and both settings are language modelling under a fixed training budget; Hoffmann's 'optimal' is defined by that budget, not by the serving constraint Hinton et al. say dominates deployment. Its deployment section undercuts the compute section: if the validated model is replaced by a distilled or quantised one, the earlier allocation is only part of the story. Sculley et al. go further, describing most of the work as data collection, serving, and monitoring rather than training.
-
-<PullQuote>
-The linear pipeline is a useful teaching device, but it flatters a process the cited sources describe as iterative and mostly non-model.
-</PullQuote>
+The linear pipeline is a useful teaching device, but it flatters a process the sources describe as iterative and mostly non-model. Each stage does spend a budget the next must live with; the honest addition is that the budget gets renegotiated at deployment, and that a small, well-audited pipeline can teach more about evaluation discipline than a headline benchmark. For the finance-side illustration of reporting a result that does not flatter the model, see [Classification Metrics Beyond Accuracy](/articles/classification-metrics-beyond-accuracy).
 
 ## References & Further Reading
 
-- Ashish Vaswani et al., 2017. [Attention Is All You Need](https://arxiv.org/abs/1706.03762) — The transformer architecture that the NLP and LLM sections build on.
-- Jared Kaplan et al., 2020. [Scaling Laws for Neural Language Models](https://arxiv.org/abs/2001.08361) — The empirical scaling relationships behind compute-optimal training.
-- Jordan Hoffmann et al., 2022. [Training Compute-Optimal Large Language Models](https://arxiv.org/abs/2203.15556) — The compute-optimal allocation between parameters and training tokens.
-- Geoffrey Hinton, Oriol Vinyals, and Jeff Dean, 2015. [Distilling the Knowledge in a Neural Network](https://arxiv.org/abs/1503.02531) — Soft-label distillation, the basis of most model compression work.
+- Timnit Gebru et al., 2018. [Datasheets for Datasets](https://arxiv.org/abs/1803.09010) — Documentation standard for dataset motivation, composition, collection, and limits.
+- Ashish Vaswani et al., 2017. [Attention Is All You Need](https://arxiv.org/abs/1706.03762) — The transformer architecture and its reported translation results.
+- Jordan Hoffmann et al., 2022. [Training Compute-Optimal Large Language Models](https://arxiv.org/abs/2203.15556) — The parameter/token allocation result behind Chinchilla.
+- scikit-learn, 2026. [Common pitfalls and recommended practices](https://scikit-learn.org/stable/common_pitfalls.html) — Official guidance on data leakage and split-before-preprocessing.
+- Geoffrey Hinton, Oriol Vinyals, and Jeff Dean, 2015. [Distilling the Knowledge in a Neural Network](https://arxiv.org/abs/1503.02531) — Distillation as a deployment and serving-cost decision.

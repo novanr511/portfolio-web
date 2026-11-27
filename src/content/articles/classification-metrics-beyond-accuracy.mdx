@@ -1,72 +1,100 @@
 ---
 title: "Classification Metrics Beyond Accuracy: Baselines, ROC-AUC, and Paired Tests"
-description: "Accuracy alone cannot tell you whether a classifier learned anything. How to choose an honest baseline, read ROC-AUC, compare paired predictions, and stop a p-value from doing more work than it can."
+description: "A 92.5% classifier that lost to a zero-parameter rule: how baselines, ROC-AUC, paired tests, and Holm correction decide whether accuracy means anything."
 date: 2026-11-18
+updated: 2026-11-22
 tags:
   - Machine Learning
-  - Statistics
-  - Model Evaluation
-  - Analytics
+  - Evaluation
 ---
 
-Accuracy is the first metric everyone learns and the last one most teams should quote alone. A classifier that predicts the majority class every time can look respectable on an imbalanced problem, and a classifier that beats that baseline by one point may have found nothing at all.
+A classifier's accuracy means nothing until you name its baseline and its prediction moment. In a 133-month Bitcoin study, a model scored 92.5% at day 25 but lost by 1.5 points to a zero-parameter rule; every Holm-adjusted p-value was 1.0. Pair accuracy with ROC-AUC, then test the gap on identical rows with a correction for the comparisons tried.
 
-**Direct answer:** Report accuracy relative to a meaningful baseline, pair it with a threshold-independent metric such as ROC-AUC, compare models on the *same* predictions with paired tests, and correct for the number of comparisons you made. A metric without a reference point is a number, not evidence.
+## What does accuracy actually tell you?
 
-<Figure src="/images/articles/inline/classification-metrics-beyond-accuracy-1.png" alt="A four-step flow: beat a real baseline, check ROC-AUC, compare paired predictions, then correct for comparisons." caption="Conceptual: baseline, ranking and paired tests each answer a different question. Report accuracy relative to a meaningful baseline, paired with a threshold-independent metric." />
+Accuracy is a rate: correct predictions divided by all predictions. It is a description of one run at one threshold, not evidence that a model learned a pattern. A rate becomes informative only when you can answer two questions alongside it: what would a rule with no learning have scored, and what information was available when each prediction was made?
 
-## Accuracy is a rate, not a result
+The first version of the Bitcoin study is a clean illustration. A single XGBoost model with an expanding window scored 55.7% accuracy over 133 out-of-sample months, below the "always GREEN" baseline of 57.1%, with 0.392 ROC-AUC. Read alone, 55.7% is a number. Read with the baseline and the ranking metric, it says the model had no signal and in fact ranked the classes worse than chance. The model was not tuned into a better architecture; the question asked of the data was changed.
 
-Accuracy answers one question: what fraction of labels did we get right? It does not say whether the task was hard, whether the classes were balanced, or whether a simpler rule would have done better. Two projects with the same accuracy can represent completely different achievements.
+Class balance matters because the constant baseline moves with it. In a month where GREEN is the majority label, predicting GREEN every time is a floor, not an achievement. Any model that clears that floor by a fraction of a point needs a paired test before the gap is called a finding.
 
-The practical consequence is that accuracy should never appear by itself. Put the baseline next to it, in the same table, with the same evaluation window. If the baseline is "always predict the majority class" and your model is only a few points ahead, the honest reading is that the model has not yet demonstrated value.
+Accuracy also depends on a threshold. A classifier can rank cases well and still return poor accuracy at the default cut-off. Choosing the cut-off on the test set is fitting, even if nothing is refitted: the threshold is a parameter estimated from the rows used to report the score. Thresholds belong in inner validation. In the case study, threshold selection, stacking weights, and the meta-learner were chosen on chronological inner folds, and a skill guard required the model to beat the majority prediction with an inner-validation ROC-AUC of at least 0.53 before it was allowed to emit a signal at all.
 
-There is a second trap. Accuracy depends on the decision threshold. A model can have excellent ranking quality and poor accuracy at the default threshold. Choosing a threshold on the test set is a form of fitting, so thresholds belong in inner validation, not in the final report.
+## Which baseline should a result be measured against?
 
-## The baseline is the claim
+There are three levels of baseline, and each answers a different claim.
 
-A baseline is not a formality; it is the statement of what the model must beat to justify its existence. There are three levels:
+<Figure src="/images/articles/inline/classification-metrics-beyond-accuracy-1.png" alt="A flow from a constant or majority rule, through a simple domain rule, to an incumbent system, with arrows between the three." caption="Conceptual: each baseline answers a different claim, from the signal floor to the system that changes a decision." />
 
-1. **Majority or constant rule** — the floor. Beating it proves the data contains some signal.
-2. **Simple domain rule** — a one-line calculation a human could do. Beating *this* proves the model found something beyond the obvious.
-3. **Existing system** — what the organisation does today. Beating this is what changes a decision.
+1. A constant or majority rule is the floor. Clearing it shows the data contains some signal.
+2. A simple domain rule is a one-line calculation a human could perform. Clearing *this* shows the model found something beyond the obvious.
+3. An incumbent system is what the organisation does today. Clearing it is what changes a decision.
 
-Most reported "breakthroughs" clear level one and stop. In a forecasting problem where the outcome is already partly visible, the obvious rule can be stronger than a trained ensemble. If you do not test against it, you will mistake timing for skill.
+Most reported results clear level one and stop. The Bitcoin study makes the cost of stopping there visible. On the cumulative walk-forward chart at day 25, the model sits comfortably above "always GREEN" and looks stable. That comparison is the wrong one. The relevant competitor is `sign(mtd_ret)`, a deterministic rule with zero parameters that predicts GREEN when the month-to-date return is positive.
 
-## ROC-AUC and what it adds
+At day 25 the model reached 92.5% accuracy and the sign rule reached 94.0%, a gap of −1.5 percentage points. Across the published information sets the edge stayed between −1.5 and +0.8 points: D10 70.7% versus 72.2%, D13 71.4% versus 72.2%, D20 88.7% versus 88.0%, D27 94.7% versus 94.0%. The most compact summary of that result is that the most accurate part of the model was the part that needed no training at all.
 
-ROC-AUC asks a different question: if you draw one positive and one negative case at random, how often does the model rank the positive higher? Because it is computed across thresholds, it is not hostage to a single cutoff.
+Ablation locates the signal. Removing the month-to-date feature block dropped accuracy from 92.48% to 87.22%, a loss of 5.26 points; removing the 71 hand-curated event features raised it to 93.99%. The learned machinery was not adding value that the month-to-date block did not already carry by itself.
 
-That independence is useful, but it is not a free pass. ROC-AUC can look strong while every calibrated probability is wrong, and it can be optimistic when the positive class is rare. It also says nothing about the economics of a decision — a false positive and a false negative rarely cost the same. Treat it as a companion to accuracy, not a replacement for an explicit decision rule.
+The frozen final holdout is the last check. The last 12 months were never used to select a model, threshold, or configuration; opened once at the end, they returned 91.7% accuracy with an edge of 0.0 over the sign rule. Model selection produced no advantage that survived on unseen data. The full protocol and outputs are in the [walk-forward case study](/projects/btc-monthly-ml).
 
-## Paired comparisons and the multiple-testing trap
+## How is an honest baseline chosen before the results are in?
 
-Models evaluated on the same rows produce *paired* predictions. Comparing two accuracies as if they came from independent samples overstates uncertainty in the wrong direction. McNemar's test is designed for this: it looks only at the cases where the two models disagreed, which is exactly the information that matters.
+A baseline chosen after seeing the scores is not a baseline; it is a retelling. The study fixes its competitors in advance. Alongside the majority class and the month-to-date sign rule, it builds an analytic champion: `p_normal(d) = Phi(mtd_z(d))`, where `mtd_z` is the month-to-date return divided by the remaining-month volatility and `Phi` is the standard normal CDF. That champion has no fitted parameters and needs no training data. Under the assumption that the rest of the month is directionless, it states the normal-model probability of GREEN from the move already observed.
 
-Then comes the quieter problem. If you try twenty configurations and test each one, one will look significant by chance. Holm's step-down procedure adjusts the *p*-values so that the more comparisons you make, the stronger the evidence must be. An adjusted *p*-value of 1.0 should be read as "no evidence here", not "almost significant".
+The selection rule is deliberately asymmetric. Stacking is used only if it beats the analytic rule on a chronological holdout, and ties are awarded to the rule. Complexity has to pay for itself before it is admitted. A skill guard adds a second gate: the model may not emit a signal unless it beats the majority prediction and its inner-validation ROC-AUC is at least 0.53.
 
-For the underlying logic of significance and its limits, see [Confidence Intervals and p-values](/articles/confidence-intervals-and-p-values). A small sample makes this worse: with a few dozen evaluation periods, even a large-looking gap can be indistinguishable from noise.
+This ordering is what makes the later negative result trustworthy. When the learned model and the sign rule end within a point or two of each other, there is no post-hoc freedom to swap in a weaker competitor and declare victory. The baseline is part of the design, not a prop added at the writing stage.
 
-## Calibration is a separate question
+## What does ROC-AUC add that accuracy cannot?
 
-A model can rank cases perfectly and still report probabilities that are too confident. Calibration asks whether a predicted 70% corresponds to an observed 70% across similar cases. It matters whenever a probability is consumed by a downstream decision, and it matters less when only the ordering is used.
+ROC-AUC asks: if one GREEN month and one RED month are drawn at random, how often does the model rank the GREEN one higher? Because it is computed across every threshold, it describes ranking quality rather than a single decision point. A value near 0.5 is a coin flip; below 0.5 means the ranking is systematically inverted.
 
-This is why a probability bias chart can be more informative than an accuracy chart. If the model's stated confidence drifts systematically away from reality, the fix is calibration or abstention, not a larger model.
+In the case study the ranking metric traces the same timing story as accuracy. It starts at 0.418 at the previous month-end (MS), rises to 0.776 at D10 and 0.932 at D20, and reaches 0.980 at D25 and 0.981 at D27. The initial single-model attempt posted 0.392, confirming that its ordering was worse than random. The early first attempt and the later D25 result are the same metric on very different information sets, which is why a single AUC figure without a timing label is hard to interpret.
 
-## A decision test
+Two cautions keep ROC-AUC in its place. A model can rank cases almost perfectly and still report badly calibrated probabilities, so a high AUC does not make a predicted 70% trustworthy. AUC can also be optimistic when the positive class is rare, and it says nothing about the relative cost of a false positive versus a false negative. It is a companion to accuracy, not a substitute for a decision rule. The 12-month path forecast in the same study returned directional accuracy of 30–65% while its probability bias stayed between −0.32 and +0.01 percentage points; small bias and weak direction are compatible, which is another reason to report more than one number.
 
-Before publishing a classification result, ask:
+Ranking quality and timing interact in a way that is easy to misread. An AUC of 0.980 at day 25 looks decisive, but the same study's lookahead audit at end-of-month reaches 0.991 — and that audit is allowed to see the outcome. The gap between an honest day-27 score of 0.981 and the lookahead score is small enough to show that most of the ranking information was already present before the month closed. A ranking metric can be excellent and still describe the present rather than the future.
 
-- What is the baseline, and is it shown in the same table?
-- Was the threshold chosen without touching the final holdout?
-- Are the models being compared on identical rows, with a paired test?
-- How many configurations were tried, and were the *p*-values corrected?
+## Why compare models on the same rows?
+
+When two classifiers are evaluated on the same 133 months, their predictions are paired. Treating the two accuracy figures as independent samples discards the overlap and can misstate the uncertainty of the difference in the wrong direction. McNemar's test handles this directly: it looks only at the discordant cases, the months where one model was right and the other wrong, because those are the only months that carry information about a difference.
+
+Concretely, the test counts the months where the model was right and the rule wrong against the months where the rule was right and the model wrong. If those two counts are close, the disagreement carries no directional evidence, however large the headline accuracies look. With a small number of discordant months the test has little power, which is an honest statement about the sample rather than a defect of the procedure.
+
+The case study used McNemar's test for each model-versus-rule comparison, with a Diebold–Mariano test as an additional check on comparative predictive accuracy. Sample size is part of the reading. With 133 out-of-sample months for a single asset, confidence intervals are wide, and the protocol was partly post-hoc before being frozen — both weaken the strength of any apparent gap.
+
+## Why does multiple-testing correction matter?
+
+Seven candidate models, six information sets, ablations, and a rule anchor create a family of comparisons. Test each one at a 5% threshold and one will look significant by chance. Holm's step-down procedure orders the p-values and raises the bar for each successive test, controlling the family-wise error rate: the more comparisons you make, the stronger the evidence must be.
+
+Every model-versus-rule comparison in the case study has a Holm-adjusted p-value of 1.0. That value should be read as "no evidence of a difference", not "nearly significant". It agrees with the frozen holdout edge of 0.0 and with the ablation result. Reporting uncorrected p-values from a wide search would have made a small edge look like a discovery; correcting them is what kept the negative result honest. The same discipline applies to selective reporting: an earlier version of the study's README showed only the cut-off where a secondary model won, and that was corrected to show both.
+
+## What does a single rate hide about errors?
+
+Accuracy collapses every outcome into one number, so two classifiers with the same score can fail in completely different ways. A model that is right 92% of the time by predicting GREEN on almost every row will produce a different error profile from one that is right 92% by making confident, selective calls. Without the counts behind the rate, neither the cost of those errors nor their timing is visible.
+
+The case study does not publish a profit-and-loss table, and that omission is deliberate: no PnL, Sharpe ratio, slippage, or transaction costs were computed. Still, the error structure matters for interpretation. At day 25 the outcome is nearly settled, so a wrong call is mostly a failure to notice a late reversal rather than a failure to foresee a distant event. The same accuracy at the previous month-end would describe a genuinely hard forecast. A confusion matrix, broken out by information set, is the minimum needed to keep those two situations distinct.
+
+Threshold choice is part of the same picture. Moving the cut-off trades false positives against false negatives, and the right trade depends on what follows the prediction. Choosing that cut-off on the final holdout would bake the answer into the reported rate. In the study it is selected on chronological inner folds instead, which is why the frozen 12-month result can be read as unseen.
+
+## What belongs on a classification scorecard?
+
+Before a classification result is published, these questions should have written answers:
+
+- What is the baseline, and is it in the same table with the same evaluation window?
+- When was each prediction made, and which information sets were permitted at that moment?
+- Was the decision threshold chosen without touching the final holdout?
+- Are the models compared on identical rows, with a paired test for the gap?
+- How many configurations were tried, and were the p-values corrected across all of them?
 - Is the reported probability calibrated, or only ranked well?
+- Has an economic evaluation been performed before any claim of an edge?
 
-If two of these are missing, the number is preliminary. For the data-side causes of an inflated score, read [Data Leakage in Machine Learning](/articles/data-leakage-in-machine-learning).
+The case study answers the last question with a deliberate omission: no PnL, Sharpe ratio, slippage, or transaction costs were computed, so no tradability claim is made. Its 92.5% figure is `P(GREEN | move so far this month)` — a descriptive quantity that rises because most of the month has already happened by day 25, not a signal executable at the previous month-end price. A data-side reason for an inflated score is a separate problem; that side is covered in [Data Leakage in Machine Learning](/articles/data-leakage-in-machine-learning).
 
 ## References & Further Reading
 
-- McNemar, Q. (1947). *Note on the sampling error of the difference between correlated proportions or percentages*. Psychometrika.
-- Holm, S. (1979). *A simple sequentially rejective multiple test procedure*. Scandinavian Journal of Statistics.
-- [Confidence Intervals and p-values: What They Do and Do Not Support](/articles/confidence-intervals-and-p-values).
+- McNemar, Q. (1947). *Note on the sampling error of the difference between correlated proportions or percentages*. Psychometrika. https://doi.org/10.1007/BF02289162
+- Holm, S. (1979). *A simple sequentially rejective multiple test procedure*. Scandinavian Journal of Statistics, 6, 65–70. Step-down implementation documented at https://www.statsmodels.org/stable/generated/statsmodels.stats.multitest.multipletests.html
+- Diebold, F. X. & Mariano, R. S. (1995). *Comparing predictive accuracy*. Journal of Business & Economic Statistics. https://doi.org/10.1080/07350015.1995.10524599
+- novanr511/btc-monthly-close-prediction — public reproduction package with the walk-forward engine, metrics, and 193-check audit. https://github.com/novanr511/btc-monthly-close-prediction

@@ -1,85 +1,66 @@
 ---
-title: "Crawl Budget Best Practices"
-description: "Crawl budget is shaped by the responses a server returns. Learn the source definitions, a worked response example, and why response hygiene cannot force indexing."
-date: 2026-11-18
+title: "Crawl Budget Best Practices: Decide from Responses, Not Folklore"
+description: "Crawl budget advice is folklore. Decide from response codes, real 404 and cache captures, and the archive-versus-published-set boundary — with no crawl stats or traffic claims."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Technology
-  - Best practices
-  - SEO
-  - Verified
+  - Technical SEO
+  - Crawlability
+  - Web Performance
 ---
 
-<Lead>
-Crawl budget describes how much attention a search crawler gives a site. Google's crawler overview explains how crawlers discover and fetch pages, and RFC 9110 defines the HTTP semantics that govern those requests and responses. The real problem is that teams try to influence a crawler with tactics, while the lever they actually control is the response their server returns.
-</Lead>
+Crawl budget best practices are usually sold as a way to make a crawler visit more of your pages. That framing asks the wrong question. The decision a site owner can actually make concerns the responses the server returns and the URLs the site chooses to publish. This article works through that decision using captures taken from this site on 22 November 2026. No crawl statistics, Search Console exports, latency traces, or traffic measurements were gathered, so none appear here. Where a statement rests on documentation rather than observation, it is labelled as such. The aim is a smaller set of practices you can check, not a request quota nobody has measured.
 
-**Direct answer:** Keep the URL inventory clean, return <Mark>accurate status codes</Mark>, and use clear HTTP responses so a crawler spends its effort on pages that matter. The Google overview describes crawling and RFC 9110 defines response semantics. The rule that server responses steer crawling effort is a synthesis.
+## What is crawl budget, and what can you actually control?
 
-**Delta:** This article adds a claim-status table and a response-level decision test beyond the sources: it maps each server response to a crawling decision, with claim status explicit.
+Crawl budget is the number of URLs a crawler can fetch from a host, shaped by origin capacity and by the crawler's interest in revisiting. You control the server side: response codes, latency, cache directives, and which URLs exist. You do not control how much a crawler values a page, so treat demand as outside your remit.
 
-## The mechanism
+Google's crawler overview describes discovery, fetching, rendering and indexing as stages; it does not publish a fixed allowance per host. The documentation on reducing crawl rate is advice for an origin that cannot keep up, not a dial for influencing visibility. That distinction matters because teams routinely speed up a server hoping to fix a demand problem. Capacity is the part you own: slow responses, elevated 5xx rates and rate limiting can make a crawler back off. Demand reflects freshness and popularity, and a fast origin cannot manufacture interest. RFC 9110 defines the status codes and headers used in this exchange, but it describes semantics, not crawler psychology. When a vendor guide and an HTTP specification are your only sources, the honest conclusion is narrow: you can make the conversation truthful, and you cannot set the other party's agenda. Anything more specific is a local inference.
 
-Google's crawler overview describes how crawlers discover URLs, fetch them over HTTP, and process what comes back. RFC 9110 defines the HTTP method and status code semantics a server uses to answer a request, including codes such as 200, 404, and 5xx, and headers that describe the response. Crawling is therefore a conversation governed by a shared specification. The crawler requests a resource; the server answers with a code and metadata; the crawler decides what to do next based on that answer.
+## What do this site's 404 and cache captures actually show?
 
-<Figure src="/images/articles/inline/crawl-budget-best-practices-1.png" alt="A cycle: a crawler discovers a URL, fetches it over HTTP, the server returns a status code and headers, and the crawler decides what to fetch next." caption="Conceptual: crawling is a conversation in which truthful responses steer crawler effort." />
+On 22 November 2026 a robots.txt request returned HTTP/2 200 with `cache-control: public, max-age=0, must-revalidate`, an etag, and `x-vercel-cache: HIT`. A nonexistent URL returned HTTP/2 404 with `x-matched-path: /404` and the same cache hit. These are point-in-time response observations: the error route returned a real error status and was served from the edge cache, not a soft 200.
 
-The practical consequence is that every request a crawler makes consumes effort. If a site serves many near-duplicate URLs with fresh 200 responses, or returns 5xx errors that force repeated attempts, the crawler spends its attention on low-value or failed requests instead of useful pages. A clean inventory with deliberate status codes and correct headers reduces wasted fetches. Because the server is the other party in the conversation, the team can improve the exchange by making each response truthful and predictable.
+Read the fields in order. The status line comes first: a 200 means a body was delivered, a 404 means the error layout carried a real error status rather than a friendly page wearing a 200. The `cache-control` value and etag describe revalidation, so a client can ask whether its copy still holds; an `age` header measures time in an edge cache, not time in a crawler queue. The `x-vercel-cache` and `x-matched-path` headers name the platform layer and the route that answered. A 404 can carry a complete HTML page and still be a 404. That combination is healthy for delivery: the error is not a soft 200, and a repeat request can be served from the edge instead of consuming origin time. What the captures do not show is how many requests Googlebot made, which pages entered the index, or whether any of this changed visibility. Those are observations I did not take, so this section reports wire facts only. The fuller status-code catalogue is kept in [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx).
 
-The sources describe crawler behavior and HTTP semantics, but they do not set a specific request limit or promise a ranking outcome. Any statement about how much effort a site receives is an inference. What is grounded in the sources is that responses communicate state: a 404 signals a missing resource, a 5xx signals a server problem, and a redirect signals that a resource moved. The meaning of those codes comes from the RFC; the fact that crawlers act on them comes from the crawler overview. Together they support a practical rule: make the response match reality.
+## What does the archive-versus-published-set boundary change?
 
-The consequence for practice is a server-side discipline. Return accurate status codes, avoid soft errors that render a 200 for a missing page, and keep parameters from multiplying the number of distinct URLs. The team controls its own responses, not the crawler's internal allocation of effort.
+As of 22 November 2026 the archive held 1,007 MDX files on disk, but only a curated set is published. De-listed article URLs receive a permanent 308 to `/articles`, and the sitemap was regenerated to list that curated set instead of the whole archive. The crawlable surface is therefore small by editorial decision. I did not measure whether discovery improved.
 
-<KeyPoint>
-Good practice is therefore measured by the quality of the responses a site produces, not by a hoped-for change in crawler behavior.
-</KeyPoint>
+That file count is a dated snapshot of files, not a claim about what is indexed or how much traffic any page receives. A 308 is permanent, so an old link keeps a destination instead of degrading into a soft 404. Regenerating the sitemap means the map a crawler reads matches the site a reader sees. Together these are publishing and delivery decisions, not a crawl-budget tactic: a smaller sitemap is not a request quota, and a 308 does not make a page rank. Treating them as a lever would overstate the case. The staging distinction between discovery and indexing is covered in [Discovered, Crawled, Rendered, Indexed](/articles/discovered-crawled-rendered-indexed-why-stages-differ).
 
-## A worked example
+## Which best practices survive source scrutiny?
 
-The following is hypothetical and illustrative. An online store exposes the same product under several parameter URLs, a filter page returns a 200 response while showing an empty result, and the server intermittently returns 5xx errors under load. Three checks decide the review. First, do duplicate URLs return a deliberate status or a consolidation signal rather than fresh 200 responses? Second, does the empty page return a truthful code instead of a soft 200? Third, do the 5xx responses line up with repeated crawler requests in the logs? The review finds all three issues. The team consolidates the parameters, corrects the empty-page response, and reduces server errors. The outcome is a response-cleanup decision, not a ranking guarantee. The numbers are hypothetical; the verification method is the contribution.
+Only claims tied to a source or an observation survive. RFC 9110 defines 200, 404, 301/308 and 5xx semantics; Google documents that discovery, crawling and indexing are separate stages, and that a 2xx response does not guarantee indexing. Neither source promises that tidier responses buy ranking credit. The practices that remain are truthful status codes, deliberate redirects, and canonical consolidation.
 
-## Evidence status
+The table below separates what each statement rests on. Two rows are source-reported; the third is an inference that connects them. Keeping that separation is the point of the lens: a reader can see which parts to recheck when documentation changes, and which parts are local judgment dressed up as fact.
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| Crawlers discover and fetch pages over HTTP | `source-reported` | Google, Crawler overview | 2026-11-18 | Guide updated |
-| HTTP status codes and headers define response semantics | `source-reported` | IETF, RFC 9110 | 2026-11-18 | RFC revised |
-| Accurate server responses reduce wasted crawler effort | `inferred` | Derived from the sources | 2026-11-18 | Crawler behavior changes |
+| Claim | Status | Basis |
+| --- | --- | --- |
+| Crawlers discover and fetch pages over HTTP | source-reported | Google crawler overview |
+| 200/404/301/308/5xx have defined response semantics | source-reported | RFC 9110 |
+| Tidier responses reduce wasted fetches | inferred | Derived from both sources |
 
-The first two rows are factual claims taken from the sources. The third is an inference that connects the two: neither source states that response hygiene increases the attention a site receives. Recheck the factual rows when the guide or the RFC changes, and the inferred row when crawler behavior is described differently.
+Soft errors are the clearest example. Returning 200 with "not found" in the body contradicts the semantics in RFC 9110, and a wrong redirect type sends an equally misleading signal. Neither source quantifies the cost. The reason to fix them is that the response should tell the truth, not that a ranking improvement has been demonstrated. The same caution applies to canonical consolidation: Google describes canonicals as signals, and a signal is not a command. Where a practice depends on a crawler's internal allocation of effort, mark it as inference and move on.
 
-## What it cannot do
+## What is response hygiene, and where does it stop?
 
-Crawl budget best practices cannot force indexing or ranking. A clean response tells a crawler what a page is, but the decision to index or to rank that page is separate and is not specified by either source. Treating <Mark>response hygiene</Mark> as a direct ranking lever overstates what is documented. A site can return perfect status codes and still fail to rank, because ranking depends on factors the crawler overview does not enumerate and the HTTP specification does not address. The value of the practice is reducing waste, not buying position.
+Response hygiene means each server answer matches the resource's real state: a missing URL returns 404, a moved resource returns a deliberate redirect, a cached error is served as an error, and a regenerated sitemap lists only published URLs. It reduces wasted fetches and stale maps. It does not create indexing or ranking, which were not measured here.
 
-The hidden cost is that cleaning URL inventory and fixing status codes touches templates, routing, and server configuration. The work is cross-functional and slow, and regression is easy: a new template can reintroduce duplicate parameters the following month. The cost is front-loaded and then recurring, not a one-time fix. Teams often underestimate the coordination required, because the visible symptom is a crawl report while the actual change lives in code that several groups own.
+The regenerated sitemap is the concrete case. It previously listed the whole archive; it now lists the curated set, so the document a crawler uses for discovery describes what is actually published. The same logic applied to the large AI-facing text file: regenerating several megabytes on every request was a delivery defect, and shipping it without cache directives was worse, so the build now sets a one-day s-maxage. Neither change was measured for visibility. They are hygiene in the same sense as the cached 404 above: less waste, no claimed credit. This matters because teams often reach for a quota story when the real problem is an artifact that is expensive to produce or a map that no longer matches the site. Fixing the artifact is cheap to verify with a repeat request; fixing a supposed quota is not verifiable without crawl data. The framing of what a response can and cannot establish is developed in [Indexing Diagnostics: Trade-offs and Evidence](/articles/indexing-diagnostics-trade-offs).
 
-<Trap>
-The common failure mode is misreading status semantics.
-</Trap>
+## How do you decide what to fix first?
 
-Returning a 200 for a missing page, often called <Mark>a soft error</Mark>, or choosing the wrong redirect type sends a misleading signal. RFC 9110 defines what the codes mean, but applying them correctly is local work that depends on the site's logic. A wrong code can cause more wasted requests than the problem it was meant to solve. Because the crawler responds to what it is told, an incorrect response is worse than no response at all.
+Start from what you can verify, not from a crawl-rate target. Check status lines and cache headers on a few representative URLs, confirm a nonexistent path returns a real 404, and compare the sitemap with what is published. Fix the cause you can name. If the surface is already clean, missing coverage is an editorial question, not a budget one.
 
-There is a boundary around the guidance. It covers crawler requests and HTTP responses and nothing beyond them. It does not address site authority, content quality, or links from other pages, and it cannot control how a particular crawler allocates its effort internally. The source describes that allocation only at a high level, so any specific claim about quantities should be treated as local inference. A team that expects the guidance to explain a sudden change in crawl volume will not find that explanation here.
+A workable sequence is: inventory the URLs a crawler can request; group near-duplicates; read the status each group actually returns; replace soft errors with truthful codes; consolidate duplicates deliberately; confirm the error path returns a real 404; then check that the sitemap matches the published set. Each step has a checkable output, and none requires a crawl-rate number. If a later reviewer wants to know why a response looks the way it does, the dated capture and the stated recheck condition answer that. Without them, a future template change can quietly reintroduce the same waste.
 
-Because sites change, response hygiene needs periodic review. Server logs and crawl reports should be checked against the status codes the site intends to return. Each decision should be recorded with a recheck condition, and any request-volume target should be marked as local rather than source-derived. Without that record, a future reviewer cannot tell whether a response was deliberate or an accident of configuration.
-
-<PullQuote>
-The counterargument that limiting URLs is fair for small sites is incomplete when a large catalog relies on generated parameters.
-</PullQuote>
-
-## A decision test
-
-1. Inventory the URLs a crawler is able to request.
-2. Group URLs that serve the same or near-identical content.
-3. Check the status code each group actually returns.
-4. Replace soft errors with truthful codes.
-5. Consolidate duplicate URLs deliberately, using clear signals.
-6. Fix server errors that force repeated requests.
-7. Review logs against intended responses and record a recheck date.
-
-Response hygiene is a discipline of alignment between what a page is and what the server says it is. The test makes that alignment checkable and keeps any target as a local decision rather than a documented promise. For further reading, see [What AI Search Actually Measures](/articles/what-ai-search-actually-measures).
+For this site the decision was that budget was not the binding constraint: the published surface is small, the status codes are correct, and the error path is cached at the edge. The remaining work is editorial, and each new article has to earn its place. Publishing that diagnosis without crawl logs or Search Console data is more useful than inventing a before-and-after; the companion diagnosis is set out in [Crawl Budget: When It Matters and How to Diagnose It](/articles/crawl-budget-when-it-matters-and-how-to-diagnose-it).
 
 ## References & Further Reading
 
-- Google, 2026. [Google Crawler (User Agent) Overview](https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers?hl=en) — How Google discovers, crawls, renders, and indexes pages.
-- R. Fielding, M. Nottingham, and J. Reschke, 2022. [HTTP Semantics (RFC 9110)](https://www.rfc-editor.org/rfc/rfc9110) — The normative definition of HTTP methods, status codes, and headers.
+- Google, [Overview of Google crawlers](https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers) — how discovery, crawling and indexing are described as separate stages.
+- Google, [Reduce the crawl rate](https://developers.google.com/crawling/docs/crawlers-fetchers/reduce-crawl-rate) — options when an origin cannot keep up with requests.
+- IETF, [HTTP Semantics (RFC 9110)](https://www.rfc-editor.org/rfc/rfc9110) — normative definitions of status codes, redirects and headers.
+- IETF, [HTTP Caching (RFC 9111)](https://www.rfc-editor.org/rfc/rfc9111) — cache-control, freshness and validation rules.
+- Google, [What is Googlebot?](https://developers.google.com/search/docs/crawling-indexing/googlebot) — how the crawler identifies itself and how to verify it.

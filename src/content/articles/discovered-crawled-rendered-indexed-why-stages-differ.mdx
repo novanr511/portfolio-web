@@ -1,188 +1,86 @@
 ---
 title: "Discovered, Crawled, Rendered, Indexed: Why Stages Differ"
-description: "Diagnose why URLs get stuck in Google Search Console: the difference between Discovered, Crawled, Rendered, and Indexed, and how to fix indexing backlogs."
+description: "A diagnostic table that separates discovery, crawling, rendering and indexing, so you can name the stage where a URL stalls and choose the tool and fix that fit."
 date: 2026-11-13
+updated: 2026-11-22
 tags:
   - Technical SEO
-  - Indexing
-  - Crawling
-  - Google Search Console
+  - Crawlability
+  - Evaluation
 ---
 
-<Lead>
-One of the most persistent sources of confusion in technical SEO is treating search engine visibility as a binary state: a page is either known or unknown. In reality, a URL must pass through five distinct operational stages before it can ever appear in search results. When a page fails to rank, it has almost always stalled at one specific boundary inside this ingestion pipeline.
-</Lead>
+A URL clears four gates before it appears in a result. Discovery queues the string; crawling fetches the bytes; rendering builds the DOM the indexer reads; indexing commits the document. When a page is missing, the Search Console status tells you which gate refused it and which fixes could possibly help.
 
-**Direct Answer:** Discovery means a crawler knows a URL exists. Crawling (fetching) means the crawler downloaded the initial response bytes. Rendering means the Web Rendering Service executed client-side JavaScript to construct the DOM. Indexing means the document was parsed, clustered for duplicates, assigned canonical equity, and committed to the searchable database. A URL stuck in *Discovered — currently not indexed* indicates a crawl capacity or demand bottleneck, whereas *Crawled — currently not indexed* indicates a content quality, thinness, or duplicate clustering issue.
+## What the four stages mean in practice
 
-Understanding why these stages differ allows engineers to diagnose Search Console status messages systematically rather than guessing.
+The names sound interchangeable but describe different systems. Discovery is a list of URLs extracted from links, sitemaps and redirect targets; no request has reached your server yet. Crawling is a network event: a scheduler picks the URL, a client sends a GET, and your server answers with headers and a body. Rendering is a separate queue where a headless browser executes JavaScript and produces the final DOM. Indexing parses that DOM, clusters near-duplicates, selects a canonical and stores the document where it can be scored and served.
 
-```text
-Discovery ──► Crawling (Fetch) ──► Rendering (WRS) ──► Canonicalization ──► Indexing ──► Serving
-   │                  │                   │                     │              │           │
-(URL Found)      (Bytes Streamed)     (DOM Built)        (Cluster Leader)  (In DB)    (Ranked)
-   │                  │                   │                     │              │           │
-   ▼                  ▼                   ▼                     ▼              ▼           ▼
-Discovered       Crawled - Not       Render Timeout       Duplicate /        Indexed    Search
-Not Indexed         Indexed          or Blocked JS        Not Selected                  Results
-```
+Separating the stages changes which fix is rational. Adding internal links cannot make a server that returns 5xx respond faster. Rewriting thin copy cannot get a URL fetched if it was never discovered. Treating a status as just "not indexed" collapses four distinct problems into one and sends the team toward whichever remedy is most familiar rather than the one that applies.
 
----
+The table below is the working instrument. Read the symptom, pick the tool that isolates the stage, then apply a fix that operates at that stage.
 
-<Figure src="/images/articles/inline/discovered-crawled-rendered-indexed-why-stages-differ-1.png" alt="A four-step flow: discovered, crawled, rendered, then indexed." caption="Conceptual: discovery, crawling and indexing are different gates. A URL cannot be indexed until crawled, and cannot be crawled until discovered." />
+## A diagnostic table: symptom to tool to fix
 
-## 1. The Five Stages of the Search Ingestion Pipeline
+| Stage | Typical symptom | Tool that isolates it | Fix that applies here |
+| --- | --- | --- | --- |
+| Discovery | "URL is unknown to Google"; absent from link graph and sitemap | URL Inspection; the sitemap file itself; a crawl of internal links | Add a crawlable `<a href>`; include the URL in the sitemap |
+| Crawling | "Discovered — currently not indexed"; URL listed, no fetch | Crawl Stats; server access logs; `curl -I` against the URL | Cut TTFB and 5xx; flatten click depth; stop linking to low-value parameter URLs |
+| Rendering | Live-test screenshot blank; main text missing from rendered HTML | URL Inspection live test and "View tested page" | Put critical text and metadata in the served HTML; unblock scripts and assets |
+| Indexing | "Crawled — currently not indexed"; "Duplicate, Google chose different canonical" | Indexed view; canonical audit; content review | Differentiate content; align canonical and internal links; remove soft 404s |
 
-To diagnose indexing issues, engineers must isolate exactly where a document stalls along the ingestion path.
+The rows form a sequence. A URL cannot reach a later stage before the earlier one, so a fetch failure outranks a content-quality theory as the explanation for a missing page. Work top-down and stop at the first row that fails.
 
-### Stage 1: Discovery (The URL Frontier)
-Googlebot identifies that a URL exists. Discovery occurs via internal hyperlinks (`<a href>`), XML sitemaps, HTTP redirect destinations, or external backlinks. At this point, **the server has not been contacted**. The URL is merely a string queued in the <Mark>crawl frontier database</Mark>.
+## Why does a discovered URL stay uncrawled?
 
-### Stage 2: Crawling / Fetching (Network Transmission)
-The crawler scheduler allocates host capacity and dispatches an HTTP GET request. The web server returns response headers and the initial HTML stream. If the server responds with `200 OK`, the byte stream is stored for processing. If it responds with `404`, `301`, `429`, or `5xx`, the URL exits the indexing pipeline immediately (as detailed in [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx)).
+"Discovered — currently not indexed" means the URL exists in the queue but the crawler has not spent a fetch on it. That is a capacity or demand decision, not a verdict on the page. Three conditions push a URL into this state.
 
-### Stage 3: Rendering (Web Rendering Service)
-If the page relies on client-side JavaScript to render text, navigation, or metadata, it enters the <Mark>Web Rendering Service</Mark> (WRS) queue. Headless Chromium executes the code to produce the rendered DOM. If script execution times out or critical assets are blocked by `robots.txt`, the document is evaluated in a degraded state.
+Host health comes first. If the origin is slow or has recently emitted server errors, the crawler throttles request rate to avoid making things worse. Crawl Stats is the right instrument here because it shows host status, connection failures and response time as trends rather than as a single URL's fate. A latency spike that coincides with the backlog is stronger evidence than any guess about the page itself.
 
-### Stage 4: Canonical Selection & Deduplication
-Search engines cluster similar documents across your site and the wider web. Algorithms evaluate canonical tags (`rel="canonical"`), redirect targets, URL structure, and internal link equity to select a single representative URL (the "Canonical URL"). Non-canonical duplicates are omitted from the index.
+Crawl demand is the second condition. New or lightly linked sites get conservative crawl allocation, and a URL buried four or five clicks deep has less claim on a fetch than one near the homepage. Flattening the link graph is a ranking of priorities, not a trick.
 
-### Stage 5: Indexing and Serving (The Searchable Database)
-The document is parsed for terms, entities, and structural relationships, and written into the distributed inverted search index. Only indexed URLs are eligible to be scored and served in response to user queries.
+URL generation is the third. Faceted navigation, filter permutations and calendar archives can put a huge number of strings into the queue while offering little reason to fetch them. Removing internal links to those variants is more effective than asking for more crawling, because it reduces the competition for the same budget.
 
----
+## Why does a crawled page get rejected?
 
-## 2. "Discovered — Currently Not Indexed": The Crawl Queue Backlog
+"Crawled — currently not indexed" is a different kind of statement. The bytes were fetched, and the page was evaluated and left out. This is an indexing judgment, and no amount of server tuning changes it.
 
-In Google Search Console's Page Indexing report, *Discovered — currently not indexed* means Google found the URL, but decided not to crawl (fetch) it yet.
+Duplicate and near-duplicate content is the common cause. If a page is substantially the same as another URL on the same host, there is little reason to store both. Thin content is close behind: a sparse category with no products, a profile with no activity, or a template whose useful fields never filled. A soft 404 sits in the same group because the server returned `200 OK` while the body says the item is gone.
 
-```text
-Discovery Event (Sitemap / Internal Link)
-                  │
-                  ▼
-   [Crawl Frontier Evaluation]
-   ├── Is origin server latency elevated? ──► YES ──► Delay Crawl
-   ├── Has the host returned 5xx errors?   ──► YES ──► Throttle Crawl
-   └── Is site-wide crawl demand low?      ──► YES ──► De-prioritize URL
-                  │
-                  ▼
-   Status: "Discovered - currently not indexed"
-```
+Conflicting canonical signals produce a related outcome. A page can carry a self-referencing canonical while the sitemap and internal links point somewhere else, and the resulting disagreement may leave neither URL clearly selected. The remedy is to make the strong signals agree, not to add more of them. [Canonical Tags and Duplicate URLs: Signals, Not Commands](/articles/canonical-tags-and-duplicate-urls-signals-not-commands) works through how those signals interact.
 
-### Why URLs Stall at the Discovered Stage:
-1. **Host Capacity Bottlenecks:** If your server response time (TTFB) is high or has recently emitted `502` or `503` errors, Googlebot throttles crawl velocity to protect your infrastructure. Discovered URLs accumulate in the queue without being fetched.
-2. **Low Crawl Demand:** For new or low-authority sites, Google allocates conservative crawl quotas. Deeply nested URLs (depth > 4) or URLs with minimal internal links are deprioritized.
-3. **URL Generation Bloat:** If an e-commerce catalog or faceted navigation generates thousands of filter permutations, Googlebot discovers millions of URLs but lacks the demand incentives to fetch them.
+## How do the gates interact?
 
-**Engineering Fix:** Improve server response times, eliminate internal links to duplicate or low-value parameter URLs, and flatten your internal link graph so important pages are accessible within 2 to 3 clicks from the homepage.
+The stages are sequential, but their causes are not independent. A site can emit 5xx responses during a deploy, lose crawl capacity for a week, and then discover that the pages it finally fetched are near-duplicates of one another. Three labels will describe three different moments in the same incident, and fixing only the last one leaves the backlog in place.
 
----
+Work from the earliest failing gate. A host that has recovered still needs time for its queue to drain, because a status reflects when the URL was last examined rather than when your server was repaired. If Crawl Stats shows a latency spike that has since flattened, expect the discovered-not-indexed count to fall before the crawled-not-indexed count moves. The two populations are different cohorts, not consecutive steps in a single queue.
 
-## 3. "Crawled — Currently Not Indexed": The Quality & Uniqueness Filter
+Rendering adds a third interaction. A page whose main text arrives through a script can be fetched successfully and still contribute nothing to the index; the failure shows up in the rendered DOM rather than in the status code. That is why the live test matters even when the response is a clean 200. A crawler can complete the network stage and leave with an empty document.
 
-*Crawled — currently not indexed* is fundamentally different: **Googlebot successfully fetched the page, rendered it, and actively chose not to include it in the search index.**
+Write down which gate you believe failed and what observation would disprove you. If the theory is capacity, a flat response-time graph is disconfirming. If the theory is quality, a unique and substantive rendered body is disconfirming. Recording that before a deploy keeps the investigation from drifting toward whichever fix is easiest to ship.
 
-<Trap>
-This is not a network or crawling failure; it is an indexation and evaluation judgment.
-</Trap>
+## What does the rendering test actually show?
 
-### Root Causes of Crawled But Excluded URLs:
-* **Duplicate or Near-Duplicate Content:** The content is substantially identical to another page on the same domain or an external site, and search engine heuristics decided not to index multiple versions.
-* **Thin Content:** The page contains minimal text, boilerplates with empty placeholders, or sparse programmatic entries (e.g., a user profile with no activity, or a category page with zero products).
-* **Soft 404s:** The server emitted a `200 OK` header, but the rendered body communicates that the item is missing or out of stock.
-* **Internal Canonical Conflicts:** The page contains a self-referencing canonical tag, but external links, redirects, and sitemaps point to an alternative URL, prompting Google to drop the crawled URL in favor of another version.
+The live test in URL Inspection is the only view here that reflects the current server, and it is easy to confuse with the indexed view beside it. The indexed view is a historical snapshot from the last successful crawl. The live test issues a fresh request, runs JavaScript and exposes the rendered DOM, a screenshot, and a list of resources that failed to load.
 
-**Engineering Fix:** Differentiate the content with unique data, consolidate near-duplicate variants via canonical tags or 301 redirects, or purge thin URLs from your sitemap and internal navigation.
+That distinction matters most for pages whose main text arrives through client-side code. If the important paragraph exists only after a script runs, a blocked bundle or a timeout leaves the indexer with a degraded document. The rendered-HTML tab tells you whether the text is present; the page-resources list tells you why it might not be. Critical text in the served HTML removes the dependency entirely. Google's JavaScript SEO Basics documents how this queue differs from the initial fetch.
 
----
+## Does Request Indexing bypass quality checks?
 
-## 4. The Myth of the "Request Indexing" Button
+No. The button moves a URL into a priority fetch queue. It does not change how the page is evaluated after it is fetched. A page rejected for thin or duplicate content will be fetched again, judged against the same content, and returned to the same status.
 
-In Google Search Console’s URL Inspection tool, developers frequently click the **"Request Indexing"** button assuming it guarantees indexation.
+This is why the button is useful in one narrow case and misleading in another. After a real fix — new copy, a corrected canonical, a restored `200` from a previously failing route — a request can get the corrected bytes in front of the indexer quickly. Before a fix, it mostly generates a second identical verdict.
 
-```text
-Developer clicks "Request Indexing"
-                │
-                ▼
-  [Push to Priority Crawl Queue]
-                │
-                ▼
-  Googlebot Re-Fetches the URL (200 OK)
-                │
-                ▼
-  [Quality & Deduplication Algorithms Re-Evaluate]
-                │
-                ├── Pass? ──► Index Page
-                └── Fail? ──► Returns to "Crawled - currently not indexed"
-```
+## Where does this model stop being exact?
 
-### What "Request Indexing" Actually Does:
-* It queues the URL for an expedited **fetch (crawl)**.
-* It does **not** bypass quality filters, canonicalization algorithms, or indexation thresholds.
-* If a page was previously classified as *Crawled — currently not indexed* due to thin or duplicate content, re-requesting indexing will simply re-fetch the identical bytes, reach the same algorithmic conclusion, and remain unindexed.
+A stage diagram is cleaner than the underlying process. Google describes discovery and crawling as best-effort, and the same Search Console status can have several causes. Two URLs with "Crawled — currently not indexed" may differ in ways the label does not reveal, so the table is a triage aid rather than a proof of causation.
 
----
+The honest way to use it is to form the cheapest test that could falsify your current explanation. If you believe a URL is stalled at crawling, check Crawl Stats and the raw response before commissioning a content rewrite. If the live test shows the text and the status still says crawled-not-indexed, the problem has moved to quality or consolidation.
 
-## 5. Systematic Diagnostic Tree for Unindexed Pages
-
-When troubleshooting pages that fail to appear in search results, use this stepwise diagnostic sequence:
-
-```text
-[Start: URL is Missing from Search Results]
-               │
-               ▼
-Run GSC URL Inspection (Inspect URL)
-               │
-               ├─► Status: "URL is unknown to Google"
-               │     └── Cause: Discovery failure.
-               │     └── Fix: Add crawlable <a href> internal links; verify XML sitemap.
-               │
-               ├─► Status: "Discovered - currently not indexed"
-               │     └── Cause: Crawl capacity throttling or low demand.
-               │     └── Fix: Check Crawl Stats for 5xx/latency spikes; reduce click depth.
-               │
-               ├─► Status: "Crawled - currently not indexed"
-               │     └── Cause: Evaluated and rejected for indexation.
-               │     └── Fix: Review for thin text, boilerplate duplicates, or soft 404s.
-               │
-               └─► Status: "Duplicate without user-selected canonical"
-                     └── Cause: Google chose a different URL as the canonical version.
-                     └── Fix: Add explicit <link rel="canonical"> and align internal links.
-```
-
----
-
-## Summary & Next Steps
-
-Search indexing is an <Mark>incremental funnel</Mark>.
-
-<KeyPoint>
-A URL cannot be indexed until it is crawled; it cannot be crawled until it is discovered; and it will not be served unless it passes canonical consolidation and uniqueness thresholds.
-</KeyPoint>
-
-By separating *Discovered* bottlenecks (capacity and crawl demand) from *Crawled* bottlenecks (content quality and duplicate signals), developers can apply precise infrastructure and architectural fixes.
-
-Continue through the Technical SEO series to master platform implementations and discovery controls:
-* **[How Googlebot Discovers and Crawls Pages](/articles/how-googlebot-discovers-and-crawls-pages)** — Managing the crawl frontier and crawl capacity limits.
-* **[Robots.txt vs Noindex vs Sitemap: What Each One Does](/articles/robots-txt-vs-noindex-vs-sitemap)** — Controlling crawler access and index eligibility.
-* **[Technical SEO for Next.js and Headless CMS](/articles/technical-seo-nextjs-headless-cms)** — Building deterministic, pre-rendered architectures that guarantee Wave 1 indexation.
-
-## A worked example
-
-The following is hypothetical and illustrative. Suppose an e-commerce engineer sees two statuses in Search Console: some URLs read "Discovered - currently not indexed" and others "Crawled - currently not indexed", across forty thousand filter permutations. Check 1: isolate the stage. URL Inspection is consulted; the first group was never fetched, so Crawl Stats are checked for elevated TTFB and 5xx throttling and click depth is reduced, while the second group was fetched and rejected, so thin text, soft 404s and conflicting canonicals are reviewed instead. Check 2: rendering. For pages whose content is client-side, the cited rendering guidance is applied: a WRS timeout or script blocked by robots rules yields a degraded DOM, so the important text is confirmed present in the served HTML. Check 3: canonical and request. "Request Indexing" is understood to queue a fetch only, not bypass quality or duplicate clustering; canonical tags and internal links are aligned and thin permutations are purged from the sitemap. The outcome is bounded: after the infrastructure and content fixes, a re-crawl moves a sample of twenty pages into the index; for the crawled-not-indexed group, re-requesting alone changes nothing.
-
-## A counterargument
-
-A reasonable critic can object that the stage model is cleaner than the sources actually support. Google's crawler overview and SEO Starter Guide describe discovery, crawling, and rendering as best-effort processes and explicitly decline to guarantee that any given URL will be crawled or indexed, yet the article presents a deterministic funnel in which each status maps to one cause and one fix. The same Search Console status, however, can have several causes, and the sources do not establish the one-to-one diagnostic mapping the tree relies on.
-
-<PullQuote>
-The objection is not that the stages are a useless abstraction; it is that a tidy boundary diagram can overstate how precisely a specific URL's fate can be inferred.
-</PullQuote>
-
-Under conditions where crawl demand, rendering, and quality interact, isolating one stage may be a heuristic rather than a diagnosis.
+The value of the four stages is not that each status maps to one guaranteed cause. It is that it stops you from applying a rendering fix to a discovery problem, which is a common and entirely avoidable waste of a release cycle. [Google Search Console as a diagnostic workflow](/articles/google-search-console-for-technical-seo-a-diagnostic-workflow) expands the decision sequence; raw server logs confirm what was actually requested when a dashboard lags behind reality.
 
 ## References & Further Reading
 
-- Google, 2026. [Google Crawler (User Agent) Overview](https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers?hl=en) — How Google discovers, crawls, renders, and indexes pages.
-- Google, 2026. [Understand JavaScript and SEO](https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics?hl=en) — How the rendering process decides what is read.
-- Google, 2026. [SEO Starter Guide: The Basics](https://developers.google.com/search/docs/fundamentals/seo-starter-guide?hl=en) — The search engine's own description of what it needs from a site.
+- Google, [Overview of Google crawlers and fetchers](https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers) — the crawler types and the best-effort language behind discovery, crawling and rendering.
+- Google, [Understand JavaScript and SEO basics](https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics) — how the rendering service fits into the ingestion path.
+- Google Search Console Help, [Inspect a URL and request indexing](https://support.google.com/webmasters/answer/9012289) — what the live test, indexed view and indexing request each do.
+- Google, [How Search works](https://developers.google.com/search/docs/fundamentals/how-search-works) — the search engine's own account of crawling, indexing and serving.

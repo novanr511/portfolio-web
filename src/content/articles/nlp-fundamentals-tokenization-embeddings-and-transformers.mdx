@@ -1,110 +1,68 @@
 ---
-title: "NLP Fundamentals: Tokenization, Embeddings, and Transformers"
-description: "How text becomes vectors, why subword units won, and what the transformer changed. Read the mechanism behind each layer of the stack."
-date: 2026-11-16
+title: "NLP Fundamentals: Tokenization, Embeddings, and Transformers Through a Real Retrieval Decision"
+description: "Tokenization, embeddings, and transformers through one real choice: why exact artifact strings pushed a research agent to BM25 and TF-IDF, and where dense retrieval still helps."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - NLP
-  - Transformers
-  - Embeddings
+  - RAG
   - Machine Learning
+  - Data Engineering
 ---
 
-<Lead>
-Most introductions to NLP present the stack as a menu: tokenisation, embeddings, transformers, and a large language model at the end. Each layer is usually described by what it is. The more useful description is what each layer *fixes* about the layer below it, because the history of this field is a series of problems being solved in order.
-</Lead>
+The research agent built for the BTC Monthly ML study never had to guess what a word meant. It had to reproduce exact strings: `0.980 ROC-AUC`, `outputs/model_metrics.json`, `mtd_z_remaining`. That constraint decided its retrieval architecture, and it is a sharper way to learn tokenization, embeddings, and transformers than a generic example. Each layer of the stack makes a promise about what survives the trip from text to number. The agent shows which promises it could afford to accept.
 
-**Direct answer:** Text has to become numbers, and each step solves a specific failure of the previous one. Subword tokenisation solves the <Mark>open-vocabulary problem</Mark> — a fixed word vocabulary cannot represent every word, and splitting rare words into smaller units can. Embeddings solve the discreteness problem — vectors can be compared by arithmetic rather than equality. The transformer solves the sequencing problem — earlier architectures processed tokens in order, so each one waited for the previous one. And the large-scale pretraining-plus-fine-tuning pipeline solves the labelling problem — it starts from raw text and needs labelled examples only at the end.
+## Why start with tokens instead of words?
 
-<KeyFigures items={[
-  { value: "28.4 BLEU", label: "on WMT 2014 English-to-German, improving over the existing best results by over 2 BLEU", source: "Vaswani et al., 2017" },
-  { value: "80.5%", label: "GLUE score after BERT fine-tuning, a 7.7 point absolute improvement", source: "Devlin et al., 2019" },
-  { value: "about 5 seconds", label: "to find the most similar pair with SBERT, down from 65 hours with BERT", source: "Reimers and Gurevych, 2019" },
-]} />
+A model cannot hash an arbitrary string into a vocabulary slot and still reason about it. Tokenization breaks text into a fixed set of units, usually subwords, so unseen strings become sequences of known pieces. `outputs/model_metrics.json` arrives as a handful of familiar fragments rather than an unknown symbol, and that changes what the model can do with it.
 
-<Figure src="/images/articles/inline/nlp-fundamentals-tokenization-embeddings-and-transformers-1.png" alt="A four-step flow: tokenisation for open vocabulary, embeddings for discreteness, transformers for sequencing, then prompting." caption="Conceptual: a stack of problems solved in order. A task becomes a prompt rather than a labelled dataset." />
+The standard fix for unseen text is subword segmentation. Sennrich and colleagues described byte pair encoding as a way to translate open-vocabulary input by encoding rare words as sequences of subword units, with names handled by character copying and compounds by composition. That framing transfers beyond translation: a rare string is not a mystery to be looked up but a structure assembled from parts that are not rare. SentencePiece extended the idea to raw, whitespace-free text, which matters for identifiers full of underscores and dots. The practical caution is that tokenization is a modelling decision, not plumbing. An analyzer that splits `mtd_z_remaining` differently changes whether the exact string can be matched at all — an issue that bites lexical retrieval just as much as neural models.
 
-## Layer one: tokenisation, and the open-vocabulary problem
+## What does an embedding actually preserve?
 
-Neural models operate on a fixed vocabulary of discrete tokens. Translation, however, is "an open-vocabulary problem": any input may contain a word the model has never seen.
+An embedding replaces a token id with a vector so similarity becomes arithmetic. What it preserves is approximate meaning, not identity. `0.980 ROC-AUC` and `0.986 ROC-AUC` land almost on top of each other, which is useful for paraphrase search and wrong when a digit changes the claim. That single property decided the agent's retriever.
 
-Sennrich et al. describe the approach that became standard: making the model "capable of open-vocabulary translation by encoding rare and unknown words as sequences of subword units". The intuition behind it is worth stating because it generalises beyond translation: "various word classes are translatable via smaller units than words" — names by character copying or transliteration, compounds by compositional translation, and cognates and loanwords by phonological and morphological transformations. In other words, a rare word is not a mystery to be looked up but a structure that can be assembled from parts that are not rare.
+Static embeddings gave one vector per word type, so "bank" meant the same thing in a river and a financial context. Contextual encoders fixed that by making the representation depend on surrounding tokens; Devlin and colleagues pre-trained deep bidirectional representations by conditioning on both left and right context in every layer. But neither property solves identifier retrieval. A contextual embedding of `0.980 ROC-AUC` is still a point in a space where a near-identical figure is its neighbour. Sentence-BERT made these representations usable at scale with a bi-encoder that embeds each text independently, which is what makes a vector index possible in the first place. In an ANN index, metadata filtering has to happen inside the search so the ranking considers only eligible vectors — post-filtering a returned list changes both the count and the ranking.
 
-Their method was byte pair encoding, and they discuss "the suitability of different word segmentation techniques, including simple character n-gram models and a segmentation based on the byte pair encoding compression algorithm". The compression framing is the memorable part: the vocabulary is built by repeatedly merging the most frequent adjacent pair, so the units are whatever the corpus treats as atomic.
+## Why did exact identifiers push the agent toward lexical retrieval?
 
-Kudo and Richardson built the tooling that made this practical and, importantly, language-independent. Their SentencePiece is "a language-independent subword tokenizer and detokenizer designed for Neural-based text processing". The limitation it removes is stated precisely: "existing subword segmentation tools assume that the input is pre-tokenized into word sequences", whereas SentencePiece "can train subword models directly from raw sentences, which allows us to make a purely end-to-end and language independent system". They validated it on English-Japanese machine translation and "find that it is possible to achieve comparable accuracy to direct subword training from raw sentences".
+The agent wrote memos from project artifacts, and every percentage had to trace back to the file it came from. Dense similarity smooths `0.980 ROC-AUC` into a high-score neighborhood, so the audit could accept a paraphrase instead of the real figure. BM25 and TF-IDF matched the string itself; reciprocal rank fusion with k near 60 merged both rankings.
 
-That last point is the one to keep.
+This was an engineering decision with a measurable consequence, not a preference for older methods. The agent's output was verified by a `number_audit` module that checked every percentage in a generated memo against the retrieved context. For that check to mean anything, the exact figure had to be present in the text that was fetched. A dense retriever that returned a document containing a similar but different number would have produced a plausible-looking match and a failed audit — or, worse, a passed audit on the wrong evidence. BM25 and TF-IDF operate on term overlap, so `outputs/model_metrics.json` and `mtd_z_remaining` rank by the tokens they actually contain. Reciprocal Rank Fusion then combines the two ranked lists using each item's rank rather than its raw score, which needs no training data and keeps one list from dominating. The choice follows from the cost of a wrong retrieval, a rule developed further in [Vector Databases: Embeddings, ANN Search, and RAG Applications](/articles/vector-databases-embeddings-ann-search-and-rag-applications).
 
-<Trap>
-Tokenisation is often treated as plumbing that a practitioner inherits.
-</Trap>
+## What does the transformer add to this picture?
 
-It is a modelling decision, and a language without whitespace or with rich morphology changes the result.
+The transformer makes token representations depend on surrounding tokens through self-attention, and it does so in parallel rather than step by step. That is why language models can be trained at scale. For retrieval the useful consequence is narrower: a bi-encoder produces one vector per document once, which is what makes an index possible.
 
-## Layer two: embeddings, and the discreteness problem
+Vaswani and colleagues removed recurrence and convolution entirely, reporting 28.4 BLEU on WMT 2014 English-to-German with a small fraction of the training cost of earlier best models. The engineering consequence mattered more than the benchmark: removing the sequential dependency made training parallelisable, and parallelisability made scale affordable. In the BTC agent the transformer appears twice, in different roles. An OpenAI-compatible model with an offline fallback generated the memo prose from the retrieved artifacts, while the retrieval itself was lexical and did not depend on transformer embeddings at all. Keeping those roles separate is why the system could be audited: the generator was constrained by text that a different, deterministic layer had selected.
 
-A token id is a label, not a meaning. Two tokens never compare, and the distance between them carries no information. Embeddings replace the label with a vector, so that similarity is arithmetic.
+## Where would embeddings still help in this project?
 
-The first generation of embeddings were static: one vector per word type, learned from co-occurrence. Their weakness was polysemy — the same vector for "bank" in "river bank" and "bank account", because the model had no way to know which sense was meant.
+Dense retrieval earns its place when the question is about meaning rather than identity. A query like "how sensitive was the result to the month-to-date block" has no exact string to match; it needs a model that sees ablation and month-to-date as related. The same model would embed the query and the artifacts, with metadata filtering inside the search.
 
-<Mark>Contextual embeddings</Mark> fix this by making the vector depend on the sentence. BERT, the model that made the approach standard, was designed to "pre-train deep bidirectional representations from unlabeled text by jointly conditioning on both left and right context in all layers". The word "bidirectional" is the mechanism and the source of the gain: an earlier left-to-right model could only use context before the token, so the representation of a token was necessarily incomplete.
+An embedding index would help whenever the researcher asks a conceptual question across the whole artifact set — which model lost to the analytic rule, or which feature block carried the signal — because those questions have many valid phrasings and no canonical string. The answer chunks can live alongside the exact-match corpus, with a hybrid retriever fusing the dense and lexical lists so both kinds of question are served. The requirement is structural: the same embedding model must encode queries and documents, or the two sets of vectors are not comparable. This project did not deploy such an index, so this is a design option, not a reported result; the retrieval pipeline that connects these layers is covered in [RAG Explained](/articles/rag-explained).
 
-The other thing BERT changed was the shape of the downstream work. The pre-trained BERT model "can be fine-tuned with just one additional output layer to create state-of-the-art models for a wide range of tasks, such as question answering and language inference, without substantial task-specific architecture modifications". The reported results were "new state-of-the-art results on eleven natural language processing tasks, including pushing the GLUE score to 80.5% (7.7% point absolute improvement), MultiNLI accuracy to 86.7%".
+## What breaks when query and document use different embedders?
 
-A useful caution comes from the replication study. RoBERTa found that "BERT was significantly undertrained, and can match or exceed the performance of every model published after it", and that "hyperparameter choices have significant impact on the final results". The authors go on to "raise questions about the source of recently reported improvements". That is worth remembering whenever a leaderboard entry appears: part of what looks like an architectural advance may be a better-tuned earlier one.
+Nothing raises an error. The query vector and the document vectors simply occupy incompatible geometries, so nearest-neighbor scores stop meaning what you think they mean. In a system that checks figures against retrieved text, that silent mismatch is exactly the failure mode you cannot afford. One model, applied to both sides, is the invariant.
 
-## Layer three: the transformer, and the sequencing problem
+This is worth stating plainly because it is a silent failure that review often misses. A swapped embedder still returns results, still fills the prompt, and still produces fluent prose. The only symptom is that the retrieved evidence is quietly irrelevant. The defence is mundane: record the embedding model and version alongside the index, and rebuild both sides together when it changes. The same discipline applies to the tokenizer, since changing subword boundaries changes the token ids the model was trained on. Neither of these checks is glamorous, and both are cheaper than debugging a confident answer that was grounded in the wrong document.
 
-Before 2017, the dominant sequence models were recurrent or convolutional, "based on complex recurrent or convolutional neural networks in an encoder-decoder configuration", and — critically — they processed tokens sequentially. Every token waited for its predecessor. That is why they were hard to parallelise and why long contexts were expensive.
+## How do you choose between dense, lexical, and hybrid?
 
-Vaswani et al. removed the recurrence: a network "based solely on attention mechanisms, dispensing with recurrence and convolutions entirely". The benefit they measured was both quality and cost: 28.4 BLEU on WMT 2014 English-to-German, "improving over the existing best results, including ensembles by over 2 BLEU", and a single-model state-of-the-art 41.8 BLEU on English-to-French "after training for 3.5 days on eight GPUs, a small fraction of the training costs of the best models from the literature".
+Ask what a wrong retrieval costs. If it returns a paraphrase where the exact identifier was required, dense retrieval has already failed, as it would for `mtd_z_remaining`. If it misses a conceptual match, lexical terms are too brittle. When a corpus holds both figures and explanations, run both lists and fuse them; reciprocal rank fusion needs no training data.
 
-The important engineering consequence is not the benchmark. It is that removing the sequential dependency made <Mark>training parallelisable</Mark>, and parallelisability is what made scale affordable — and scale is what made the rest of this stack possible.
+A practical sequence follows from that. Build a small question set in which each item is tagged with the artifact that should be retrieved, and measure retrieval separately from generation. Start with lexical search if the corpus is dominated by identifiers; add dense retrieval when conceptual queries actually appear in the logs; fuse the two when both failure modes show up on the same set. Reranking is a later step — it improves precision on a shortlist and cannot recover a document the first stage never returned. Every change should be run against the same frozen questions, before and after, because a retriever tuned by impression is a retriever nobody can debug.
 
-## Layer four: making embeddings usable at scale
+## What can the pipeline verify, and what stays a judgment?
 
-One more piece of engineering deserves attention because it connects this article to retrieval, RAG, and vector databases.
+The agent's `number_audit` checked every percentage in a memo against retrieved context: 193 checks, none failed, with 55 tests passed and one skipped. That is a consistency result. It cannot tell you that a Holm-adjusted p-value of 1.0 makes the comparison unpersuasive, or that 92.5% is descriptive rather than tradable.
 
-BERT-style encoders are not usable for semantic search directly. As Reimers and Gurevych explain, sentence-pair models "require that both sentences are fed into the network, which causes a massive computational overhead: Finding the most similar pair in a collection of 10,000 sentences requires about 50 million inference computations (~65 hours) with BERT". The construction of BERT "makes it unsuitable for semantic similarity search as well as for unsupervised tasks like clustering".
-
-Their fix is architectural. Sentence-BERT uses "siamese and triplet network structures to derive semantically meaningful sentence embeddings that can be compared using cosine-similarity", which "reduces the effort for finding the most similar pair from 65 hours with BERT / RoBERTa to about 5 seconds with SBERT, while maintaining the accuracy from BERT".
-
-That is a 47,000-fold reduction in compute for the same answer, and it is what makes the modern retrieval stack possible at all. Note what it costs: each sentence must be embedded independently, so the embedding can no longer depend on the query it will be compared with. The architecture trades expressiveness for throughput, and that trade is the right one when you are searching ten million candidates.
-
-## The layer you did not expect: the label
-
-The final step is what made the whole thing usable. GPT-3 is described as "an autoregressive language model with 175 billion parameters, 10x more than any previous non-sparse language model", and its central finding is about labels: scaling "greatly improves task-agnostic, few-shot performance, sometimes even reaching competitiveness with prior state-of-the-art fine-tuning approaches". The contrast drawn in the abstract is that fine-tuning "still requires task-specific fine-tuning datasets of thousands or tens of thousands of examples", whereas "humans can generally perform a new language task from only a few examples or from simple instructions".
-
-<KeyPoint>
-That is the transition from a research model to a tool: a task becomes a prompt rather than a labelled dataset.
-</KeyPoint>
-
-## How to check a stack you did not build
-
-1. **What is the vocabulary, and how were out-of-vocabulary words handled?** If the answer is "there are none", the system will fail on names, identifiers, and morphology it was not shown.
-2. **Are the embeddings contextual or static?** If static, the system cannot distinguish senses, and no amount of prompt engineering will fix it.
-3. **Is the encoder bi-encoder or cross-encoder?** A cross-encoder gives better ranking and cannot serve retrieval at scale; a bi-encoder gives worse ranking and can. This is the single most consequential architectural choice in a retrieval system.
-4. **How many labels does a new task need?** If the answer is thousands, the pipeline is not leveraging pretraining the way it could.
-5. **Was the baseline tuned as carefully as the new model?** The RoBERTa replication result makes this a mandatory question, not a courtesy.
-
-For what this stack can and cannot do, see [The Limits of AI](/articles/the-limits-of-ai-what-machines-cannot-do); for the retrieval layer it enables, see [Vector Databases: Embeddings, ANN Search, and RAG Applications](/articles/vector-databases-embeddings-ann-search-and-rag-applications).
-
-## A worked example
-
-The following is hypothetical and illustrative. A team is building semantic search over a year of support tickets. Before choosing a model, it runs three checks drawn from the stack's own history. First, it inspects tokenisation: tickets contain product codes and customer names, so it confirms the tokenizer splits unseen words into subword units, the open-vocabulary fix Sennrich et al. described, rather than mapping them to a single unknown token. Second, it checks whether embeddings are contextual. Because the word 'bank' appears in both a payment context and a river-name context, a static vector would collapse the senses; a bidirectional encoder keeps them apart, the point Devlin et al. made. Third, it separates retrieval from ranking: a bi-encoder embeds tickets independently for fast cosine search, while a cross-encoder reranks the shortlist against the full query, the trade Reimers and Gurevych identified. The bounded outcome is a search that finds the right ticket for a phrase it never saw verbatim, with the reranker lifting the correct match into the top three. The team accepts slower ranking on a shortlist in exchange for recall at scale.
-
-## A counterargument
-
-The 'each layer fixes the one below' story is a clean retrospective that the sources themselves complicate. The article cites RoBERTa's finding that BERT was significantly undertrained and that hyperparameter choices have a large impact, which raises the question of how much of the BERT and transformer gain was architecture rather than tuning. It also concedes that SentencePiece is a language-dependent modelling decision and that SBERT trades expressiveness for throughput, both of which break the neat chain.
-
-<PullQuote>
-A critic would say the progression is a pedagogical arrangement of independent results, not a dependency the papers assert; tokenisation, embeddings, and attention were developed in parallel, and calling them a single fix-by-fix ladder overstates the coherence of the field.
-</PullQuote>
+The study makes the limit concrete. Across 133 out-of-sample months and six information sets from the prior month-end close to day 27, the model reaches 92.5% accuracy and 0.980 ROC-AUC at day 25, while the zero-parameter rule `sign(mtd_ret)` reaches 94.0%. Every model-versus-rule comparison has a Holm-adjusted p-value of 1.0; the frozen 12-month holdout gives 91.7% accuracy with an edge of 0.0. Macro series were shifted to their release dates to prevent leakage, and the late-month figure is `P(GREEN | move so far this month)`, not a signal executable at the previous close. No PnL, slippage, or transaction costs were computed. A retrieval pipeline can confirm that each of those statements matches its artifact. Deciding that the negative result matters more than the accuracy figure is the part that stays with the reader.
 
 ## References & Further Reading
 
-- Ashish Vaswani et al., 2017. [Attention Is All You Need](https://arxiv.org/abs/1706.03762) — The transformer architecture that the NLP and LLM sections build on.
-- Jacob Devlin et al., 2019. [BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding](https://arxiv.org/abs/1810.04805) — Bidirectional encoder pretraining and the masked-language-model objective.
-- Rico Sennrich, Barry Haddow, and Alexandra Birch, 2015. [Neural Machine Translation of Rare Words with Subword Units](https://arxiv.org/abs/1508.07909) — The subword vocabulary approach that fixed out-of-vocabulary problems.
-- Taku Kudo and John Richardson, 2018. [SentencePiece: A simple and language independent subword tokenizer and detokenizer for Neural Text Processing](https://arxiv.org/abs/1808.06226) — The tokenizer family used by T5, Llama, and most modern open models.
-- Nils Reimers and Iryna Gurevych, 2019. [Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks](https://arxiv.org/abs/1908.10084) — The bi-encoder recipe behind modern semantic search and RAG retrieval.
+- Rico Sennrich, Barry Haddow, and Alexandra Birch, 2015. [Neural Machine Translation of Rare Words with Subword Units](https://arxiv.org/abs/1508.07909) — The byte pair encoding approach that made open-vocabulary text representable.
+- Ashish Vaswani et al., 2017. [Attention Is All You Need](https://arxiv.org/abs/1706.03762) — The transformer architecture that replaced sequential recurrence with parallel self-attention.
+- Jacob Devlin et al., 2019. [BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding](https://arxiv.org/abs/1810.04805) — Contextual representations conditioned on both left and right context.
+- Nils Reimers and Iryna Gurevych, 2019. [Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks](https://arxiv.org/abs/1908.10084) — The bi-encoder that makes independent document embeddings, and the limits of what they preserve.
+- Gordon Cormack, Charles Clarke, and Stefan Buettcher, 2009. [Reciprocal Rank Fusion outperforms Condorcet and individual Rank Learning Methods](https://dl.acm.org/doi/10.1145/1571941.1572114) — The rank-based fusion used to merge lexical and dense result lists.

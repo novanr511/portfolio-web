@@ -1,3 +1,5 @@
+> **DEPRECATED (2026-11-22):** Do not use this standard for new or revised articles. The uniform `<Lead>` / `<KeyPoint>` / `<Trap>` / `<PullQuote>` template specified below was one of the mechanisms that made the 1,004-article archive read as scaled, indistinguishable content: the same components in the same order on every page, regardless of what the article actually had to say. It must not be reused. New writing should earn its emphasis from first-hand evidence, sourced specifics, and a structure that fits the question, with no compulsory component checklist. This document is kept only as a record of what was retired.
+
 # Article emphasis standard
 
 This document defines the reusable emphasis vocabulary for article MDX files. It

@@ -1,113 +1,74 @@
 ---
 title: "Data Curation for LLM Pretraining: Deduplication and Quality"
-description: "A model learns its training distribution. Read what deduplication changes, what quality filtering misses, and a worked curation decision."
-date: 2026-11-17
+description: "Deduplication and quality filtering answer different questions. Measure duplication first, then choose a filter; a clean corpus is a documented judgment about what to keep."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - AI
-  - Data
-  - Training
-  - Quality
+  - Machine Learning
+  - Data Engineering
+  - Evaluation
 ---
 
-<Lead>
-Pretraining data is often treated as a volume problem — collect more text and train longer. The composition of that text matters as much as its size. A corpus full of near-duplicates trains a model to memorise common passages; one with systematic gaps produces blind spots no amount of compute fills.
-</Lead>
+Deduplication removes repeated text; quality filtering decides which of the remaining text is worth training on. Combining them into one step produces a cleaner-looking corpus with the same blind spots. Source-reported (Lee et al., submitted 14 July 2021, revised 24 March 2022), deduplicating C4 included removing one 61-word English sentence repeated over 60,000 times; models trained afterwards emitted memorised text ten times less frequently and needed fewer steps for the same or better accuracy ([paper](https://arxiv.org/abs/2107.06499)). Four dated records in this publication keep a number beside the decision it supports. On 22 November 2026, curation moved 1,004 templated articles behind an allowlist and left the traffic outcome unmeasured ([curation record](/projects/seo-content-curation)); the RAG agent's `number_audit` ran 193 checks read on 18 November 2026, proving consistency with retrieved files rather than validity ([build log](/projects/rag-research-agent)); the BTC study paired 92.5% model accuracy with a 94.0% zero-parameter rule at Holm-adjusted p = 1.0 and refused a tradability claim ([study record](/projects/btc-monthly-ml)); and the `www`→apex host was repaired with a 308 on 22 November 2026 after a certificate mismatch, a structural fix whose effect on ranking was never claimed. The decision in front of a pretraining team is similarly narrow: what exactly is being removed, and what evidence licenses the removal?
 
-**Direct answer:** Data curation for pretraining means removing duplicates, filtering low-quality content, and balancing the sources before training. The paper *Deduplicating Training Data Makes Language Models Better* reports that both exact and near-duplicate removal improve model quality and reduce memorisation. The boundary: curation choices are judgements about what counts as quality, and they encode values — <Mark>a filtered corpus is not a neutral one</Mark>, as the datasheets article explains.
+## What does data curation for LLM pretraining decide?
 
-<Figure src="/images/articles/inline/data-curation-for-llm-pretraining-deduplication-and-quality-1.png" alt="A four-step flow: remove exact and near-duplicates, filter for quality, then balance the sources." caption="Conceptual: curation encodes judgements about quality. A corpus is a sample, and duplicates bias the sample." />
+It decides which documents enter the training distribution and which are excluded. Deduplication targets repetition; quality filtering targets content judged low-value or harmful. Both are selection rules, so both encode a judgment about what counts as useful language. The decision is not a cleanup chore but a claim about the population the model will learn from.
 
-## Why deduplication matters
+A corpus is a sample. Repeated passages over-weight particular phrasings and facts, while systematic absences produce gaps that extra compute cannot fill. Source-reported in the same Lee et al. paper, train-test overlap affected over 4% of the validation set of standard datasets, which means a held-out score can be inflated by material the model has already seen. Deduplication is therefore an evaluation decision as much as a training one: it changes what a later benchmark is allowed to measure.
 
-Three effects follow from repeated content:
+The curation record shows the same shape at document scale. The 22 November 2026 pass did not measure traffic; it changed what entered the published set by default, using a mechanical allowlist. That is the honest unit of analysis here too: a curation pipeline is a sequence of inclusion rules with a date, not a quality score attached to a corpus.
 
-**Memorisation.** A passage seen many times in training is more likely to be reproduced verbatim at inference, which raises privacy and copyright concerns.
+## What does deduplication actually remove?
 
-**Distorted frequencies.** If one source appears a hundred times, the model overweights its phrasing and facts.
+Exact matching removes identical documents; near-duplicate detection removes documents that differ in small ways. The distinction matters because paraphrases and boilerplate variants repeat information without repeating bytes. Source-reported by Lee et al. (2021, revised 2022), both approaches improved model quality and reduced memorisation, with the C4 example showing that a single sentence can appear tens of thousands of times.
 
-<KeyPoint>
-A corpus is a sample, and duplicates bias the sample.
-</KeyPoint>
+The mechanism is straightforward. A passage seen many times in training is more likely to be reproduced verbatim at inference, which raises privacy and copyright concerns. A source that appears hundreds of times shifts the model's estimate of which phrasings and facts are common. Tokens spent re-reading the same material are tokens not spent on new information, and that cost scales with training budget. None of these effects requires a near-duplicate filter to be perfect; each requires the repetition to be measured first.
 
-**Wasted compute.** Tokens spent re-reading the same material are tokens not spent on new information, which matters at training scale.
+What deduplication does not assess is whether a unique document is any good. A corpus can be entirely free of duplicates and still be full of malformed text, spam or low-information pages. That is a different filter with a different failure mode, and collapsing the two into one "quality" pass hides which rule caused a later change in model behaviour.
 
-The deduplication paper found improvements from both exact matching and near-duplicate detection, which suggests that paraphrases matter as well as identical copies.
+## What does quality filtering catch that deduplication misses?
 
-## Beyond duplicates
+It catches content that is unique but low-value: malformed text, spam, boilerplate, and material judged harmful. Deduplication asks "have I seen this before?"; a quality filter asks "should this be in the corpus at all?". The second question has no neutral answer, because a filter is a model of quality built from someone's definition of it.
 
-**Quality filtering.** Removing content that is malformed, spam, or low-information. The risk is that a filter trained on one definition of quality discards legitimate material from other domains or dialects.
+Source-reported (Gebru et al., submitted 23 March 2018, revised 1 December 2021), the [datasheets proposal](https://arxiv.org/abs/1803.09010) argues that every dataset should document its motivation, composition, collection process and recommended uses. The point applies directly here. A filter trained on one definition of quality can discard legitimate material from other domains or dialects; a toxicity filter can remove text needed to recognise and refuse harmful requests. The trade-off belongs in the record, beside the count of what was removed.
 
-**Source balance.** A corpus dominated by a few large sources will reflect their perspective. Balancing is a deliberate choice with consequences for what the model knows.
+That is why a [data quality](/articles/data-quality-in-practice) investigation starts with a sample of the discarded documents, not with the retention rate. If a near-duplicate rule removes different reviews of the same product, the threshold is too aggressive. If a quality filter removes a whole dialect, the problem is the definition rather than the implementation. [Data curation at scale](/articles/data-curation-at-scale) covers the operational side of keeping such rules reviewable.
 
-**Toxicity and safety filtering.** Removing harmful content reduces some risks and can also remove material needed to recognise and refuse harmful requests. The trade-off belongs in the datasheet.
+Source balance is a third decision that neither operation makes for you. A corpus dominated by a few large sources reflects their perspective whatever its duplicate rate. The curation record offers a dated analogue: as of 22 November 2026 the archive held 1,004 templated articles, 944 of them published in a three-day window, and the allowlist changed which documents counted as the site's output. That is a source-distribution decision recorded at a point in time, not a measurement of reader response.
 
-**Provenance.** Recording where each portion came from and what processing it received, so a later evaluation can interpret the model's behaviour, as [What Is Model Collapse and Why It Matters](/articles/what-is-model-collapse-and-why-it-matters) argues.
+## How do you choose between them with evidence?
 
-## A worked curation decision
+Measure repetition first, then sample what each candidate filter removes, then evaluate on held-out human text. Choosing the method before reading those numbers turns curation into a search for a flattering corpus. Record the date and the rule so a later reader can reconstruct what the model actually saw.
 
-The following is hypothetical and illustrative.
+The worked decision below is illustrative. No pretraining run was performed for this article; the corpus size is ASSUMED and every outcome is DERIVED from that input.
 
-A team has 2 billion tokens of web text and a budget to curate before pretraining. Three options:
+| Quantity | Status | Basis |
+| --- | --- | --- |
+| Web-text corpus before curation | ASSUMED | 2 billion tokens |
+| Duplicate share of corpus | ASSUMED | 20% |
+| Tokens freed by exact deduplication | DERIVED | about 400 million |
+| Held-out human corpus | Not available | no human-written reference set was collected |
 
-- **No curation.** Train on everything. Cheap, but duplicates and low-quality pages consume capacity.
-- **Exact deduplication only.** Removes identical documents. Fast, but near-duplicates remain.
-- **Exact plus near-deduplication and source balancing.** More expensive, but the deduplication paper suggests a quality gain and reduced memorisation.
+The arithmetic is scaffolding, not a finding. The real decision uses the measured duplicate share, which could be far below 20%, and the freed tokens matter only if the replacement text is better. The [BTC study](/projects/btc-monthly-ml) supplies the discipline: it fixed a zero-parameter comparator before reading accuracy, then reported 92.5% against 94.0% with Holm-adjusted p = 1.0 rather than presenting the first number alone. A curation change deserves the same comparator — the model trained on the uncured corpus, evaluated on the same held-out text.
 
-Three checks decide:
+## What does a corpus audit establish?
 
-1. **Measure duplicate prevalence.** If 20% of the corpus is duplicated, curation frees significant capacity. If it is 1%, the effort may not pay.
-2. **Check what the filter removes.** Sample the discarded documents. If a near-duplicate filter is removing legitimate variation — different reviews of the same product, for example — the threshold is too aggressive.
-3. **Evaluate on <Mark>a held-out real corpus</Mark>.** A model trained on curated data should be assessed on human-written text it did not see, not on a test set drawn from the same filtered distribution.
+It establishes agreement between a corpus record and its artefacts. The RAG agent's `number_audit` ran 193 checks, read on 18 November 2026, showing that generated memos matched retrieved files. That is a consistency result. It would have reproduced a wrong figure faithfully had that figure sat in the source file: prose was compared to artefacts, never artefacts to the world.
 
-Three conclusions follow:
+The same boundary applies to a datasheet or a curation log. If a log says 20% of a corpus was removed, an audit can confirm that the number matches the pipeline output; it cannot confirm that 20% was the right threshold. Source-reported (Shumailov et al., 2023), training recursively on model-generated data degrades the tails of a distribution — a failure that a perfectly consistent corpus record would still document accurately. [What is model collapse](/articles/what-is-model-collapse-and-why-it-matters) explains why that matters for later rounds of training.
 
-- **Curation has a measurable cost and a measurable benefit**; decide with both in view.
-- **<Mark>Filters encode values</Mark>**, so record what was removed and why.
-- **A held-out human corpus is the anchor**, since a filtered test set flatters the filtered training set.
+This is where a distinction between consistency and validity becomes operational. A datasheet that records which filter removed what, with a date and an owner, gives a reviewer something to challenge. A dashboard that only reports a retention percentage gives them a number that cannot be disputed. Prefer the record.
 
-## The operational side of curation
+## What can curation not fix?
 
-Curation is a pipeline, not a one-time cleanup. Three practices keep it from drifting:
+Curation cannot add knowledge that was never collected, define quality objectively, or repair a bad training objective. It improves a distribution; it does not create missing domains, and a well-curated corpus paired with the wrong objective still optimises the wrong thing. Those are limits of the input, not of the filter threshold.
 
-**Version the corpus.** Record which documents were included, which filters were applied, and when. A model trained on version 2 should be comparable with one trained on version 3, which is impossible if the corpus changed silently.
-
-**Audit the filters periodically.** A quality filter trained on one distribution will change behaviour as the web changes. Sample what it removes each quarter and check that the rule still matches the intent.
-
-**Keep a small gold set.** A human-reviewed sample of the corpus, labelled as high or low quality, gives a stable reference for evaluating a filter change. Without it, a filter update is judged by the model's downstream behaviour, which is slow and confounded.
-
-These habits are unglamorous and decisive.
-
-<Trap>
-Most curation failures are not a wrong algorithm but a filter nobody re-examined after the data changed.
-</Trap>
-
-## What curation cannot do
-
-**It cannot add knowledge that was never collected.** Filtering improves a distribution; it does not create missing domains.
-
-**It cannot define quality objectively.** A filter is a model of quality with its own biases, as the datasheets paper argues.
-
-**It cannot fix a bad objective.** A well-curated corpus trained with the wrong objective still produces a model that optimises the wrong thing.
-
-<PullQuote>
-The counterargument — that more data always helps — is true only under a fixed quality distribution.
-</PullQuote>
-
-When composition changes, the relationship breaks, which is why model cards and datasheets exist as documentation of the data behind a system.
-
-## A decision test
-
-1. **Measure duplicate prevalence** before choosing a method.
-2. **Sample what the filter removes** and check for legitimate variation.
-3. **Balance sources deliberately** and record the reasoning.
-4. **Document provenance** for every portion of the corpus.
-5. **Evaluate on held-out human text**, not filtered data.
-6. **Record the curation decisions** in a datasheet.
-7. **Re-evaluate after a corpus change**, not only after a model change.
-
-For the failure mode, see [Model Collapse](/articles/what-is-model-collapse-and-why-it-matters); for the documentation standard, see [Datasheets for Datasets](https://arxiv.org/abs/1803.09010).
+The 22 November 2026 curation is the right scale of claim for this: a structural change with a dated allowlist and no measured traffic outcome. The 193 checks were a statement about files. The BTC study paired a strong-looking 92.5% with a better 94.0% rule and an explicit refusal to claim tradability. Each case put a clean number beside a boundary on what it could mean. A curated corpus is the same kind of object: useful because the exclusions are visible, and misleading the moment it is described as neutral.
 
 ## References & Further Reading
 
-- Katherine Lee et al., 2021. [Deduplicating Training Data Makes Language Models Better](https://arxiv.org/abs/2107.06499) — Exact and near-duplicate removal improves language models and reduces memorisation of training examples.
-- Ilia Shumailov et al., 2023. [The Curse of Recursion: Training on Generated Data Makes Models Forget](https://arxiv.org/abs/2305.17493) — The model-collapse result: training recursively on model-generated data degrades the tails of the distribution.
+- Lee, K., et al., submitted 14 July 2021, revised 24 March 2022. [Deduplicating Training Data Makes Language Models Better](https://arxiv.org/abs/2107.06499) — exact and near-duplicate removal, the 61-word/60,000-times example, memorisation and train-test overlap figures.
+- Gebru, T., et al., submitted 23 March 2018, revised 1 December 2021. [Datasheets for Datasets](https://arxiv.org/abs/1803.09010) — documentation standard for composition, collection process and recommended uses.
+- Shumailov, I., et al., 2023. [The Curse of Recursion: Training on Generated Data Makes Models Forget](https://arxiv.org/abs/2305.17493) — source-reported result on distributional tails under recursive training.
+- First-hand artifacts, figures read 18 and 22 November 2026: [curation case study](/projects/seo-content-curation), [RAG agent build log](/projects/rag-research-agent) and [BTC monthly study](/projects/btc-monthly-ml).

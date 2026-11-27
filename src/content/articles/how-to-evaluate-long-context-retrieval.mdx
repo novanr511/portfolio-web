@@ -1,73 +1,77 @@
 ---
 title: "How to Evaluate Long-context Retrieval"
-description: "A large context window does not guarantee the model used the right passage. Read how to test position sensitivity, a worked example, and the cost."
-date: 2026-11-18
+description: "A large window does not guarantee the right passage was used. How to test position sensitivity with a fixed question set, and why no benchmark was run here."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - LLM
   - RAG
   - Evaluation
-  - AI
+  - Machine Learning
 ---
 
-<Lead>
-A long context window lets a system hold more material, which makes it tempting to skip retrieval altogether. The decision has a hidden risk: <Mark>a model can accept a long prompt and still fail to use the passage that matters</Mark>, especially when it sits in the middle. The Lost in the Middle paper reports exactly that effect, which the long-context article covers for the practical consequence, as [Reranking in Retrieval Pipelines: When and Why It Pays](/articles/reranking-in-retrieval-pipelines-when-and-why-it-pays) explains for why selection still matters.
-</Lead>
+A long context window lets a system hold more material, which makes it tempting to skip retrieval altogether. The decision has a hidden risk: a model can accept a long prompt and still fail to use the passage that matters. The lost-in-the-middle finding is reported in the literature, not measured here — the author ran no long-context benchmark. What follows is a way to test your own system with the evidence you can actually gather.
 
-**Direct answer:**
+![A four-step flow: fix a question set, move the right passage, compare short context, then read position effects.](/images/articles/inline/how-to-evaluate-long-context-retrieval-1.png)
 
-<KeyPoint>
-Evaluate long-context retrieval by testing whether the right passage is used across positions, with a fixed question set and a comparison against a shorter retrieved context.
-</KeyPoint>
+*Conceptual diagram generated for this site: test position sensitivity, not just capacity. A test containing only the correct passage flatters the system. The diagram is illustrative, not a measurement.*
 
-The Lost in the Middle paper is the primary source, and the Sentence-BERT paper explains the bi-encoder retrieval that a shorter pipeline uses. The boundary: <Mark>position behaviour is model-specific</Mark>, which the benchmarks article warns about applying a result broadly, and the gain must be weighed against token cost, as the cost estimator article requires.
+## What does a long context window actually guarantee?
 
-<Figure src="/images/articles/inline/how-to-evaluate-long-context-retrieval-1.png" alt="A four-step flow: fix a question set, move the right passage, compare short context, then read position effects." caption="Conceptual: test position sensitivity, not just capacity. A test with only the correct passage flatters the system." />
+A long window guarantees that a prompt can be accepted, not that its contents were used. The lost-in-the-middle paper reports that performance degrades when relevant information sits in the middle of a long context, and that models do not robustly use long inputs. Those are the paper's findings, reported here rather than reproduced; no benchmark was run for this article.
 
-## What to test
+Capacity is not use. A system that can hold a whole manual has not thereby read the relevant paragraph. Lab-reported evaluations of long-window models, such as the retrieval tests described in the Gemini 1.5 technical report, are useful precisely because they probe whether a needle is found, not merely whether it fits. A reported result from a lab is evidence about that model and that test, not a guarantee for your documents.
 
-**Position sensitivity.** Place the relevant passage at the beginning, middle, and end of otherwise identical prompts and score the answer, as [Long Context Windows: What a 1M-Token Window Actually Buys You](/articles/long-context-windows-what-they-buy) recommends. A model that fails only in the middle has a position problem, which a better retriever can avoid by shortening the context, as [Reranking in Retrieval Pipelines: When and Why It Pays](/articles/reranking-in-retrieval-pipelines-when-and-why-it-pays) explains.
+Needle-in-a-haystack tests, which insert a single fact at varying depths, are a useful starting point because they isolate position. They are also a narrow one. A system that finds one inserted sentence may still fail to combine several passages, or to notice that two of them disagree. Treat a reported needle result as a lower bound on competence, not as evidence that the model understood the document.
 
-**Distractors.** <Mark>Real contexts contain similar-looking passages with conflicting details</Mark>, which the hallucination article treats as a grounding problem.
+## What should you test, beyond accuracy?
 
-<Trap>
-A test with only the correct passage flatters the system, as the evaluation-rubric article warns about easy cases.
-</Trap>
+Test four things separately: whether the right passage is used at the beginning, middle, and end of an otherwise identical prompt; whether the model resists distractors with conflicting details; whether any cited source actually supports the answer; and the cost per correct answer. Accuracy alone collapses these into one number and hides which failure mode is present.
 
-**Citation correctness.** If the system names a source, check that the cited passage supports the claim, as the legal-research article requires for grounded answers, as the reduce-hallucinations article treats citation checks as a core control.
+Position sensitivity is the signature the lost-in-the-middle paper describes. A model that fails only in the middle has a position problem, and shortening the context so the passage moves to an edge is one mitigation. Distractors matter because real contexts contain similar-looking passages with conflicting details; a test whose only document is the correct one flatters the system. Citation correctness checks grounding rather than recall. Cost per correct answer keeps the billing reality in view, because a long prompt is paid for on every request.
 
-**Cost per correct answer.** A long prompt is billed on every request, which the prompt-caching article explains for repeated prefixes. Measure cost per correct answer rather than accuracy alone, as the cost estimator article advises.
+Distractor design deserves care. If the conflicting passage is obviously irrelevant, the test measures nothing. It should be close enough in topic that a shallow match would select it, and detailed enough that answering correctly requires telling the two apart. Citation checking then asks a second question: a model may give the right answer while pointing at the wrong passage, which is a different failure from getting the answer wrong.
 
-Three consequences follow. The question set should be fixed, as AAPOR's standards require for comparable wording. The test should include a retrieved baseline, which the embedding-selection article recommends for model comparisons. And the result should be recorded with the cost, as the decision-memo article requires.
+## How do you build a test that is not flattering?
 
-## A worked example
+Fix a question set with known answers before running anything, then move the relevant passage across positions while holding everything else constant. Add distractors that conflict, include a short retrieved baseline for comparison, and record the result with its cost. A test designed after seeing the scores measures the story you chose to tell.
 
-The following is hypothetical and illustrative. A team considers sending an entire 200,000-token manual with each question instead of retrieving five passages.
+The fixed question set is what makes runs comparable; wording drift changes difficulty. The retrieved baseline is the comparison that decides the architecture question — a dense bi-encoder retriever, the recipe described in the Sentence-BERT paper and applied to open-domain question answering by Karpukhin and colleagues, supplies a short context selected for relevance. For how selection changes that baseline, see [Reranking in Retrieval Pipelines](/articles/reranking-in-retrieval-pipelines-when-and-why-it-pays).
 
-Three checks decide. First, accuracy across positions on 100 questions, as [Long Context Windows: What a 1M-Token Window Actually Buys You](/articles/long-context-windows-what-they-buy) advises. If the model scores 92% when the passage is at the edges and 70% in the middle, the long context is unreliable. Second, cost: at the published input price, each full-manual request costs substantially more than a retrieved one, which the cost estimator calculates. Third, distractor behaviour: adding a conflicting passage reveals whether the model can distinguish sources, as the legal-research article treats citations as the control.
+Scoring needs a rule fixed in advance. Decide whether a partly correct answer counts, whether a wrong citation invalidates an otherwise correct answer, and how ties are broken. A rubric written after reading the outputs will quietly accommodate whatever the model did. The same applies to the question set: once a question is edited because the model failed it, the new version must be used for every position and every option being compared.
 
-Three conclusions follow. The retrieved pipeline may win on both reliability and cost, which the reranking article supports, as the evaluation article requires for a decision. A hybrid is possible — retrieve for most questions, use long context for cross-document ones — which the routing article describes. And the result should be recorded, as the decision-memo article requires.
+## What does the worked example actually show?
 
-## What the test cannot do
+The following is hypothetical, and every figure is assumed, not measured. A team considers sending an entire manual with each question instead of retrieving five passages. On an assumed set of one hundred questions, accuracy is checked across positions, distractors are added, cost per correct answer is computed, and the decision is recorded. No such test was run here.
 
-It cannot generalise beyond the tested model and question set, which the benchmarks article warns about, as the embedding-selection article advises for own-data evaluation. It does not remove the need for good retrieval, which the RAG article treats as the upstream stage. And it cannot guarantee a future result after a model update, as the monitoring article advises for change triggers.
+Suppose the assumed accuracy is high when the passage sits at the edges and markedly lower in the middle. That pattern would make the full-manual approach unreliable for exactly the questions that matter, and no lab-reported result would rescue it for your documents. If the retrieved baseline matched the edge accuracy at a fraction of the token cost, the decision would favour retrieval. A hybrid — retrieve for most questions, use the long window for cross-document ones — is a possible middle path. These outcomes are illustrations of a decision procedure, not findings.
 
-<PullQuote>
-The counterargument that larger windows make testing unnecessary is wrong in direction, which the lost-middle finding demonstrates: capacity is not use, as [Long Context Windows: What a 1M-Token Window Actually Buys You](/articles/long-context-windows-what-they-buy) explains.
-</PullQuote>
+Cost accounting should use tokens per request, not a headline price. A full-manual prompt pays for the entire manual on every question, while a retrieved prompt pays for a short selection plus the retrieval step. Without a fixed price in the record, the comparison ages badly; with one, a reader can recompute it when pricing changes. That is why the worked example records cost per correct answer rather than a single accuracy figure.
 
-## A decision test
+## What can the test not tell you?
 
-1. Fix a question set with known answers, as AAPOR's wording standards advise.
-2. Move the relevant passage across positions, as [Long Context Windows: What a 1M-Token Window Actually Buys You](/articles/long-context-windows-what-they-buy) recommends.
-3. Add distractors with conflicting details, as the hallucination article advises.
-4. Check citation correctness, as the legal-research article requires.
-5. Compare with a retrieved baseline, as the embedding-selection article recommends.
-6. Compute cost per correct answer, as the cost estimator article requires.
-7. Record the decision, as the decision-memo article requires.
+It cannot generalise beyond the tested model and question set, and it cannot guarantee a future result after a model update. It does not remove the need for good retrieval upstream, because a wrong passage in a long context is still wrong. A negative result is evidence about one configuration, not a law about long contexts.
 
-For the mechanism, see [Long Context Windows](/articles/long-context-windows-what-they-buy); for the alternative, see [Reranking](/articles/reranking-in-retrieval-pipelines-when-and-why-it-pays).
+Position behaviour is model-specific, so a result from one model is a reason to run your own test, not a reason to skip it. Model updates change the behaviour a test measured. Treat the result as a snapshot with a date and a version, and revisit it when either changes. The broader mechanism and its trade-offs are set out in [Long Context Windows](/articles/long-context-windows-what-they-buy).
+
+The distinction between finding a passage and using several is worth repeating here. A single-needle test at three positions answers a narrow question about position. It says little about multi-hop questions that require connecting two distant passages, where a long window may genuinely help. A retrieval baseline that fails those questions for lack of context is a reason to try the long window, not a reason to assume it works.
+
+## Why report cost per correct answer instead of accuracy?
+
+Accuracy tells you how often the system is right; cost tells you what each right answer consumes. A long prompt is billed on every request, so a small accuracy gain can be bought at a large recurring price. Reporting cost per correct answer puts the two on one scale and makes the retriever comparison fair.
+
+The metric is deliberately blunt. It divides total spend by the number of questions answered acceptably under the fixed rubric, so a system that is cheap but often wrong does not win, and a system that is accurate but expensive does not win either. Because the denominator is the same question set, the figure is comparable across options. Because the inputs are recorded, the figure can be recalculated after a pricing or model change without rerunning the experiment.
+
+## How do you turn the result into a decision?
+
+Name the choice first — full manual, retrieved passages, or a hybrid — then score each option on the same fixed questions with position, distractor, citation, and cost columns. Pick the option that meets your accuracy floor at the lowest cost per correct answer, record the date and model version, and set a condition for retesting.
+
+The decision record matters as much as the score. A result with no owner, no date, and no retest trigger becomes folklore the next time someone proposes dropping retrieval. For the upstream stage that selection depends on, see [RAG Explained](/articles/rag-explained). The honest position is narrow: the literature reports a position effect, the test procedure above is a way to look for it in your own system, and nothing in this article substitutes for running that test.
+
+Write the decision down with three fields: the chosen option, the evidence that decided it, and the condition that would reopen it. The condition is what stops a snapshot from becoming a permanent policy. If the model version changes, if the document set grows, or if the cost of a long prompt falls, the comparison should be rerun on the same fixed questions so the new result is comparable with the old one.
 
 ## References & Further Reading
 
-- Nelson F. Liu, Kevin Lin, John Hewitt, Ashwin Paranjape, Michele Bevilacqua, Fabio Petroni, Percy Liang, 2023. [Lost in the Middle: How Language Models Use Long Contexts](https://arxiv.org/abs/2307.03172) — The finding that model performance degrades when relevant information changes position in a long context, and that models do not robustly use long inputs.
-- Nils Reimers and Iryna Gurevych, 2019. [Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks](https://arxiv.org/abs/1908.10084) — The bi-encoder recipe behind modern semantic search and RAG retrieval.
+- Liu, N. F. et al., 2023. [Lost in the Middle: How Language Models Use Long Contexts](https://arxiv.org/abs/2307.03172) — reports degraded performance when relevant information changes position, and that models do not robustly use long inputs.
+- Reimers, N. & Gurevych, I., 2019. [Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks](https://arxiv.org/abs/1908.10084) — the bi-encoder recipe behind semantic retrieval.
+- Karpukhin, V. et al., 2020. [Dense Passage Retrieval for Open-Domain Question Answering](https://arxiv.org/abs/2004.04906) — dense bi-encoder retrieval applied to question answering.
+- Gemini Team et al., 2024. [Gemini 1.5: Unlocking multimodal understanding across millions of tokens of context](https://arxiv.org/abs/2403.05530) — a lab-reported long-context model and its retrieval evaluations.

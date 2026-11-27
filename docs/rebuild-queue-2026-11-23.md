@@ -1,0 +1,176 @@
+# Antrean Rebuild Arsip — 2026-11-23
+
+Target antara: **668 artikel** (500 live + 168 rebuild).
+Sumber: 499 arsip deprecated; 51 kena standing exclusion; 280 duplikat topik/published; 168 lolos.
+Alur: writer rebuild → QA → promosi → build → deploy, bertahap per 30 artikel.
+
+## Antrean (168)
+
+  1. deep-learning-basics-neural-networks-backpropagation-and-practical-use-cases
+  2. seo-vs-paid-advertising-understanding-the-economics-of-customer-acquisition
+  3. why-some-saas-businesses-have-better-economics-than-traditional-businesses
+  4. data-analytics-vs-data-science-differences-workflows-and-when-to-use-each
+  5. cybersecurity-fundamentals-threat-modeling-zero-trust-incident-response
+  6. macroeconomics-for-business-leaders-inflation-gdp-and-monetary-policy
+  7. context-engineering-designing-what-the-model-sees-not-just-the-prompt
+  8. esg-investing-sustainable-finance-green-bonds-and-impact-measurement
+  9. partner-ecosystems-channel-strategy-marketplace-and-isv-partnerships
+ 10. competitive-intelligence-win-loss-analysis-battlecards-and-tracking
+ 11. international-finance-exchange-rates-trade-and-balance-of-payments
+ 12. computer-vision-basics-cnns-transfer-learning-and-object-detection
+ 13. python-for-data-analytics-pandas-numpy-and-visualization-workflows
+ 14. international-expansion-localization-gtm-adaptation-and-compliance
+ 15. chinchilla-and-the-scaling-laws-why-bigger-stopped-being-the-rule
+ 16. how-companies-use-predictive-analytics-to-make-business-decisions
+ 17. correlation-vs-causation-the-most-common-mistake-in-data-analysis
+ 18. engineering-management-hiring-culture-metrics-and-career-ladders
+ 19. building-a-recommendation-engine-with-python-end-to-end-pipeline
+ 20. how-the-internet-actually-works-from-dns-to-global-connectivity
+ 21. test-time-compute-why-reasoning-models-spend-more-at-inference
+ 22. structured-output-and-constrained-decoding-for-production-apis
+ 23. understanding-unit-economics-cac-ltv-churn-contribution-margin
+ 24. ai-agents-vs-traditional-automation-what-is-actually-different
+ 25. ai-for-document-processing-classification-extraction-redaction
+ 26. a-b-testing-recommendation-systems-measuring-lift-without-bias
+ 27. product-marketing-positioning-messaging-and-launch-frameworks
+ 28. anomaly-detection-statistical-ml-and-deep-learning-approaches
+ 29. why-product-assortment-matters-more-than-having-more-products
+ 30. the-economics-of-ai-why-intelligence-is-becoming-a-commodity
+ 31. market-structures-perfect-competition-monopoly-and-oligopoly
+ 32. ai-in-legal-research-retrieval-summarization-citation-checks
+ 33. passkeys-webauthn-what-passwordless-authentication-verifies
+ 34. how-operating-systems-shape-the-modern-computing-experience
+ 35. multi-agent-coordination-when-more-agents-make-things-worse
+ 36. technical-seo-engineering-from-web-request-to-search-index
+ 37. how-to-validate-a-startup-idea-before-building-the-product
+ 38. copyright-and-ai-training-data-what-the-law-currently-says
+ 39. synthetic-data-for-model-training-value-and-collapse-risk
+ 40. ai-for-marketing-content-drafting-testing-and-brand-voice
+ 41. kv-cache-and-memory-why-long-conversations-get-expensive
+ 42. speculative-decoding-how-draft-models-speed-up-inference
+ 43. three-technical-seo-bugs-diagnosed-symptom-to-root-cause
+ 44. distillation-in-practice-teacher-to-student-on-your-task
+ 45. how-ai-is-changing-the-economics-of-software-development
+ 46. personal-branding-building-your-professional-reputation
+ 47. from-chatbots-to-autonomous-systems-the-evolution-of-ai
+ 48. mergers-and-acquisitions-when-1-plus-1-equals-3-or-less
+ 49. the-hidden-infrastructure-behind-every-digital-platform
+ 50. interest-rates-and-their-effect-on-technology-companies
+ 51. freemium-conversion-where-the-free-boundary-should-sit
+ 52. career-transitions-moving-between-industries-and-roles
+ 53. what-http-archives-cdn-numbers-can-and-cannot-tell-you
+ 54. http-451-unavailable-for-legal-reasons-what-it-signals
+ 55. ai-for-data-analysis-from-question-to-verified-answer
+ 56. causal-inference-counterfactuals-dags-and-do-calculus
+ 57. why-many-startups-fail-despite-having-great-products
+ 58. ai-for-product-analytics-natural-language-to-insight
+ 59. discount-and-coupon-strategy-margin-habit-and-signal
+ 60. naming-and-verbal-identity-words-that-carry-strategy
+ 61. web3-blockchain-smart-contracts-defi-and-tokenomics
+ 62. kubernetes-requests-and-limits-why-pods-get-evicted
+ 63. serving-frameworks-what-vllm-style-batching-changes
+ 64. how-to-become-a-t-shaped-professional-in-the-ai-era
+ 65. certificate-transparency-what-the-public-logs-prove
+ 66. ai-tools-for-product-managers-a-practical-shortlist
+ 67. data-strategy-how-organizations-use-data-to-compete
+ 68. fixed-income-markets-bonds-yields-and-duration-risk
+ 69. brand-architecture-house-of-brands-vs-branded-house
+ 70. llm-cost-estimator-how-to-predict-your-monthly-bill
+ 71. nps-and-its-discontents-what-the-score-does-not-say
+ 72. ebitda-explained-what-it-measures-and-what-it-hides
+ 73. inventory-management-balancing-stock-and-cash-flow
+ 74. computer-use-agents-capabilities-and-failure-modes
+ 75. http-safe-and-idempotent-methods-what-retries-mean
+ 76. why-gpu-computing-is-becoming-a-strategic-resource
+ 77. affiliate-program-design-terms-tracking-and-trust
+ 78. term-sheet-basics-what-founders-should-read-twice
+ 79. lora-and-peft-fine-tuning-without-full-retraining
+ 80. factor-investing-value-momentum-and-their-limits
+ 81. ai-for-hr-screening-onboarding-and-bias-controls
+ 82. how-to-write-a-system-prompt-that-actually-works
+ 83. how-recommendation-systems-influence-what-we-buy
+ 84. batch-inference-economics-throughput-vs-latency
+ 85. etf-vs-mutual-fund-structure-cost-and-liquidity
+ 86. cap-table-mechanics-equity-options-and-dilution
+ 87. ai-governance-managing-ai-responsibly-at-scale
+ 88. podcast-marketing-distribution-and-measurement
+ 89. observability-logging-metrics-tracing-alerting
+ 90. commodity-markets-oil-gold-and-price-discovery
+ 91. referral-marketing-design-incentives-and-fraud
+ 92. rlhf-dpo-and-rlaif-three-ways-to-align-a-model
+ 93. ai-product-management-from-use-case-to-roadmap
+ 94. how-marketplace-business-models-actually-work
+ 95. webinar-and-event-marketing-in-a-hybrid-world
+ 96. prompt-engineering-examples-for-everyday-work
+ 97. how-to-build-an-ai-chatbot-that-does-not-fail
+ 98. ai-safety-alignment-robustness-and-governance
+ 99. what-is-a-reasoning-model-and-when-to-use-one
+100. why-subscription-businesses-are-so-attractive
+101. loyalty-programs-when-points-change-behavior
+102. ai-workflow-automation-patterns-and-examples
+103. sensitivity-analysis-that-changes-a-decision
+104. the-anatomy-of-a-successful-digital-business
+105. cache-control-is-a-contract-not-a-suggestion
+106. employer-branding-the-candidate-as-customer
+107. the-science-of-conversion-rate-optimization
+108. continued-pretraining-for-domain-adaptation
+109. technical-debt-the-hidden-cost-of-shortcuts
+110. http3-what-changes-when-http-runs-over-quic
+111. personas-reconsidered-evidence-over-fiction
+112. internal-communications-as-a-strategy-tool
+113. devops-bridging-development-and-operations
+114. what-happens-when-a-crawler-requests-a-url
+115. how-small-businesses-can-compete-using-ai
+116. emergency-fund-how-much-you-actually-need
+117. debt-restructuring-workouts-and-covenants
+118. trial-design-time-features-and-human-help
+119. how-to-analyze-a-company-before-investing
+120. open-source-is-a-license-term-not-a-vibe
+121. content-marketing-examples-that-convert
+122. how-to-compare-two-companies-financials
+123. how-to-write-subject-lines-people-open
+124. ai-red-teaming-a-practical-methodology
+125. how-to-brief-a-designer-for-brand-work
+126. how-to-build-wealth-on-a-middle-income
+127. rebranding-without-losing-recognition
+128. demand-generation-vs-lead-generation
+129. ai-integration-blueprint-businesses
+130. customer-journey-mapping-a-template
+131. experimentation-platforms-pitfalls
+132. startup-valuation-methods-compared
+133. asset-allocation-for-long-horizons
+134. receivables-management-in-practice
+135. cost-of-capital-private-companies
+136. how-to-automate-reporting-with-ai
+137. technical-seo-nextjs-headless-cms
+138. distribution-channels-in-practice
+139. brand-consistency-across-channels
+140. database-replication-in-practice
+141. database-indexes-and-query-plans
+142. eu-ai-act-compliance-in-practice
+143. net-promoter-score-in-practice
+144. editorial-calendars-checklist
+145. lifecycle-messaging-explained
+146. revenue-recognition-investors
+147. display-advertising-explained
+148. ai-roadmap-planning-at-scale
+149. kv-cache-management-examples
+150. presentation-skills-at-scale
+151. feedback-delivery-checklist
+152. web-accessibility-at-scale
+153. equity-financing-pitfalls
+154. index-investing-explained
+155. jobs-to-be-done-explained
+156. mortgage-markets-examples
+157. fiscal-policy-in-practice
+158. message-queues-explained
+159. smb-marketing-checklist
+160. esg-reporting-checklist
+161. cls-diagnosis-pitfalls
+162. langchain-to-langgraph
+163. cdn-selection-at-scale
+164. anchor-text-explained
+165. nosql-design-at-scale
+166. paid-search-examples
+167. page-speed-examples
+168. deep-work-checklist

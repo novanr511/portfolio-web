@@ -1,89 +1,82 @@
 ---
 title: "Data Warehouses Mistakes to Avoid"
-description: "A data warehouse centralizes reporting data through ETL. See how load design maps to trust decisions, with claim status explicit."
-date: 2026-11-18
+description: "Centralizing reports does not centralize correctness. Map each warehouse table to its source, rule and refresh trigger before trusting a number."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Technology
-  - Data engineering
-  - Data warehousing
-  - Verified
+  - Data Engineering
+  - Evaluation
+  - Machine Learning
 ---
 
-<Lead>
-A data warehouse is expected to give an organization one reliable set of numbers, yet conflicting totals are a common result. The real problem is that <Mark>consolidation does not equal correctness</Mark>: the transformations and load rules that populate the warehouse decide what each number means. When those rules are undocumented, every dashboard can disagree while appearing authoritative.
-</Lead>
+A warehouse is supposed to give an organisation one reliable set of numbers, yet conflicting totals are common. The reason is that consolidation and correctness are different properties. The mapping below is a decision aid drawn from documented definitions and a worked research pipeline that was not a production data warehouse and measured no data-quality metrics.
 
-**Direct answer:** A data warehouse is a central store of current and historical data used for reporting and analysis, distinct from an operational database. ETL is the process that extracts data from sources, transforms it into a common form, and loads it into that store. The bounded claim: the warehouse's trustworthiness is set by its transformation and refresh rules, which must be explicit.
+## What does a data warehouse actually promise?
 
-**Delta:** This article adds a table-to-rule mapping beyond the sources: it maps each stored table to its source, transformation, and refresh trigger, with claim status explicit.
+A data warehouse centralizes current and historical data for reporting and analysis, separate from the operational database that handles transaction writes. It is shaped for reading, not fast row-level updates. ETL supplies the path in: extract from sources, transform into a common form, load into the store.
 
-## The mechanism
+The reference definitions describe a system used for reporting and analysis, regarded as a core component of business intelligence. Data enters from source systems, is integrated, and is made available for queries rather than transaction processing. Expecting it to behave like a transactional system leads to design choices that undermine both purposes: row-level writes belong in the operational system, while the warehouse optimises for scanning and aggregation.
 
-Wikipedia defines a data warehouse as a system used for reporting and data analysis, regarded as a core component of business intelligence, and storing current and historical data in one place. Data is entered from source systems, integrated, and made available for queries rather than for transaction processing. The practical consequence is that a warehouse is shaped for reading and analysis, not for the fast, row-level writes an operational database handles. Expecting it to behave like a transactional system leads to design choices that undermine both purposes.
+ETL is the process of extracting from sources, transforming, and loading into a destination. Transformation covers cleaning, validating and restructuring so that data from different origins fits one model. That is where business rules live — what counts as revenue, how a correction is handled, which records are excluded. A mistake in a transformation reaches every report that reads the warehouse, so the transformation layer is where consistency is either established or lost.
 
-<Figure src="/images/articles/inline/data-warehouses-mistakes-to-avoid-1.png" alt="A four-step flow: source systems, extract and transform with business rules, load into warehouse tables with grain and history, then a table-to-rule map of source, rule, and trigger." caption="Conceptual: a warehouse number is only as good as its rule." />
+## Where does consolidation stop being correctness?
 
-Wikipedia describes ETL as the process of extracting data from source systems, transforming it, and loading it into a destination such as a warehouse. Transformation covers cleaning, validating, and restructuring so that data from different sources fits a common model. The practical consequence is that transformations encode business rules about what a metric means and how records are counted. A mistake in a transformation propagates to every report that reads the warehouse, so <Mark>the transformation layer is where consistency is either established or lost</Mark>.
+A warehouse stores what the pipelines put into it. A flawed transformation or a stale load produces confident errors indistinguishable from correct results, so treating the central store as a source of truth by definition stops the checking that would catch them. Trust comes from maintained rules, not from consolidation.
 
-<KeyPoint>
-A dashboard that looks polished cannot compensate for a rule that is wrong upstream.
-</KeyPoint>
+A polished dashboard cannot compensate for a rule that is wrong upstream. If one pipeline applies a slightly different filter, two reports will disagree while both look authoritative. Querying the store for row-level writes, ignoring late-arriving records, or letting each team redefine a metric produces divergent results that erode confidence. The useful question is which rule or load caused a number to differ and who owns that rule.
 
-The two sources connect at a decision neither frames as one. The warehouse defines the shape and purpose of the stored data, including its grain, keys, and history. ETL defines how source data arrives in that shape. A choice about grain or how to handle changes over time in the warehouse must be matched by a transformation step that implements it. Neither source tells a team the right grain or refresh cadence for its business; those are local choices that must be marked as inferred. Treating them as defaults is how divergent metrics are born.
+Building and maintaining a warehouse also costs more work than publishing a single dashboard. Modelling tables, monitoring transformations, absorbing source schema changes and documenting rules are effort a direct query avoids. That asymmetry is why teams accumulate ad hoc pipelines that bypass the store entirely. Skipping the work does not remove the cost; it moves the cost into every later argument about which number is right.
 
-The useful output is a table mapping each warehouse table to its source system, its transformation rule, and its refresh trigger. That table, not a diagram of boxes and arrows, is the decision instrument. It shows where a rule lives and which load must complete before a number is trustworthy. It also makes the rationale reviewable, because source, rule, and trigger are recorded together. A team that writes them down can later explain why two reports differ, instead of assuming one of them is simply broken and rebuilding it from scratch.
+## What decisions do the sources leave to the team?
 
-## A worked example
+Grain, keys, history handling and refresh cadence are local inferences, not values the definitions supply. Neither the warehouse description nor the ETL description tells an organisation what its revenue grain should be or when a load must finish. Marking those choices as inferred is what prevents a default from hardening into a disputed fact.
 
-The following is hypothetical and illustrative. A leadership team notices that two dashboards report different revenue totals from the same warehouse. Three checks shape the investigation. First, which transformation rule defines revenue, and is that rule applied identically in both pipelines? Second, does each table carry a documented refresh trigger, and are both sources loaded at the same point in the cycle? Third, how are late-arriving records and corrections handled in the grain of the fact table, and could one report be reading a partially loaded table? The review finds that one dashboard reads a table before its load completes and that the two pipelines apply slightly different filters. The team aligns the rule, sequences the loads, and documents both in the table map. The outcome is a number both reports can defend. The figures are hypothetical; the decision method is the contribution.
+The stored data has a shape: a grain, a set of keys and a policy for changes over time. The warehouse definition frames that shape, and the ETL definition describes how source data arrives in it. A choice about grain must be matched by a transformation that implements it. Neither reference fixes the right grain or the right refresh schedule for a particular business, so those values have to be recorded as local decisions with a recheck condition attached.
 
-## Evidence status
+Star-schema designs and slowly changing dimensions are options for that shape, not requirements the definitions impose. The decision is which option fits the question the report answers, and whether a corrected record overwrites history or adds a new version. A team that writes the answer down can later explain why two reports differ instead of assuming one is simply broken.
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| A data warehouse centralizes current and historical data for reporting and analysis | `source-reported` | Data warehouse, Wikipedia | 2026-11-18 | Definition revised |
-| ETL extracts, transforms, and loads data into the warehouse | `source-reported` | ETL, Wikipedia | 2026-11-18 | Process definition revised |
-| Grain and refresh cadence are local, inferred choices | `inferred` | Derived from the sources | 2026-11-18 | Source systems change |
+## How does a table-to-rule map become the decision instrument?
 
-The first two rows report the definition and the process description given in the reference articles. The third is an inference about what the sources leave to each organization, because neither fixes a table grain or a refresh schedule. Recheck the source rows when those definitions are revised, and the inferred row whenever a source system, a rule, or a load pattern changes.
+Record, for every stored table, its source system, its transformation rule and its refresh trigger. That mapping shows where a rule lives and which load must complete before a figure is trustworthy. It also makes the rationale reviewable, so a reviewer can explain a discrepancy instead of rebuilding a dashboard that looked wrong.
 
-## What it cannot do
+A diagram of boxes and arrows shows movement but not ownership. The table map shows, in one row, the source a number came from, the rule that shaped it and the event that makes it current. That is the contribution beyond the definitions: not a new description of ETL, but a compact record a reviewer can interrogate. Making the map a prerequisite for new reports keeps a team from adding another layer of ambiguity.
 
-A data warehouse does not guarantee correct numbers. It stores what the pipelines put into it, so a flawed transformation or a stale load yields confident errors that look identical to correct results. Treating the warehouse as a single source of truth confuses consolidation with correctness. Trust comes from the rules and their ongoing maintenance, not from the existence of a central store. A team that assumes the warehouse is right by definition will stop checking the rules, which is precisely when silent errors take root and spread across reports.
+Consider two dashboards reporting different revenue totals from the same store. Three checks shape the investigation. First, does one pipeline define revenue with a different filter? Second, does each table carry a documented refresh trigger, and are both sources loaded at the same point in the cycle? Third, how are late or corrected records handled in the fact table, and could one report be reading a partially loaded table? Aligning the rule, sequencing the loads and documenting both in the map produces a number both reports can defend. The figures here are hypothetical; the decision method is the contribution.
 
-The hidden cost is that building and maintaining a warehouse takes more work than publishing a dashboard. Modeling tables, writing and monitoring transformations, handling source schema changes, and documenting rules all require effort that a direct query against a live system avoids. That asymmetry is why teams accumulate ad hoc pipelines that bypass the warehouse entirely. The cost is paid in pipeline code, in monitoring, and in the discipline to update rules when a source changes. Skipping that work does not make it disappear; it moves the cost into every later argument about which number is right.
+## What does the Bitcoin study show about warehouse-like rules?
 
-<Trap>
-The main failure mode is treating the warehouse like an operational database, or neglecting transformation hygiene.
-</Trap>
+It shows the same failure modes in a research pipeline, not a production data warehouse. The study carried 144–155 features from four providers and 71 curated events, dated macro releases to CPI plus 15 days, PPI plus 16 and payroll plus 7, and dropped three months where feeds disagreed on sign.
 
-Querying it for row-level writes, ignoring late-arriving data, or allowing each team to redefine a metric produces divergent results that erode confidence. The relevant question is which rule or load caused a number to differ and who owns that rule. A warehouse that cannot answer that question has become a place where inconsistencies are stored rather than resolved. Making the rule map a prerequisite for new reports keeps the team from adding another layer of ambiguity.
+Those are transformation and reconciliation rules in all but name. Release dating binds a feature to the moment a value became available; it is a local rule, not a default any source supplies. The feed disagreement is a source reconciliation rule: rather than blend two contradictory labels, the study removed the three conflicting months and shrank the test panel. A rule map would record each decision with its source, its motivation and its recheck condition.
 
-There is a boundary around the idea. It covers storage designed for analysis and the ETL process that populates it, not data governance policy, not access control, and not the meaning of every business metric. It cannot tell a team what its metrics should mean, because that is a decision for the people who use them. It can show whether the chosen rules are applied consistently across tables and reports. That is narrower than the one source of truth claim often made for a warehouse, where the store is asked to settle semantic disagreements it was never designed to resolve on its own.
+The study also ran a 193-check consistency audit over dashboard and report numbers. All checks passed, but the audit guarantees that artifacts match outputs, not that the method is valid. This is the honest boundary of the evidence: there was no production warehouse with freshness or completeness targets, and no data-quality metrics were measured. A green audit is a consistency signal, not proof that the stored rules were right.
 
-Because sources and rules drift over time, the mapping needs a refresh. Each table should carry its source, its rule, and a recheck condition, and the grain should be treated as a local decision rather than a value the sources provide. Without that record, a future reviewer cannot tell a deliberate rule from an inherited default. The data will still flow; the rationale for how it is transformed is what makes the warehouse reviewable. For further reading, see [Data Governance: Managing Data as an Asset](/articles/data-governance-managing-data-as-an-asset).
+## What should you check before publishing a new report?
 
-## A decision test
+List the feeding systems, define each table's grain and keys, write the rule for each field, record the refresh trigger and load order, specify late-record handling, and map every published metric back to its rule. Revisit the map whenever a source or a rule changes, not on a fixed calendar.
 
-1. List the source systems that feed the warehouse.
-2. Define the grain and keys of each target table.
-3. Write the transformation rule for each field.
-4. Record the refresh trigger and the required load order.
-5. Specify how late or corrected records are handled.
-6. Map each published metric to its underlying rule.
-7. Revisit the mapping whenever a source or a rule changes.
+The status of each claim matters as much as the claim itself:
 
-A data warehouse is useful only when its rules and its refresh behavior are both visible. The test turns <Mark>a vague promise of trustworthy numbers</Mark> into a sequence of decisions with an explicit rationale, so a reviewer can trace a disputed figure back to the rule and load that produced it. Errors will still occur when sources change; the difference is that the team can locate the cause and correct it instead of debating which dashboard to believe.
+| Claim | Status | Recheck when |
+| --- | --- | --- |
+| A warehouse centralizes current and historical data for reporting and analysis | `source-reported` | The definition is revised |
+| ETL extracts, transforms and loads data into the warehouse | `source-reported` | The process definition is revised |
+| Grain and refresh cadence are local, inferred choices | `inferred` | A source system, rule or load pattern changes |
 
-## A counterargument
+The first two rows report definitions given in the references. The third is an inference about what those definitions leave to each organisation, because neither fixes a table grain or a refresh schedule. Revisit the source rows when definitions change and the inferred row whenever a source or a load changes. A warehouse is useful only when its rules and its refresh behaviour are both visible, so the test turns a vague promise of trustworthy numbers into a sequence of recorded decisions.
 
-The article is careful to mark grain and refresh cadence as inferred choices, yet it then promotes the table-to-rule map to "the decision instrument." A reasonable critic would say the sources do not support that promotion: the Wikipedia definitions describe what a warehouse and ETL are, not how a team should decide what a metric means, and the article itself admits the mapping is added beyond them. Recording a rule does not validate it - a documented wrong filter is still wrong, and two teams can document different filters honestly. The objection sharpens at the worked example, where the conflict is resolved by aligning the revenue rule and sequencing loads; that presumes an answer to the very semantic question the article says the sources leave local.
+## What can this framing not settle?
 
-<PullQuote>
-Criticising the "one source of truth" claim while treating the rule map as the thing that settles disputes repeats the same move in a smaller key: a record of decisions is not an arbiter of them.
-</PullQuote>
+A rule map records decisions; it does not arbitrate them. A documented wrong filter is still wrong, and two teams can document different filters honestly. The framing also draws on a research pipeline with no production warehouse and no measured data-quality metrics, so it offers a decision method rather than an operational benchmark.
+
+Criticising the one-source-of-truth claim while treating the rule map as the thing that settles disputes repeats the same move in a smaller key: a record of decisions is not an arbiter of them. The map makes disagreements locatable, which is different from resolving them. It cannot tell a team what its metrics should mean, because that is a decision for the people who use the numbers.
+
+That is the honest scope. The framing covers storage designed for analysis and the ETL process that populates it, not data governance policy, access control or the meaning of every business metric. It can show whether chosen rules are applied consistently across tables and reports. For the wider governance context, see [Data Governance: Managing Data as an Asset](/articles/data-governance-managing-data-as-an-asset), and for how quality problems enter a pipeline see [why data quality matters more than model complexity](/articles/why-data-quality-matters-more-than-model-complexity).
 
 ## References & Further Reading
 
-- Wikipedia contributors, 2026. [Data warehouse - Wikipedia](https://en.wikipedia.org/wiki/Data_warehouse) — Centralised repository for analytical data.
-- Wikipedia contributors, 2026. [Extract, transform, load - Wikipedia](https://en.wikipedia.org/wiki/Extract,_transform,_load) — The stages and orchestration of data pipelines.
+- Wikipedia contributors, 2026. [Data warehouse](https://en.wikipedia.org/wiki/Data_warehouse) — a centralised repository for current and historical analytical data.
+- Wikipedia contributors, 2026. [Extract, transform, load](https://en.wikipedia.org/wiki/Extract,_transform,_load) — the stages and orchestration of data pipelines.
+- Wikipedia contributors, 2026. [Star schema](https://en.wikipedia.org/wiki/Star_schema) — a fact-and-dimension design for analytical queries.
+- Wikipedia contributors, 2026. [Slowly changing dimension](https://en.wikipedia.org/wiki/Slowly_changing_dimension) — how dimension tables handle changes over time.
+- novanr511, 2026. [btc-monthly-close-prediction repository](https://github.com/novanr511/btc-monthly-close-prediction) — code, outputs and the 193-check consistency audit behind the worked example.

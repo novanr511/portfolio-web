@@ -1,109 +1,100 @@
 ---
 title: "Prompt Caching: Reducing Cost on Repeated Context"
-description: "Many requests share the same long prefix. Read how caching bills that prefix, a worked saving example, and why cache misses happen."
-date: 2026-11-17
+description: "No cache-hit rate was measured here. Read the provider docs, the site's llms-full.txt cache decision, and how to label a saving."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - LLM
-  - Cost
-  - Inference
-  - Engineering
+  - Web Performance
+  - AI Search
+  - Evaluation
 ---
 
-<Lead>
-Most production LLM applications send the same material at the start of every request — system instructions, tool definitions, a knowledge base, or a long document. Without caching, that prefix is reprocessed and re-billed each time. Prompt caching lets a provider reuse the already-computed representation of a stable prefix.
-</Lead>
+Prompt caching is easy to describe and easy to overclaim. The provider docs explain how a repeated prefix can be reused inside a model call. This site has not instrumented it: no cache-hit rate, no saved tokens, no invoice difference has been measured. What it did decide is adjacent and first-hand — how to serve `llms-full.txt` as a build-time artifact with a bounded shared-cache lifetime, backed by a configuration file rather than traffic. The frame comes from provider docs and HTTP specifications. Every illustrative figure is ASSUMED or DERIVED.
 
-**Direct answer:** Prompt caching stores the computed representation of a repeated prompt prefix so subsequent requests with the same prefix can skip recomputation, typically at a lower billed rate. OpenAI and Anthropic both document the mechanism and its conditions. The boundary: caching only helps when the prefix is genuinely stable — <Mark>a changed token early in the prefix invalidates everything after it</Mark>.
+## What is prompt caching, and what is it not?
 
-<Figure src="/images/articles/inline/prompt-caching-reducing-cost-on-repeated-context-1.png" alt="A four-step flow: keep the prefix stable, vary only the suffix, read cache metrics, then watch the misses." caption="Conceptual: a stable prefix and a small variable suffix. Reordering a few early tokens invalidates the prefix." />
+Prompt caching reuses the computed representation of a stable prefix inside a language-model call, so a later request with the same leading tokens skips recomputation and is billed at a lower rate. It is not HTTP response caching, which reuses a whole response between fetches. This site measured neither, so no hit rate is reported.
 
-## How caching works
+The mechanism relies on the order in which a transformer processes a prompt. If two requests share the same first N tokens, the internal states built for those tokens are identical, so a provider can store that state and let the second request resume after it. The condition is exactness from the first token: a changed token early in the prefix invalidates everything after it. Stable material belongs at the front; the variable question belongs at the end.
 
-A transformer processes a prompt as a sequence, building internal representations layer by layer. If two requests share the first N tokens, the computation for those tokens is identical. A cache stores that intermediate state so the second request can start from token N+1.
+A timestamp or session identifier placed before the document can erase the benefit on every request. Providers also expire cached prefixes after inactivity. None of those settings was tuned here, so nothing below describes a tuned system.
 
-Three conditions matter:
+## What do the provider docs actually specify?
 
-**The prefix must be identical from the first token.** A change at token 5 invalidates the cached state for everything after it. This is why stable material — instructions, tool schemas, a fixed document — goes at the front, and variable material — the user's question — goes at the end.
+OpenAI and Anthropic both document prefix caching and bill cache reads below uncached input rates. Their conditions are similar: the cached material must be an exact, stable prefix, providers set an expiry window, and some APIs require explicit breakpoints to mark where a cached block ends. Neither document promises a particular hit rate.
 
-**The cache has a lifetime.** Providers expire cached prefixes after a period of inactivity. A request that arrives after expiry pays full price, as the documentation explains.
+The docs specify mechanism and conditions, not outcomes. Cache reads are charged at a discounted rate, cache writes may carry their own charge, and a prefix that expires before the next request buys nothing. Minimum prefix lengths and time-to-live values are provider-specific; I quote none, because those numbers change and a stale rate is worse than none. The current documents are linked below.
 
-**Breakpoints may be explicit.** Some APIs require you to mark where a cache block ends. Placing them well is part of the design.
+The docs describe a facility, not a measurement. Treating a documented discount as a realised saving skips the question that matters: how often your prefix is reused. On this site that was not instrumented, so the answer is unknown rather than small.
 
-## A worked saving example
+## What caching decision did this site actually make?
 
-The following uses published list prices with a hypothetical workload.
+The decision was about HTTP delivery, not model prefixes. `llms-full.txt` used to be assembled from the whole archive on every request with no `Cache-Control` header. It is now generated at build time from the curated set and served with `s-maxage=86400` and `stale-while-revalidate=604800`. No hit rate or cost was measured.
 
-OpenAI lists GPT-6 Astra at $10 per million input tokens; cached input is billed at a lower rate. Suppose an application sends a 100,000-token knowledge base with every request and receives a 500-token answer.
+The full header is `public, max-age=0, s-maxage=86400, stale-while-revalidate=604800`. Converting the seconds is arithmetic: 86,400 seconds is 24 hours and 604,800 seconds is seven days — both DERIVED, not observed. Browsers get no private freshness lifetime and must revalidate; shared caches may serve a stored copy for a day; a stale copy may be served while a fresh one is fetched. Those directives limit origin work. They do not reduce the bytes delivered to whoever asks for the file.
 
-**Without caching:** 10,000 requests × 100,000 tokens × $10/M = **$10,000** for input alone.
+The trade is where the work happens. Assembling a large response on every fetch pays repeatedly; assembling it at build pays once and leaves a static artifact that can go stale. That is a decision about serving machine-readable content, recorded in a route file. The companion `llms.txt` is a curated index generated from the same published set; neither file is a traffic lever. It is not evidence that any crawler read either file, and no traffic was measured.
 
-**With caching at a quarter of the input rate:** the repeated prefix costs 0.25 × $10/M = $2.50/M. Input cost becomes 10,000 × 100,000 × $2.50/M = **$2,500**, plus a small number of cache-write charges on the first request and after expiry.
+## Is HTTP response caching the same as prompt caching?
 
-Three lessons follow:
+No. Prompt caching stores intermediate computation inside one model provider so a repeated prefix is cheaper on the next call. HTTP caching stores a whole response so a shared cache can serve it without asking the origin again. Both avoid recomputation, but one is billed per token and the other is measured in origin fetches.
 
-1. **The gain scales with prefix length and request volume.** A short prefix with few requests barely matters.
-2. **Cache stability is the whole game.** If the knowledge base changes every hour, most requests miss and the saving disappears.
-3. **Variable content belongs at the end.** Putting the user's question before the document would invalidate the cache on every request.
+Conflating them produces the wrong metric: a prompt-cache hit rate says nothing about origin fetches, and a shared-cache ratio says nothing about tokens saved. The failure modes differ too — a dynamic prefix breaks one, a short `s-maxage` the other.
 
-## Reading the cache metrics
+This site's first-hand decision belongs to the second category only. The prompt-caching side has no instrumentation, no measure of cache-read tokens, and no invoice to compare. What they share is a discipline: put reusable work where it can be recognised, and record what you did not measure. For what these machine-readable files are and are not evidenced to do, see [llms.txt, robots.txt and the IETF drafts](/articles/llms-txt-robots-txt-and-ietf-drafts-sorting-ai-file-formats-by-evidence).
 
-Providers report cache behaviour, and a few fields matter more than the headline hit rate:
+## What does an ASSUMED saving calculation look like?
 
-**Cache-read tokens.** The number of input tokens served from cache. This is where the saving appears on the invoice.
+ASSUMED: a long prefix sent on many requests, and a cache-read rate below the uncached input rate. DERIVED: the input cost if every request reprocesses the prefix versus the cost when reads are cached, plus a write charge for each new prefix. These are arithmetic on chosen inputs, not an observed invoice, and no hit rate was measured.
 
-**Cache-write tokens.** The cost of storing a new prefix. A prefix that is written once and read a thousand times is ideal; one that expires before the next request is a loss.
+Concretely: **ASSUMED** a 100,000-token prefix on 10,000 requests, uncached input at 10 units per million tokens, and cache reads at a quarter of that. **DERIVED** without caching, the repeated input is reprocessed on every request; with a stable cache, the repeated portion is billed at a quarter rate, leaving a smaller input total plus a write charge on the first request and after expiry. Output tokens are unaffected.
 
-**Time-to-live and eviction.** A cache may expire after inactivity or be evicted under pressure. A high write-to-read ratio usually means the prefix is changing too often or traffic is too sparse.
+The result is a shape, not a quantity. If the prefix changes between requests, reads miss; if traffic is sparse, the cache expires before reuse. For the HTTP analogue the arithmetic counts origin fetches avoided, not money. The `llms-full.txt` decision was justified by where assembly happens — see [Cache-Control headers: costs explained](/articles/cache-control-headers-costs-explained).
 
-**Prefix stability.** Track whether the first few hundred tokens of requests are identical. <Mark>A single dynamic field at the front</Mark> — a timestamp, a session ID, a rotating example — can invalidate an otherwise perfect cache.
+## When does caching pay, and when does it not?
 
-These fields turn caching from a feature you enable into a system you operate. A team that watches only total input cost may miss that a recent prompt change quietly halved the hit rate.
+It pays when a large prefix is stable across many requests: long-document question answering, agent loops that resend tool definitions, and support workflows with a fixed policy document. It does not pay when the prefix changes often, volume is low, or cost is dominated by generated output. A dynamic field at the front can erase the benefit.
 
-## Where caching pays
+The pattern in each paying case is the same — a large stable prefix and a small variable suffix. Versioning the knowledge base deliberately is better than letting it drift through unexplained edits, because a version change is a moment you can measure around. For the HTTP side, a stable URL with occasional edits fits a build-time artifact with shared reuse; content that changes on every request does not.
 
-**Long document question-answering** with a fixed corpus and many questions.
+Caching discounts input, not generated tokens, so output-heavy workloads see a smaller fraction of the bill affected. At low volume the write charge and expiry can outweigh the discount. None of this was benchmarked here; these are conditions to check.
 
-**Agent systems** that resend the same tool definitions and instructions at every step.
+## What should you measure before claiming a saving?
 
-**High-volume support applications** with a stable policy document and varied user questions.
+Measure cache-read tokens, cache-write tokens, expiry and eviction, and the stability of the leading tokens across requests. A high write-to-read ratio means the prefix is changing or traffic is too sparse. None of these fields was instrumented on this site, so no hit rate or cost reduction is claimed here — only the delivery decision.
 
-<KeyPoint>
-In each case the pattern is the same: a large stable prefix and a small variable suffix.
-</KeyPoint>
+A team watching only total input cost can miss a prompt edit that quietly reduced reuse. Tracking the leading tokens for identity and reading the provider's cache fields is what turns a feature you enabled into a system you operate.
 
-## What caching cannot do
+The HTTP equivalent is to watch origin fetches, a different measurement again. Neither has been collected here. For other cost levers, see [AI search costs explained](/articles/ai-search-costs-explained) and [LLM inference cost pitfalls](/articles/llm-inference-cost-pitfalls); those pages describe mechanisms, not measured savings.
 
-**It does not reduce output cost.** Generated tokens are still billed at the normal rate, as the cost estimator shows.
+## What can this caching decision not establish?
 
-**It does not survive arbitrary edits.**
+It cannot show lower traffic bills, faster answers, or better visibility, because none of those outcomes was measured. It shows that a file is assembled at build time and may be reused by shared caches for a bounded period. Whether any crawler fetched it, or whether the reuse changed anything, is outside the evidence.
 
-<Trap>
-Reordering a few early tokens invalidates the prefix.
-</Trap>
+These files are voluntary conventions, not ranking factors, so a better-cached `llms-full.txt` is no lever on visibility. Removing per-request assembly removed work you can point to in the code; it produced no traffic result.
 
-Versioning the knowledge base deliberately is better than letting it drift.
+A smaller bill and a better decision are different claims. The first needs an invoice; the second needs an account of where work happens and what was traded away. This site has the second, and no measured hit rate to approximate the first.
 
-**It is not a guarantee.** A cache miss due to expiry or routing means a full-price request. Measure the hit rate, which the observability article explains how to instrument.
+## How do you run the decision test?
 
-The counterargument — that cached input is cheap enough to ignore — is true at low volume and false at scale.
+Identify the stable prefix, put variable content at the end, mark breakpoints where the API requires them, measure reads and writes, version the prefix deliberately, account for expiry in the cost model, and re-check rates when the provider changes them. Keep the HTTP decision separate from the prompt decision, and label every figure.
 
-<PullQuote>
-A 100,000-token prefix sent 10,000 times is a billion tokens of input, and the difference between full and cached rates is material.
-</PullQuote>
+In sequence:
 
-## A decision test
+1. Find the material that is identical across requests and place it first.
+2. Move user-specific or time-specific content to the suffix.
+3. Mark cache breakpoints where the API requires them.
+4. Measure cache reads and writes, not just total input cost.
+5. Version the prefix deliberately, so a change is controlled and dated.
+6. Include expiry and the write charge in any cost model; mark the figures ASSUMED.
+7. Re-check provider rates and directive values when either changes.
+8. Record which outcome you did not measure, and do not convert a mechanism into a result.
 
-1. **Identify the stable prefix** in your requests.
-2. **Place variable content at the end** of the prompt.
-3. **Mark cache breakpoints** where the API requires them.
-4. **Measure the cache hit rate** and <Mark>the effective cost per request</Mark>.
-5. **Version the prefix deliberately** so changes are controlled.
-6. **Account for expiry** in the cost model.
-7. **Re-check rates** when the provider updates pricing.
-
-For the broader cost model, see [LLM Cost Estimator](/articles/llm-cost-estimator-how-to-predict-your-monthly-bill); for long prefixes, see [Long Context Windows](/articles/long-context-windows-what-they-buy).
+You can decide where reusable work should live and check that the boundary is stable; you cannot claim a hit rate you never counted. For the long-prefix trade, see [Long Context Windows: What They Buy](/articles/long-context-windows-what-they-buy); the retrieval case is in [RAG Explained](/articles/rag-explained).
 
 ## References & Further Reading
 
-- OpenAI, 2026. [Prompt caching | OpenAI API](https://platform.openai.com/docs/guides/prompt-caching) — How repeated prompt prefixes are cached and billed at a lower rate.
-- Anthropic, 2026. [Prompt caching - Claude Platform Docs](https://docs.anthropic.com/en/docs/build-with-claude/prompt-caching) — Cache control semantics, breakpoints and the conditions under which a prefix is reused.
+- OpenAI, [Prompt caching | OpenAI API](https://platform.openai.com/docs/guides/prompt-caching) — how repeated prompt prefixes are cached, discounted and expired.
+- Anthropic, [Prompt caching — Claude Platform Docs](https://docs.anthropic.com/en/docs/build-with-claude/prompt-caching) — cache-control semantics, breakpoints and the conditions for reuse.
+- MDN Web Docs, [Cache-Control](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control) — semantics of `max-age`, `s-maxage` and `stale-while-revalidate` used in the worked endpoint case.
+- IETF, [RFC 9111: HTTP Caching](https://www.rfc-editor.org/rfc/rfc9111) — the specification behind shared-cache freshness and revalidation.

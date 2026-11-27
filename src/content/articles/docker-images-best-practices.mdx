@@ -1,87 +1,68 @@
 ---
 title: "Docker Images Best Practices"
-description: "Docker images reward layering discipline. Read how image layers map to build and deploy decisions, a worked example, and the limits of image hygiene."
-date: 2026-11-18
+description: "Image hygiene is an auditable structure, not a security proof. Docker's docs, the OCI spec, and this site's Vercel build frame the decision."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Technology
-  - Method
-  - Container Images
-  - Verified
+  - Data Engineering
+  - Evaluation
 ---
 
-<Lead>
-Teams often treat image building as a packaging afterthought and accept whatever a build produces until pulls slow down or a deployment breaks. The Docker entry describes how images are assembled from layers, and the Open Container Initiative defines the image format and runtime standards those layers depend on. The real problem is that image structure is a chain of build and deployment decisions, not a one-time packaging step.
-</Lead>
+Image hygiene is an auditable structure, not a security result: a Dockerfile choice is right when it is tied to a named problem and a recheck condition. The [SEO content curation decision](/projects/seo-content-curation) is the worked analogy here, a documented before/after with public repositories, not a traffic story. This site's Vercel build supplies the deployment contrast: `vercel.json` declares the `nextjs` framework and the platform owns the runtime, so there is no layer history to inspect on that path. Docker's [image layers and build cache guide](https://docs.docker.com/get-started/docker-concepts/building-images/understanding-image-layers/) and the [OCI image specification](https://github.com/opencontainers/image-spec/blob/main/spec.md) carry the technical claims. Every figure below is source-reported or marked ASSUMED.
 
-**Direct answer:** Docker image best practices are mostly about controlling layers: choose a minimal base, order instructions so frequently changing steps come last, keep secrets and build-only tools out of runtime layers, and pin tags to fixed versions. The Docker entry documents the layer model and OCI documents the format and runtime standards. Which specific base or tag to use is a local decision, so each is marked inferred where the sources do not prescribe one.
+## What decision is an image practice supposed to improve?
 
-**Delta:** This article adds a claim-status mapping beyond the sources: it maps image-layer mechanics to specific build and deploy decisions, with claim status explicit.
+The decision is which structure to ship, not which checklist to recite. A cleaner image can shorten rebuilds, shrink what is pulled, and reduce what is exposed, but only if those are the problems you have. State the problem first, then choose a base, an instruction order, and a tagging rule.
 
-## The mechanism
+Advice that skips this step produces activity without a decision. Rewriting a Dockerfile to shave a base image is rational when pull time or storage is a real cost, and close to noise when the same image is built once and never moved. The discipline is to name the failure you are trying to remove. A team that cannot say whether it is solving rebuild latency, registry size, or secret exposure has no way to tell whether the change worked. The structure follows the decision, not the other way around.
 
-Docker delivers software in containers that use operating-system-level virtualization. All containers on a host share a single kernel, which is why they are lighter than virtual machines. An image is the read-only template from which containers are created, and it is built from a sequence of layers recorded in a Dockerfile. Each instruction adds a layer, and the layers stack in order. The practical consequence is that <Mark>layers are additive</Mark>: a file added in an early layer remains in the image history even if a later layer deletes it. Anything sensitive or bulky introduced at the wrong stage is carried forward, so the first discipline is to avoid putting it there at all.
+It helps to see what the alternative looks like when it is concrete. This site ships as a Next.js project on Vercel: the framework is declared in `vercel.json`, and the platform handles the build and runtime. There is no Dockerfile, no registry, and no layer history to inspect in that path. That does not make it better or worse; it means the relevant decisions live somewhere else. A team choosing between the two is not choosing a packaging style. It is choosing who owns the runtime, what can be reproduced locally, and which failures are visible during an incident. Without that comparison, a list of best practices is imported from a deployment you do not have.
 
-<Figure src="/images/articles/inline/docker-images-best-practices-1.png" alt="A five-step flow: choose a minimal base, order instructions for the cache, exclude secrets and build tools, pin the tag, then scan the result." caption="Conceptual: each Dockerfile choice maps to a build or deployment consequence." />
+## What was and was not measured here?
 
-The Open Container Initiative defines open standards for the container image format and the container runtime. That matters because an image built to the specification is portable across any runtime that honors it. The practical consequence is that optimizing a build around one vendor's tooling can quietly reduce that portability. Standards give a stable target: an image is a portable artifact, and the layer rules that govern it are not a private implementation detail. <Mark>Treating the image as a spec-governed object</Mark> is what makes a build reproducible on another machine or in another environment.
+No Docker deployment was run for this article, so there are no measured image sizes, pull times, or scan findings to report. The deployment contrast is this site's Vercel build, which I can inspect in the repository. Anything numeric below is source-reported from Docker's documentation or marked ASSUMED for illustration.
 
-Layer caching follows from the same ordering rule. Because layers are built in sequence, a builder can reuse layers whose inputs have not changed. Instructions that rarely change, such as installing dependencies, should come before instructions that change often, such as copying edited source. The practical consequence is that a small reordering can keep the cache warm across most rebuilds, while careless ordering forces a full rebuild after every edit. The decision is not about style; it is about how much time the team spends waiting on builds.
+The contrast is narrow but real. This site compiles MDX and reads article metadata at build time, and `vercel.json` names the framework; no container image is part of that path. A Docker deployment would introduce a registry, a runtime, and a layer history to reason about. I have not operated that path, so I will not describe its costs. What I can do is read what Docker's own guides claim about layers and cache, attribute each claim to a deep URL, and leave unmeasured outcomes labelled as such.
 
-The output of the mechanism is a mapping from each Dockerfile choice to a consequence: base image to size and attack surface, instruction order to rebuild time, secrets handling to exposure, and tag pinning to reproducibility.
+## What do Docker's docs actually establish about layers?
 
-<KeyPoint>
-That mapping, rather than a generic checklist, is the decision instrument.
-</KeyPoint>
+Docker's layer guide states that each file-changing Dockerfile instruction produces a layer, once created a layer never changes, and layers are stored by content digest and shared between images. The same guide documents a thin writable layer that a running container adds above the read-only image.
 
-The useful sequence is to choose a minimal base, order for the cache, exclude secrets and build-only tools, pin the tag, and scan the result. Because tooling and base images change, each step carries a recheck condition rather than a permanent guarantee.
+Those statements are source-reported from the [layers and build cache guide](https://docs.docker.com/get-started/docker-concepts/building-images/understanding-image-layers/), read 22 November 2026. The guide also shows how `docker image history` lists a layer per instruction and how two images built on the same base share the base digests. This is the mechanism behind the familiar warning about deletion: layers are additive, so a value written in one layer remains in the history after a later layer removes it. The fix is never to write it in the first place. The guide's own example puts a runtime database in the container's writable layer, which disappears when the container does.
 
-## A worked example
+## Why does instruction order change rebuild time?
 
-The following is hypothetical and illustrative. A team ships a service whose image is large and whose rebuilds take too long, and it is evaluating a Dockerfile rewrite. Three checks decide the change. First, the base image and layer history: does the image carry a full compiler toolchain that is only needed at build time? Second, the instruction order: do dependency installs that rarely change come before the source copy that changes on every commit? Third, secrets and tags: are any credentials baked into a layer, and is the base pinned to a fixed version rather than a moving tag? The review finds build tools in the runtime image, a poorly ordered copy step, and an unpinned base. The outcome is a multi-stage build with a minimal runtime base, reordered instructions, secrets supplied at runtime, and a pinned tag. The numbers are hypothetical; the verification method is the contribution.
+Docker's layers and build-cache guide says a step reruns when the step or its inputs change, and every step after a rerun runs too. Its tutorial reports a dependency install taking about 40 seconds that drops to a fraction of a second after the source copy is moved below the install — source-reported, not measured here.
 
-## Evidence status
+The mechanism is sequential. A `COPY` step takes the copied files as inputs, so a source edit invalidates it; a `RUN` step takes its command text as the input. Once one layer is rebuilt, every layer above it is rebuilt on a different filesystem. Copying a dependency manifest before installing, then copying source afterward, keeps the slow install cached across ordinary edits. The same guide states the ordering rule and adds two limits: a cached `RUN` does not notice the outside world change, and anything included in a `COPY` is an input to that step. Both are reasons to keep noisy directories out of the build context.
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| Docker images are built from stacked layers recorded by a Dockerfile | `source-reported` | Docker - Wikipedia | 2026-11-18 | Engine or build tool behavior changes |
-| OCI defines standards for the container image format and runtimes | `source-reported` | Open Container Initiative | 2026-11-18 | Spec version changes |
-| Ordering instructions by change frequency preserves the layer cache | `inferred` | Derived from the sources | 2026-11-18 | Build tooling or builder behavior changes |
+## What does the OCI specification add beyond a Dockerfile?
 
-The first two rows are reported directly from the reference sources and are comparatively stable; the third is an inference about how the layer model interacts with a build tool. The implication is that the layer and standards claims can be trusted as stated, while the caching rule should be revisited whenever the builder changes. Each choice should carry its own recheck condition, because a rule that held for one version of the tool may not hold for the next.
+The OCI image specification defines an image as a manifest, an optional index, a set of filesystem layers, and a configuration. Its stated goal is interoperable tooling for building and transporting images. That is a portability claim about a format, not a claim that any particular image is small or safe.
 
-## What it cannot do
+Read from the [OCI image format specification](https://github.com/opencontainers/image-spec/blob/main/spec.md), this matters because an image built to the specification is portable across runtimes that honour it. It also explains why Dockerfile-level choices are not the whole story: the manifest and configuration are part of the artifact, and content addresses let a layer be verified rather than trusted by name. Optimising a build around one vendor's tooling can quietly reduce that portability. The specification is a stable target for the format, not a guarantee about what is inside a given image or who is allowed to run it.
 
-Image best practices do not make an image secure or correct. They shape the structure of the artifact, but a minimal image can still ship vulnerable application code, a misconfigured service, or a dependency with a known flaw. The sources describe how images are built and standardized; they do not certify the contents. <Mark>Treating a clean, small image as proof of safety is a category error</Mark>: it answers whether the build followed a disciplined structure, not whether what is inside is trustworthy. A reader who needs assurance about the application must look to the code and the dependency scan, not to the layer count.
+## What does a hypothetical Dockerfile review look like?
 
-The hidden cost is maintenance and a trade-off with debuggability. A minimal runtime image is smaller and has fewer components, but it may lack a shell and the utilities an engineer needs to diagnose a failure in production. Multi-stage builds keep build tools out of the runtime image, which is good for size and exposure, but they add structure that must be understood and maintained. The effort spent chasing smaller images is real, and it is only worth it when size, rebuild time, or exposure actually matter to the team. Applying every rule to every image can produce complexity that outweighs the benefit.
+Assume, for illustration only, a service whose image carries a compiler it needs only at build time and a base tag that moves. All figures in this scenario are ASSUMED, not measured. The review checks whether build tools stay in the runtime layer, whether dependencies are copied before source, and what the tag pins.
 
-<Trap>
-The main failure mode is believing that deleting a file in a later layer removes it from the image.
-</Trap>
+A multi-stage build addresses the first point: Docker's [multi-stage build guide](https://docs.docker.com/build/building/multi-stage/) shows a final stage that copies only the built artifact, leaving the SDK behind. The second point is the cache ordering above. The third is the tag: a moving tag can pull a different base on a rebuild with no change to the Dockerfile, so pinning a fixed version or digest makes the build reproducible. The output of the review is a mapping from each instruction to its consequence, with the verification method recorded. No size reduction is claimed, because none was measured.
 
-Because layers are additive, a secret written in an early layer and removed in a later one is still recoverable from the layer history by anyone who can pull the image. The fix is never to write the secret in the first place and to supply it at runtime. A related failure is pinning to a moving tag and assuming the base is fixed; a rebuild can then pull a different base and change behavior without any change to the Dockerfile. Both failures arise from treating the image as a single file rather than a history of layers.
+## What can image hygiene not guarantee?
 
-There is a boundary around the method. It covers the structure of layered, spec-conforming images, not orchestration, runtime privileges, network policy, or the provenance of a base image. The sources describe the image format and the build model; they do not address how a container is run in production or who is allowed to deploy it. A well-structured image can still be run with excessive privileges or connected to the wrong network. The honest limit is that image hygiene is one layer of a larger deployment practice, and it cannot substitute for the operational controls that sit outside the image.
+Image hygiene shapes the artifact, not its contents. A minimal image can still carry vulnerable application code or a misconfigured service. Multi-stage builds keep build tools out of the runtime image, but they add structure someone must maintain. A small image is evidence about build discipline, not proof of safety.
 
-Because specifications, builders, and base images evolve, the practice needs a scheduled review. Each rule should be recorded with a recheck condition: when the builder version changes, when the OCI specification is revised, or when the base image is replaced. Without that record, a future reviewer cannot tell which choices were deliberate and which were inherited defaults. The image will still build; the reasoning that made it small, fast, and reproducible is what makes the review possible.
+Treating a clean layer history as a security result is a category error. The sources describe how an image is assembled and standardised; they do not certify what is inside it. The trade-off runs the other way too. A minimal runtime image may lack a shell and the utilities an engineer reaches for during an incident, and the structure of a staged build has to be understood by whoever maintains it. Chasing smaller images is worth it when size, rebuild time, or exposure is an actual cost. Applied everywhere without that reason, the rules add complexity that outweighs the gain. For the wider risk frame, see [AI Risk Assessment: A Pre-Deployment Checklist](/articles/ai-risk-assessment-a-pre-deployment-checklist). Operational follow-through is a separate concern, covered in [Site Reliability Engineering](/articles/site-reliability-engineering-slos-error-budgets-and-incident-response).
 
-<PullQuote>
-The counterargument that image hygiene is only a build-time optimization is fair for teams with no deployment pain and incomplete where images are distributed widely, because a leaked layer travels to every registry and host that pulls it.
-</PullQuote>
+## How do you decide with the evidence available?
 
-## A decision test
+Write the deployment problem, then match each Dockerfile choice to it and record why. Re-check the rule when the builder, the OCI spec, or the base image changes. Treat a documentation example as orientation, not as evidence about your registry or your runtime.
 
-1. State the decision the image change is meant to improve.
-2. Choose a minimal base image appropriate to the runtime.
-3. Order Dockerfile instructions by how often they change.
-4. Keep secrets and build-only tools out of the runtime layers.
-5. Pin the base tag to a fixed version or digest.
-6. Scan the final image and confirm the history holds no sensitive files.
-7. Record a recheck condition for builder, spec, and base-image changes.
-
-An image practice is useful only when the layer choices and their consequences are both recorded. The test turns a build into a sequence of decisions with a visible rationale, so a reviewer can see why the base was chosen and when the rule must be revisited. It fails when an image is declared good simply because it is small. For further reading, see [AI Risk Assessment](/articles/ai-risk-assessment-a-pre-deployment-checklist).
+A short decision test follows from that. State the problem the change should solve. Choose a base appropriate to the runtime. Order instructions from least to most frequently changed. Keep secrets and build-only tools out of runtime layers. Pin the base to a fixed version or digest. Inspect the final history for sensitive files. Record a recheck condition for builder, spec, and base changes. None of these steps requires a measured pull-time claim, and all of them survive one. The honest limit is that image hygiene is one part of a deployment practice and cannot replace the operational controls around it.
 
 ## References & Further Reading
 
-- Wikipedia contributors, 2026. [Docker (software) - Wikipedia](https://en.wikipedia.org/wiki/Docker_(software)) — Container images and the tooling around them.
-- Open Container Initiative, 2026. [Open Container Initiative - Open Container Initiative](https://opencontainers.org/) — The open specifications behind container images.
+- Docker, 2026. [How image layers and the build cache work](https://docs.docker.com/get-started/docker-concepts/building-images/understanding-image-layers/) — layers, digests, the cache, and the writable container layer.
+- Docker, 2026. [Docker build cache](https://docs.docker.com/build/cache/) — which steps rerun and what gets invalidated downstream.
+- Docker, 2026. [Multi-stage builds](https://docs.docker.com/build/building/multi-stage/) — leaving build tools out of the final image.
+- Open Container Initiative, 2026. [Image format specification](https://github.com/opencontainers/image-spec/blob/main/spec.md) — manifest, index, layers, and configuration.

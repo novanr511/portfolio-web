@@ -1,116 +1,84 @@
 ---
 title: "AutoML: Neural Architecture Search and Automated ML Pipelines"
-description: "AutoML automates the search over models, hyperparameters, and even architectures. Read what the search actually optimizes — and why that boundary decides when it helps."
-date: 2026-11-16
+description: "No AutoML or NAS sweep was run here. See what the search optimizes, and how inner folds, a skill guard and a Holm correction decide when its score can be trusted."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - AutoML
   - Machine Learning
-  - Hyperparameter Tuning
-  - MLOps
+  - Evaluation
+  - Data Engineering
 ---
 
-<Lead>
-Choosing a model is itself a search problem. Pick a family, set its hyperparameters, decide how to preprocess the inputs, choose which features to keep — each choice creates a branch, and the branches multiply. AutoML is the attempt to let an algorithm explore that space instead of a person guessing. The results can be strong, but the machinery has a specific boundary that is easy to miss: it optimizes a score you can measure, not the outcome you actually care about.
-</Lead>
+A search result deserves trust only when the validation metric represents the real objective, the holdout was fixed before search, and a simpler baseline had a fair chance to win. The [BTC monthly study](/projects/btc-monthly-ml) is the first-hand evaluation analogy: chronological inner-fold selection, a skill guard that awarded ties to a one-line rule, and a Holm correction that refused to promote a stronger-looking model. Zoph and Le's [neural architecture search paper](https://arxiv.org/abs/1611.01578) and the auto-sklearn [paper](https://proceedings.neurips.cc/paper_files/paper/2015/hash/11d0e6287202fced83f79975ec59a3a6-Abstract.html) carry the source-reported figures. The arithmetic I work through is labelled ASSUMED.
 
-**Direct answer:** Automated machine learning covers three related tasks — selecting a model, tuning its hyperparameters, and in neural architecture search (NAS), designing the network structure itself. The methods differ in how they search: Bayesian optimisation, bandit-style resource allocation, and reinforcement learning are the main families. Zoph and Le's neural architecture search used a recurrent controller trained with reinforcement learning and reached a 3.65% test error on CIFAR-10, then 0.09 percentage points better and 1.05× faster than the previous comparable state of the art. The boundary is that every method optimizes a validation metric, so a system that is excellent at that metric can still be a poor fit for the deployed problem.
+## What does AutoML actually search over?
 
-<KeyFigures items={[
-  { value: "3.65%", label: "test error on CIFAR-10", source: "Zoph and Le, Neural Architecture Search with Reinforcement Learning" },
-  { value: "0.09 percentage points", label: "better than the previous comparable state of the art", source: "Zoph and Le, Neural Architecture Search with Reinforcement Learning" },
-  { value: "1.05×", label: "faster than the previous comparable state of the art", source: "Zoph and Le, Neural Architecture Search with Reinforcement Learning" },
-]} />
+Automated machine learning covers three layers: tuning a fixed model's settings, selecting among models and preprocessing steps, and neural architecture search, which designs the network itself. The papers cited below report results for each layer; I ran no sweep of my own. The layers differ in cost and in how much a human still decides.
 
-<Figure src="/images/articles/inline/automl-neural-architecture-search-and-automated-ml-pipelines-1.png" alt="A four-step flow: search model family, tune hyperparameters, search architecture, then optimize a validation metric." caption="Conceptual: the search space is defined by what you can validate. Use AutoML when the search space is well-defined and the validation metric represents the goal." />
+The first layer, hyperparameter tuning, varies learning rate, tree depth or regularisation strength while a person keeps the model family. The second, pipeline and model selection, varies the families and preprocessing steps themselves. The authors of auto-sklearn describe their system as taking past performance on similar datasets into account and building ensembles from the models evaluated during optimisation. The third layer, neural architecture search or NAS, varies structure: how many layers, which operations, how they connect. Zoph and Le train a recurrent controller by reinforcement learning to maximise the expected accuracy of generated architectures on a validation set, reporting 3.65% test error on CIFAR-10.
 
-## The three things being searched
+The layers compose rather than replace one another. A NAS run still has training hyperparameters; a pipeline search still picks among fixed families. Knowing which layer produced a number tells you what was varied and what was held still.
 
-It helps to separate the layers, because "AutoML" is used for all of them.
+## How does a search strategy decide what to try next?
 
-**Hyperparameter tuning** searches the settings of a fixed model — learning rate, tree depth, regularisation strength. The model family is chosen by the human; the algorithm finds good values within it.
+Every search needs a space of admissible choices, a strategy for sampling it, and a way to estimate performance without training every candidate fully. Random search samples independently; Bayesian methods model the objective; Hyperband uses early stopping. Optuna's define-by-run API handles conditional spaces. I did not run any of these; the descriptions are source-reported.
 
-**Pipeline and model selection** searches across families and preprocessing steps. Auto-sklearn, described by Feurer et al. as improving on earlier AutoML methods, does this by "automatically taking into account past performance on similar datasets, and by constructing ensembles from the models evaluated during the optimization". Meta-learning — using results from previous datasets to start in a promising region — is the distinctive idea here.
+The space is the first human decision, disguised as configuration. Someone chooses which operations and ranges are admissible, and that choice can exclude the best design before the search begins. A broad space may contain better solutions but is harder to explore; a narrow one is cheap but may be irrelevant. Optuna's documentation describes an imperative, define-by-run interface in which users construct search spaces dynamically, which matters when a parameter exists only if another takes a certain value.
 
-**Neural architecture search** searches the structure of the network itself: how many layers, what operations, how they connect. Zoph and Le's formulation generates model descriptions with a recurrent network and trains that controller "with reinforcement learning to maximize the expected accuracy of the generated architectures on a validation set". This is <Mark>the most expensive layer</Mark> and the one with the largest potential payoff.
+The performance estimator is the second compromise. Training each candidate fully is accurate and expensive, so systems use data subsets, fewer epochs or lower-fidelity models. Every shortcut introduces a bias: a configuration that looks strong at low fidelity may not hold up when trained properly. That bias is not a bug to be ignored; it is part of what the search actually optimised.
 
-The three are often combined. A NAS system still needs its training hyperparameters tuned, and a pipeline search still picks among fixed model families.
+## What does successive halving actually save?
 
-## How the search works
+Assume 81 candidates and a 27-epoch full run — an ASSUMED setup, not a measurement. Full training costs 2,187 epochs. Successive halving spends about 324 across four rounds, roughly 6.75 times less, while the survivor still gets 27 epochs. The saving is arithmetic; it says nothing about the winner's quality.
 
-Every AutoML system has three components, and understanding them explains both the strengths and the limits.
+The rounds work by discarding cheaply. Round one gives every candidate one epoch; round two keeps the better fraction and gives each three; rounds three and four narrow further while tripling the per-candidate budget. Each round spends the same 81 epochs, and the final configuration still receives the full 27. Hyperband, as described by Li et al., frames this as adaptive resource allocation and early stopping rather than as a guarantee about the outcome.
 
-**A search space** defines what can be tried. A broad space can contain better solutions but is harder to explore; a narrow space is fast but may exclude the best design. This is <Mark>a human decision disguised as a configuration</Mark> — someone decides which operations and ranges are admissible.
+The catch is that a configuration needing many epochs to show its value can be eliminated too early, and the random search underneath is not guaranteed to find a global optimum. This is why the arithmetic belongs in a decision about budget, not in a claim about model quality. For the measurement discipline that separates those two questions, see [Classification Metrics Beyond Accuracy](/articles/classification-metrics-beyond-accuracy).
 
-**A search strategy** decides what to try next. Bayesian optimisation builds a model of the objective and samples where improvement is likely. Random search, unfashionable but hard to beat, samples configurations independently. Hyperband, from Li et al., takes a different approach: it "focus[es] on speeding up random search through adaptive resource allocation and early-stopping", formulating the problem as a "pure-exploration non-stochastic infinite-armed bandit problem". The practical effect is that weak configurations are killed early and the budget goes to promising ones.
+## Why is a validation score not the outcome?
 
-**A performance estimation strategy** decides how good a configuration is. Training each one fully is accurate but expensive, so systems use subsets of data, fewer epochs, or lower-fidelity models.
+A search maximises a measurable proxy: accuracy, cross-entropy, maybe latency if written in. The deployed outcome may be calibration, fairness or robustness to shift. In my BTC study the model reached 92.5% accuracy at day 25, yet a zero-parameter rule reached 94.0% and every comparison carried a Holm-adjusted p-value of 1.0.
 
-<Trap>
-Every shortcut introduces a bias: a configuration that looks good at low fidelity may not hold up at full scale.
-</Trap>
+The proxy is whatever the objective names. If calibration or group fairness matters, it has to enter the objective explicitly or it will not be optimised. The gap between the score and the outcome is not pedantry: an ensemble can win on accuracy precisely by averaging many models, which may be the last thing a latency-constrained deployment wants. Auto-sklearn's ensembles are a useful reminder that a metric win and a deployment fit are different claims.
 
-Optuna illustrates the engineering side. Its documentation describes an "imperative, define-by-run style user API" with which "the user of Optuna can dynamically construct the search spaces for the hyperparameters", together with algorithms that "efficiently prun[e] unpromising trials". Define-by-run matters because real search spaces are often conditional — a parameter exists only if another takes a certain value — and a static configuration format handles that awkwardly.
+The BTC result is first-hand and it is the reason I distrust a single winning number. The figures are recorded in the [public reproduction package](https://github.com/novanr511/btc-monthly-close-prediction). The 92.5% was real, measured across 133 out-of-sample months, and still not a capability claim — it described `P(GREEN | move so far this month)` at a point when most of the month had happened. No PnL, slippage or costs were computed. The skill guard's job was to refuse the conclusion the number invited.
 
-## A worked example of resource allocation
+## How does search overfit the validation set?
 
-The value of early stopping is easiest to see in arithmetic. Suppose you have 81 candidate configurations and a full training run costs 27 epochs, for a total of 2,187 epochs.
+Trying hundreds of configurations against one split turns that split into training data. The winner can be the one that best fitted its noise. The BTC study handled this with chronological inner validation and a final twelve-month holdout opened once. That holdout gave 91.7% accuracy and an edge of 0.0, so the study withheld any tradability claim.
 
-Successive halving — the mechanism behind Hyperband — proceeds in rounds. Keep a fraction of the candidates and give the survivors more budget:
+The structure matters more than the specific figures. Selection happened inside inner folds, with the final holdout kept out of every decision. A search that reports only its best validation score has skipped this step, and the more configurations it tried, the more likely a lucky split is to look like skill. Nested cross-validation and a genuinely unseen final test set are the difference between a measured result and a fortunate one.
 
-| Round | Configs | Epochs each | Epochs spent |
-| --- | --- | --- | --- |
-| 1 | 81 | 1 | 81 |
-| 2 | 27 | 3 | 81 |
-| 3 | 9 | 9 | 81 |
-| 4 | 3 | 27 | 81 |
+This is a decision about evidence, not a tuning trick. If the validation split is reused across rounds of search, its score stops estimating generalisation and starts estimating how well the search exploited it. The discipline is the same one applied to any repeated comparison, including the ones discussed in [Confidence Intervals and p-values](/articles/confidence-intervals-and-p-values).
 
-The total is 324 epochs instead of 2,187 — a saving of roughly 6.75× — while the final configuration still received the full 27 epochs. The trick is that 78 candidates were discarded after cheap evaluations, and the budget was concentrated on the survivors.
+## What do multiple comparisons do to the winner?
 
-This is not free. A configuration that needs many epochs to show its value can be eliminated too early, and the random search that Hyperband accelerates is itself not guaranteed to find the global optimum. <Mark>The saving is real; the guarantee is not.</Mark> For the same reason, distillation — Hinton et al.'s method of compressing an ensemble into a single model using soft targets — addresses a different cost: not the search but the deployment of the result.
+More trials mean more chances of a lucky win. A correction asks how surprising the best result is once you account for how many were tried. In the BTC study, the skill guard required beating the majority prediction and clearing inner-validation ROC-AUC of at least 0.53, with ties going to the rule. Every model-versus-rule comparison came back Holm-adjusted p=1.0.
 
-## What the automation does not solve
+A threshold set in advance is what makes that comparison checkable. The guard fixed its admission criterion before the holdout was opened, so it could not be tuned to flatter the model. Applied to AutoML, the analogous rule is to fix the baseline and the acceptance threshold before reading the search results, and to correct for the number of configurations compared. Otherwise the winner is partly an artefact of how many tickets were bought.
 
-Three limitations change how AutoML should be used.
+Holm correction is not a ritual. It answers a specific question: after testing many hypotheses, which rejections survive the increased chance of at least one false positive? When the answer is that none do, the honest output is a withheld claim. That is exactly what the BTC study reported, and it is a legitimate outcome of a search rather than a failed one.
 
-**The metric is a proxy.** A search maximises validation accuracy, cross-entropy, or another measurable score. If the deployed system cares about calibration, latency, fairness across groups, or robustness to shift, the search will not optimise for those unless they are written into the objective. Feurer et al.'s ensembles are a useful reminder: an ensemble often wins on the metric precisely because it averages over many models, and that may be exactly the complexity a low-latency deployment cannot afford.
+## Who checks the checker?
 
-**Search overfits the validation set.**
+Verification must be separate from the step that produced the claim. Here, writer agents draft in disjoint batches, a QA agent reviews and repairs in place, and the orchestrator promotes approved slugs and verifies live. A writer grading its own work would pass its own mistakes. That separation matters just as much when an algorithm picks a model.
 
-<PullQuote>
-Trying hundreds of configurations against one validation split turns the split into a training set.
-</PullQuote>
+The protocol exists because at scale a single unchecked pattern multiplies. The QA role can change the draft and can reject it; the orchestrator never writes prose. Each role is bounded, and the boundary is what makes the result auditable. An AutoML search deserves the same arrangement: the component that selects a configuration should not be the component that certifies it on untouched data.
 
-The configuration that wins may have won by fitting the noise in that split. Nested cross-validation and a held-out final test set are not optional; they are the difference between a measured result and a lucky one.
+This is a structural point, not a comment on any one tuner. A held-out set, a fixed baseline and a separate reviewer do different jobs, and using one in place of the other is a common way to manufacture confidence. The pipeline context is treated in [MLOps: From Experiment to Production Pipeline](/articles/mlops-from-experiment-to-production-pipeline).
 
-**The cost is real.** NAS's 3.65% on CIFAR-10 came from a search that, in the original formulation, trained many child networks. That is acceptable for a research benchmark and often unacceptable for a product team with a deadline. The honest comparison is not "AutoML versus manual tuning" but "AutoML plus its compute cost versus the best result a person could reach in the same time".
+## When is AutoML worth its compute?
 
-## A decision test
+Use a search when the space is well defined, the validation metric genuinely represents the goal, and compute is cheaper than the engineer's time. Start with random search and a held-out test set the search never sees. Add early stopping before widening the space. Reserve architecture search for cases where the architecture is the bottleneck and the budget is explicit.
 
-<KeyPoint>
-Use AutoML when the search space is well-defined, the validation metric genuinely represents the goal, and compute is cheaper than the engineer's time.
-</KeyPoint>
+In practice the sequence is short: write the real objective beside its measurable proxy; fix the held-out set; try random search first; add pruning; use meta-learning only when many similar datasets justify it; audit the winner before deployment. Most teams will stop before NAS, and that is a good outcome rather than a concession. The comparison that matters is not AutoML versus manual tuning but AutoML plus its compute cost against the best result a person could reach in the same time.
 
-Prefer manual exploration when the objective is poorly specified, when interpretability or latency constraints dominate, or when understanding *why* a model works matters more than the last point of accuracy.
-
-A practical sequence:
-
-1. **Write down the real objective** and the measurable proxy, and name where they diverge.
-2. **Fix a held-out test set** that the search never sees.
-3. **Start with random search** as a baseline — it is cheap and surprisingly competitive.
-4. **Add early stopping** (Hyperband or a pruner) before widening the search space.
-5. **Use meta-learning or AutoML** when you have many similar datasets and want to reuse prior results.
-6. **Reserve NAS** for cases where architecture is genuinely the bottleneck and the compute budget is explicit.
-7. **Audit the winner** against the real objective before deployment.
-
-For the pipeline discipline this depends on, see [MLOps](/articles/mlops-from-experiment-to-production-pipeline); for the data and leakage traps that search can worsen, see [Why Data Quality Matters More Than Model Complexity](/articles/why-data-quality-matters-more-than-model-complexity).
-
-## A counterargument
-
-A fair critic could argue that the article's central warning - that AutoML optimises a proxy, not the outcome - leans too heavily on Zoph and Le's reinforcement-learning NAS, the most expensive and least typical end of the spectrum. Feurer et al.'s auto-sklearn uses meta-learning and ensembles precisely to work efficiently on ordinary datasets, and Optuna's define-by-run interface is an engineering convenience, not evidence that broad search beats a person. The worked example shows a 6.75x saving from successive halving, but the article concedes "the saving is real; the guarantee is not" - the arithmetic demonstrates efficiency, not quality. Framing the comparison as "AutoML plus its compute cost versus the best result a person could reach in the same time" assumes compute and engineer time are directly substitutable, which may understate settings where understanding why a model works is the deliverable.
+What would change my mind is evidence from a run I actually performed, or a task where the proxy and the outcome coincide and compute is genuinely free. The counterargument to this article is fair: it leans on source-reported NAS results and one worked arithmetic example, and neither is a measurement of my own. Until I have one, the honest position is a decision rule, not a verdict on which tool wins.
 
 ## References & Further Reading
 
-- Barret Zoph and Quoc V. Le, 2017. [Neural Architecture Search with Reinforcement Learning](https://arxiv.org/abs/1611.01578) — The search-space-plus-controller formulation that started NAS.
-- Thomas Ferré et al., 2015. [Efficient and Robust Automated Machine Learning](https://proceedings.neurips.cc/paper_files/paper/2015/hash/11d0e6287202fced83f79975ec59a3a6-Abstract.html) — Meta-learning plus ensemble construction, and the real cost of automated tuning.
-- Taku Akiba et al., 2019. [Optuna documentation](https://optuna.readthedocs.io/en/stable/) — Define-by-run search spaces and pruning strategies, in the documentation of a widely adopted tuner.
-- Liam Li et al., 2017. [Hyperband: A Novel Bandit-Based Approach to Hyperparameter Optimization](https://arxiv.org/abs/1603.06560) — Successive halving as a way to spend a fixed budget across fidelities.
+- Barret Zoph and Quoc V. Le, 2017. [Neural Architecture Search with Reinforcement Learning](https://arxiv.org/abs/1611.01578) — the controller-and-search-space formulation and the reported CIFAR-10 result.
+- Thomas Ferré et al., 2015. [Efficient and Robust Automated Machine Learning](https://proceedings.neurips.cc/paper_files/paper/2015/hash/11d0e6287202fced83f79975ec59a3a6-Abstract.html) — meta-learning and ensemble construction in auto-sklearn.
+- Liam Li et al., 2017. [Hyperband: A Novel Bandit-Based Approach to Hyperparameter Optimization](https://arxiv.org/abs/1603.06560) — adaptive resource allocation and early stopping.
+- James Bergstra and Yoshua Bengio, 2012. [Random Search for Hyper-Parameter Optimization](https://www.jmlr.org/papers/v13/bergstra12a.html) — why random search is a competitive baseline in high-dimensional spaces.
+- Taku Akiba et al., 2019. [Optuna documentation](https://optuna.readthedocs.io/en/stable/) — define-by-run search spaces and pruning in a widely used tuner.

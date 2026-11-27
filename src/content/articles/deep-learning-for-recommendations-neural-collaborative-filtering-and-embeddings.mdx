@@ -1,89 +1,70 @@
 ---
 title: "Deep Learning for Recommendations: Neural Collaborative Filtering and Embeddings"
-description: "Deep recommenders replaced a dot product with a learned interaction. Read what that buys, what it costs, and when a simpler model wins."
-date: 2026-11-16
+description: "Replacing a dot product with a learned interaction is a claim, not a result. Read NCF, two-tower retrieval and embeddings against evidence, with no experiment of my own."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Recommender Systems
-  - Deep Learning
-  - Embeddings
   - Machine Learning
+  - Evaluation
+  - Data Engineering
 ---
 
-<Lead>
-Matrix factorisation was the dominant recommender approach for years: represent users and items as vectors, and score a pair with a dot product. Its simplicity is its strength and its ceiling. Deep learning for recommender systems begins with the question of what happens when you replace that fixed dot product with a learned function.
-</Lead>
+Matrix factorisation scored a user and an item by the dot product of two vectors. Deep recommenders replaced that fixed operation with a learned one, and the replacement is often presented as an upgrade. It is a hypothesis about representation, and it deserves the same treatment as any other claim.
 
-**Direct answer:** Neural collaborative filtering replaces the fixed inner product with a neural network that learns how user and item embeddings should interact, which can capture structure a dot product cannot. The gain comes with costs — more parameters, more data, less interpretability, and harder serving. It helps when there is enough interaction data to learn the structure and when the ranking problem is complex; on sparse data, a well-tuned simpler model usually wins. The same trade-off appears in modern ranking models: DeepFM was built to learn "both low- and high-order feature interactions" end to end, which is a more powerful objective and a larger data requirement.
+I have not run a recommender-system experiment. There is no offline comparison, no serving benchmark and no online lift from my own work in this article. The first-hand material I can bring is different: a [RAG agent](/projects/rag-research-agent) whose offline fallback keeps it available when the remote model is unreachable, and a [forecasting study](/projects/btc-monthly-ml) whose final holdout was sealed before any selection. I use them as analogies for availability and evaluation, not as evidence that a neural ranker beats a simpler one. Papers and official docs carry the recommender claims, and I label what is source-reported.
 
-<Figure src="/images/articles/inline/deep-learning-for-recommendations-neural-collaborative-filtering-and-embeddings-1.png" alt="A comparison: matrix factorisation's fixed dot product versus neural collaborative filtering's learned interaction." caption="Conceptual: more expressive is not always better. A more expressive model can be better at optimising the wrong thing." />
+## What does a learned interaction actually change?
 
-## What the dot product cannot express
+A learned interaction replaces the fixed inner product with a function fitted from data, so similarity need not be proximity in one shared geometry. That is genuine expressive power. It is also a claim about structure in the data, which is why the useful question is what structure exists and whether your interactions can support learning it.
 
-In matrix factorisation, a user's score for an item is the dot product of their two vectors. That is a multiplicative interaction with a fixed form, and it imposes a geometry on the problem: similarity means proximity in a shared latent space.
+He and colleagues introduced Neural Collaborative Filtering by replacing the inner product with a neural architecture that can learn an arbitrary function, using a multi-layer perceptron to learn the user-item interaction. They report significant improvements over earlier methods on two real-world datasets and better performance from deeper layers. Those are source-reported results from the paper, not numbers I reproduced.
 
-A learned interaction function removes that constraint. The network can discover that different dimensions matter differently for different users, that interactions are non-linear, or that the user's vector and the item's vector should be combined in a more complex way. This is <Mark>a genuine increase in expressive power</Mark>.
+Wang and colleagues pushed the same boundary differently. In Neural Graph Collaborative Filtering they argue that existing methods obtain embeddings by mapping from pre-existing features, so the collaborative signal latent in interactions is not encoded in the embedding process. Their answer propagates embeddings over the user-item graph; they report improvements on three public benchmarks. Again, source-reported. The shared point is representational: structure that used to live only in the loss can be made part of the representation.
 
-Wang et al. supply the more important argument in their work on Neural Graph Collaborative Filtering: existing approaches — "ranging from early matrix factorization to recently emerged deep learning based methods" — typically obtain a user's embedding "by mapping from pre-existing features that describe the user (or the item), such as ID and attributes". The consequence is that "the collaborative signal, which is latent in user-item interactions, is not encoded in the embedding process", and the embedding "may not be sufficient to capture the collaborative filtering effect". Their answer is to integrate the interaction graph into the embedding itself.
+## Where do the user and item vectors come from?
 
-<KeyPoint>
-That is the real distinction between the deep and the classical line: not that the network is bigger, but that structure which used to appear only in the loss can be made part of the representation.
-</KeyPoint>
+Vectors come from identifiers, from attributes and text, or from the interaction graph. Each source carries a different failure mode. Identifier embeddings need repeated observations, content embeddings inherit the biases of the model that made them, and graph embeddings depend on how the edges were defined. A working system usually combines them.
 
-## Embeddings are the interface
+Sentence-BERT produces sentence embeddings that can be compared using cosine similarity, which is the basis for representing an item by its description. Such vectors let an item participate before it has interactions, but they import a training distribution and a specialised vocabulary is represented poorly. They are representations of language, not statements about a product.
 
-A deep recommender still needs representations of users and items, and those representations can come from several places:
+Here the RAG agent offers a first-hand counterweight. Its retrieval deliberately uses lexical BM25 and TF-IDF merged by reciprocal rank fusion, because the things it must retrieve are exact strings — identifiers, file paths, column names — where approximate semantic similarity would be the wrong instrument. That was a design decision about matching representation to evidence, not a measured claim that embeddings are worse. It is the habit I would apply here: name the thing the vector must preserve before choosing how to build it.
 
-**ID embeddings** are learned from the interactions themselves. They work well for frequently seen entities and badly for rare ones, which is <Mark>the cold-start problem in another form</Mark>.
+## What does a two-tower architecture add?
 
-**Content embeddings** come from attributes, text, or images. Sentence-BERT derives "semantically meaningful sentence embeddings that can be compared using cosine-similarity", which is the basis for representing an item by its description. Word2vec embeddings do the same for shorter text. These help new items participate before they have interactions.
+A two-tower model builds one network for the query and one for the candidate, then scores their embeddings by affinity. It is often called deep, but the score can still be a dot product, so depth does not by itself imply a learned interaction. Its real contribution is retrieval: item vectors can be indexed for fast approximate search.
 
-**Graph embeddings** incorporate the structure of the interaction network, as in NGCF. This is where a deep model can encode information that is present in the data but absent from any single row.
+The official TensorFlow Recommenders retrieval tutorial makes this explicit: a query model and a candidate model produce equal-sized vectors that are multiplied for a score, the simplest query tower corresponds to matrix factorisation, and the candidate side can be exported as an approximate-nearest-neighbour index. That is an official implementation detail, not a result.
 
-A practical system usually combines them. The choice matters because each source brings its own failure mode: ID embeddings need data, content embeddings inherit model bias, and graph embeddings need the right edge definition.
+An industrial example shows what it looks like at scale. Osowska-Kurczab and colleagues describe Allegro's unified content-based recommender as a two-tower retrieval system representing products with textual and structured attributes, served through approximate nearest neighbours, with A/B tests reported over two years. Their engagement and profit findings are source-reported from the RecSys 2025 industrial-track paper; I did not verify them. The transferable point is narrow: retrieval quality and serving cost are decided by the index and the features, not by the label neural.
 
-## Ranking is where most of the value is
+## Is ranking where the value really sits?
 
-Recommenders produce candidates; rankers order them, and <Mark>the ranking objective is where most commercial value sits</Mark>. DeepFM's approach is to model low- and high-order feature interactions end to end, and their evaluation covers "both benchmark data and commercial data" — the right instinct for a field where offline gains often fail to transfer.
+Retrieval narrows a catalogue to candidates; ranking orders them, and commercial value usually sits in that order. A ranker optimises the metric it was trained on, often click-through, which is not the business objective. The decision therefore needs a second measure the model never saw and a test that checks offline gains survive online.
 
-The transfer problem is worth stating plainly: a ranking model optimises the metric it was trained on, usually click-through rate, which is not the business objective.
+A model that wins the offline metric can still optimise the wrong thing, which is why a second metric — retention or repeat purchase, chosen before the test — matters more than another architecture. The evaluation discipline I know first-hand comes from elsewhere. In the monthly forecasting study, the last twelve months were never used to choose a model, threshold or configuration, and a zero-parameter rule competed on a chronological holdout with ties awarded to the rule. Complexity had to pay for itself before admission.
 
-<Trap>
-A more expressive model can be better at optimising the wrong thing.
-</Trap>
+That is a decision rule, and it is the part I would carry into a recommender comparison: write the simpler competitor first and let the deeper model lose ties. I am not importing the study's accuracy figures, and no recommender was involved. What transfers is the ordering of evidence — comparator, sealed evaluation, then reading. The design of a fair online comparison, including position logging and randomisation, is treated in [A/B Testing Recommendation Systems](/articles/a-b-testing-recommendation-systems-measuring-lift-without-bias).
 
-The system therefore needs a second measure — retention, repeat purchase, total value — that the model was not trained against, and an experiment that tests whether the offline gain appears online.
+## What do the extra parameters cost?
 
-## The costs that come with the gain
+A more expressive model buys capacity with data, latency, interpretability and stability. It needs more examples to fit without overfitting, its layers add work to a request that runs on every page view, and its behaviour under a catalogue shift is harder to predict. Those costs are measurable and belong in the same decision as the quality gain.
 
-**Data.** A more expressive model needs more examples to fit without overfitting. On a small catalogue or a young product, a simple collaborative model with regularisation will often beat a deep one.
+The availability analogy is first-hand and precise. The research agent's offline fallback has three parts: a trigger — the remote service cannot be reached; a reduced local path — the tool continues with less capability; and a durable record — checkpoints let a later run resume. That guarantees continuity of service. It measures nothing about model speed or accuracy, and I will not use it to claim either.
 
-**Serving.** Embeddings and neural layers add latency to an operation that runs on every page view. The infrastructure cost is real and has to be measured alongside the quality gain.
+A recommender serving path deserves the same explicitness: what happens when an embedding lookup fails, what is logged so the measurement does not silently mix two systems, and what latency budget the neural layer must meet. I have not timed any of those, so the honest statement is that they are requirements to write down and test, not costs I have quantified. Interpretability has the same shape: a dot product can be inspected, a multi-layer interaction network cannot be understood in the same way, and that difference matters when a ranking decision has to be explained.
 
-**Interpretability.** A dot product can be inspected; a multi-layer interaction network cannot be understood in the same way. For a system whose decisions affect what people see, that matters for debugging and for governance.
+## How do I choose between a simple and a deep model?
 
-**Stability.** Deep models are more sensitive to their training setup, and their behaviour on a shifted distribution is harder to predict. A catalogue change that would slightly move a matrix factorisation model can produce a qualitatively different ranking from a deep one.
+Choose on your own data with a controlled comparison that includes a simple competitor and a horizon long enough for feedback. Use a deep model when interaction volume, feature complexity and serving capacity are all present. Otherwise keep the simpler baseline, and state which result would change the decision.
 
-## When to use which
+Here is an ASSUMED illustration, not a measurement. Suppose a catalogue has few interactions per item; an assumed deep ranker gains a few points on an offline metric but adds an assumed serving cost, while a matrix-factorisation baseline is cheap and inspectable. The rule is to adopt the neural model only if the gain appears in a second, pre-chosen metric and stays inside the latency budget. Every figure in that sentence is hypothetical scaffolding; no system here produced it.
 
-Use a deep recommender when you have substantial interaction data, a complex ranking problem with many feature interactions, and infrastructure that can serve embeddings at the required latency. Use a simpler model when data is sparse, the catalogue is small, or the main problem is cold start rather than ranking quality.
-
-The honest way to decide is a controlled comparison on your own data, with the evaluation design that recommender experiments require — position logging, an appropriate randomisation unit, and a horizon long enough to include the feedback loop. For the design, see [A/B Testing Recommendation Systems](/articles/a-b-testing-recommendation-systems-measuring-lift-without-bias); for the modelling baseline, see [Recommender Systems](/articles/recommender-systems-collaborative-filtering-content-based-and-hybrid-approaches).
-
-## A worked example
-
-The following is hypothetical and illustrative. Suppose a media service with a modest catalogue and sparse interactions must choose between matrix factorisation and a neural ranker. Check 1: data and structure. With few interactions per item, the cited graph-based work warns that collaborative signal absent from the embedding cannot be recovered by depth alone, so new items lean on content embeddings from item descriptions. Check 2: transfer. A controlled comparison is designed with position logging, an appropriate randomisation unit and a horizon long enough for the feedback loop, and a second measure the model was not trained on - repeat viewing - is tracked, because the cited deep ranking work evaluates on benchmark and commercial data but click-through is not the objective. Check 3: serving. Embedding lookups and neural layers are timed against the per-page-view latency budget, and the inspectability of a dot product is weighed against a network whose behaviour may shift with the catalogue. The outcome is bounded: the neural model is adopted only if the offline gain appears in the online second metric and the latency budget holds; otherwise the simpler model stays.
-
-## A counterargument
-
-The article presents the learned interaction as the substantive advance, but that framing is largely the one the cited papers use to motivate themselves. NGCF is quoted saying earlier methods fail to encode the collaborative signal in the embedding; DeepFM reports evaluation on "both benchmark data and commercial data"; neither establishes on its own that the extra expressiveness is worth the serving cost in a deployed system. The article concedes the point when it says offline gains often fail to transfer and that the honest test is a controlled comparison on your own data, which makes the central claim empirical rather than architectural. A reasonable critic would also note that part of the reported gain may come from content embeddings such as Sentence-BERT and Word2vec, which bring item semantics from elsewhere rather than from the learned user-item interaction the title foregrounds.
-
-<PullQuote>
-The costs list is fair, but it reads as a caveat attached to a conclusion the sources do not fully support.
-</PullQuote>
+A reasonable critic can say the papers frame the learned interaction as the advance because that is how papers motivate themselves, and that the cited gains — two datasets for neural collaborative filtering, three public benchmarks for graph filtering, two years of A/B tests at one company — are source-reported rather than independently checked. That criticism is fair. The decision rule survives it: the architecture is a hypothesis, and a controlled comparison on your own traffic is the only thing that turns it into a claim. The baseline families are set out in [Recommender Systems](/articles/recommender-systems-collaborative-filtering-content-based-and-hybrid-approaches).
 
 ## References & Further Reading
 
-- Steffen Rendle et al., 2012. [Neural Graph Collaborative Filtering](https://arxiv.org/abs/1905.08108) — Graph collaborative filtering that propagates over the user-item graph.
-- Ruibin Gai et al., 2017. [DeepFM: A Factorization-Machine based Neural Network for CTR Prediction](https://arxiv.org/abs/1703.04247) — Feature interactions in click-through-rate models, the shared core of search and recommendation ranking.
-- Nils Reimers and Iryna Gurevych, 2019. [Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks](https://arxiv.org/abs/1908.10084) — The bi-encoder recipe behind modern semantic search and RAG retrieval.
-- Tomas Mikolov et al., 2013. [Efficient Estimation of Word Representations in Vector Space](https://arxiv.org/abs/1301.3781) — Static word embeddings and the negative-sampling objective.
+- Xiangnan He, Lizi Liao, Hanwang Zhang, Liqiang Nie, Xia Hu & Tat-Seng Chua, 2017. [Neural Collaborative Filtering](https://arxiv.org/abs/1708.05031) — replaces the inner product with a learned neural interaction; source-reported gains on two datasets.
+- Xiang Wang, Xiangnan He, Meng Wang, Fuli Feng & Tat-Seng Chua, 2019. [Neural Graph Collaborative Filtering](https://arxiv.org/abs/1905.08108) — propagates embeddings over the user-item graph to encode collaborative signal; source-reported benchmark results.
+- Aleksandra Osowska-Kurczab et al., 2025. [Suggest, Complement, Inspire: Story of Two Tower Recommendations at Allegro.com](https://arxiv.org/abs/2508.03702) — production two-tower retrieval with text and structured attributes, ANN serving and source-reported A/B tests.
+- Nils Reimers & Iryna Gurevych, 2019. [Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks](https://arxiv.org/abs/1908.10084) — embeddings that can be compared using cosine similarity.
+- TensorFlow Recommenders, [Basic retrieval: building a two-tower model](https://www.tensorflow.org/recommenders/examples/basic_retrieval) — official docs on query and candidate towers, matrix factorisation as a simple tower, and ANN serving.

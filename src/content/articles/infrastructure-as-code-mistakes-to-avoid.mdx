@@ -1,98 +1,68 @@
 ---
-title: "Infrastructure as Code Mistakes to Avoid"
-description: "Declarative definitions replace manual steps, not judgement. Read the mistakes, a worked review, and why a passing plan is not a safe change."
-date: 2026-11-18
+title: "Infrastructure as Code Mistakes That a Clean Plan Hides"
+description: "A clean infrastructure as code plan shows intent only. Four mistakes where definitions diverge from live systems, a TLS 308 case, and the verification gate that catches them."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Technology
-  - Reference
-  - Infrastructure
-  - Verified
+  - Technical SEO
+  - Crawlability
+  - Web Performance
 ---
 
-<Lead>
-Infrastructure as code turns environment setup into reviewable definitions. The Wikipedia entry describes the approach, and Terraform's documentation defines the declarative model. The errors are rarely syntactic: they are state drift, unsafe changes, and <Mark>definitions that nobody can map to a real effect</Mark>.
-</Lead>
+A passing infrastructure as code plan establishes that the files describe a coherent intention. It does not establish that the live environment matches that intention, or that the layers beneath the definition will let the change take effect. On 22 November 2026, a `www` to apex redirect written as a rule in this site's middleware could not be observed at all: `curl -I https://www.novandri.com/` ended at the TLS handshake with curl (60), because the certificate listed only `DNS:novandri.com` in its Subject Alternative Name. After a certificate covering `www` was issued, the hostname returned HTTP/2 200, and the redirect rule became observable as HTTP/2 308 with a `location: https://novandri.com/` header. The definition had been correct throughout. What changed was the layer underneath it.
 
-**Direct answer:**
+## What does infrastructure as code actually promise?
 
-<KeyPoint>
-Keep definitions in version control, review the planned change before applying it, and verify the result against the real environment.
-</KeyPoint>
+Infrastructure as code replaces interactive setup with machine-readable definitions a tool can plan and apply. HashiCorp documents a declarative model in which a desired state is recorded and the tool works toward it (source-reported, accessed 22 November 2026). The promise is reviewability of intent. Correctness of effect is a separate question.
 
-The primary sources are the Wikipedia overview and Terraform documentation.
+That separation is the whole mechanism. An imperative script lists steps; a declarative definition states an end state and leaves the sequence to the tool. The useful consequence is that a change arrives as a committed diff a reviewer can inspect before anything runs. Google's release engineering chapter makes the same point from a different direction: reliable services need builds and configurations that are reproducible and automated, with changes intentional rather than accidental (source-reported, 2016). A definition in version control is one way to make a change intentional. It becomes reviewable only when someone reads the artifact the tool produces from it, which is the plan.
 
-**Delta:** Unlike the vendor overviews, this article maps each common mistake to a specific verification step, and labels which claims are documented (`source-reported`) versus which are illustrative decisions (`illustrative`).
+## Which infrastructure as code mistakes survive a clean plan?
 
-## The mechanism
+Four mistakes recur: treating drift as noise, applying a plan without reading it, keeping state fragile, and changing a shared module without pinning it. Each is a gap between the written definition and what the tool will actually do, and each has a check that costs less than the incident it prevents.
 
-A declarative definition states the desired end state; the tool computes the steps to reach it. That separation is documented by the source. Three mistakes follow from forgetting it:
+Drift is the live environment changing outside the definition, so the next plan reconciles a surprise. HashiCorp's state documentation describes state as the map between configuration and real resources, and covers remote storage and locking (source-reported, accessed 22 November 2026). If someone edits a resource in a console, that map diverges, and a later plan proposes updates nobody authored. Reading live state before writing is the remedy; treating out-of-band edits as incidents is the habit that keeps the map honest. A plan is a proposed sequence, not a receipt. Applying it unread is equivalent to approving an unread patch, and replacements deserve more attention than additions because identity changes even when configuration looks similar. State that is lost, hand-edited, or unlocked under concurrent runs breaks the premise the plan is computed from. A module used by six services is six potential changes: pinning its version converts an implicit dependency into a decision each consumer makes deliberately.
 
-<Figure src="/images/articles/inline/infrastructure-as-code-mistakes-to-avoid-1.png" alt="A stack of four mistakes: drift, unreviewed plans, state treated as a file, and shared modules affecting all consumers." caption="Conceptual: drift, unread plans, fragile state and shared modules are the four mistakes." />
+## How do ci cd metrics hide an unsafe infrastructure change?
 
-- **Drift.** The live environment changes outside the definition. The next apply reconciles it, sometimes badly. The remedy is to read before writing and to treat out-of-band changes as incidents.
-- **Unreviewed plans.** A plan is a proposed set of changes. Applying without reading it is equivalent to approving an unread patch.
-- **State treated as a file.** State records what the tool believes exists. Losing or editing it by hand breaks the map between definition and reality.
+Delivery metrics describe the path to production, not the safety of the change travelling it. A pipeline can report a short lead time and a green build while an infrastructure plan proposes a resource replacement. Read the plan artifact itself. The metric reports throughput; the plan reports which identities, additions, and deletions the tool intends.
 
-<Trap>
-Shared modules add a fourth mistake: a change to a module affects every consumer.
-</Trap>
+The four DORA-style measures covered in [CI/CD pipeline metrics](/articles/ci-cd-pipelines-metrics-that-matter) are deployment frequency, lead time, change failure rate, and time to restore. All four can look healthy while a single applied plan removes a database. The reason is a category difference: a passing test suite says the code compiled and the checks passed, whereas a plan says what the tool will touch in a real account. HashiCorp documents `terraform plan` as the step that shows the intended actions before anything changes (source-reported, accessed 22 November 2026). Attaching that output to the change request gives a reviewer the diff that matters. A team that measures only pipeline duration is timing the vehicle and never opening the box.
 
-A version pin and a changelog are the control, not the module's internal quality.
+## What does the 3xx status code seo check tell you about a redirect written as code?
 
-Three consequences follow. Read the plan as a diff. Keep state backed up and access-controlled. Version shared modules. These are practical rules derived from the declarative model, not normative statements from the standard (`inferred`).
+A 3xx status code tells a client how to follow a location; it says nothing about the layers beneath the response. RFC 9110 defines 308 as a permanent redirect whose target URI should be used for future references (source-reported, 2022). On this site the 308 became observable only after the TLS name mismatch was fixed.
 
-## A worked review
+The order is the lesson. HTTP starts after the TLS handshake succeeds, so a certificate error ends the exchange before any status line exists. A reviewer inspecting a redirect rule in `src/middleware.ts` would see correct code in both states, yet the observable result changed from a transport error to HTTP/2 308 when the certificate was reissued. The [TLS diagnosis](/articles/https-tls-and-seo-diagnose-certificates-and-redirects) records the wire evidence. A 308 preserves the request method on redirection, which is why it was chosen over a code that permits method rewriting; the protocol detail is in RFC 9110. I captured the status and `Location` header, not a crawl-rate or ranking series, so no search outcome is claimed here.
 
-*Illustrative.* A team plans to add a database instance through a shared module used by six services.
+## Why did the llms-full.txt fix happen at build time?
 
-Three checks decide the review. First, does the plan show only the expected resource additions, with no unexpected replacements? Second, is the module pinned to a reviewed version, so the other five consumers are unaffected by an unreviewed change? Third, can the resulting environment be verified against the definition after apply, with a rollback path if it cannot?
+The `llms-full.txt` response was once a roughly 7 MB artifact generated on every request from the whole archive, with no `Cache-Control` header (curation record, 22 November 2026). The route is now prerendered at build time and reads only the curated allowlist. Editing the response text would have left the feed intact; changing the input set fixed it.
 
-The outcome is a decision rule: apply only when all three checks pass. That rule is this article's synthesis, not a claim from the source.
+This is the same mistake at a different scale. The file is downstream of a publishing decision, so treating the file itself as the defect misses the cause. As of 22 November 2026, a curation pass reduced 1,004 templated articles to a curated, restorable set behind an allowlist, and the traffic outcome was not measured. The allowlist inverts the default: nothing becomes live until it earns an entry. The [curation record](/projects/seo-content-curation) documents that decision, including what it did and did not change. A declarative system that generates derived files inherits the quality of its input set. Reviewing the generator while skipping the allowlist is how a clean-looking pipeline keeps producing the wrong artifact.
 
-## Why the review matters more than the syntax
+## How does a 193-check gate resemble a passing plan?
 
-A definition that parses correctly can still describe the wrong environment. The tool's plan is the point where a written intention becomes a concrete sequence of creations, replacements, and deletions. Reading that sequence is the only moment when a reviewer can catch an unintended replacement before it happens. Once the change is applied, the same information is much harder to reconstruct, because the live environment now reflects the new state and the history of the transition is only partial.
+A RAG research agent's `number_audit` checked every percentage in a generated memo against retrieved context, and a wider audit reported 193 checks with zero failures on 18 November 2026 (source-reported, build log). That establishes consistency between prose and files. A clean plan has the same shape: it reconciles a definition with recorded state, not with the world.
 
-This is why <Mark>a plan should be treated as a diff</Mark>. A diff has a reader's job: to say what changed and to make surprises visible. A plan that merely reports success hides the most important information, which is the set of resources the tool intends to destroy and recreate. In practice, replacements are where outages come from, because identity changes even when configuration looks similar. A reviewer who scans only additions and deletions will miss that distinction.
+The [build log](/projects/rag-research-agent) is explicit that the audit answers whether a report matches its outputs and says nothing about whether the method was sound. Treating a green result as proof of validity would be a category error, the same error as treating a clean plan as proof of a safe environment. Both are internal consistency checks with a defined boundary. The distinction matters whenever a tool reports success in a colour: a green check rules out one specific class of error, and the class is written in the check's definition, not in the colour. [Agent evaluation examples](/articles/agent-evaluation-examples) separate this provenance signal from a verdict on method quality.
 
-State deserves the same discipline. The state record is not the environment; it is the tool's belief about the environment. When those diverge, the plan is computed from a false premise. Drift detection is the process of noticing the divergence, and it works best when it is routine rather than triggered by an incident. A team that checks for drift on a schedule treats it as maintenance; a team that discovers it during an outage treats it as luck.
+## What should a reviewer verify after apply?
 
-Shared modules change the scale of the problem. A module used by six services is <Mark>six potential changes, not one</Mark>. Pinning a version is a way of converting an implicit dependency into an explicit decision: the consumer agrees to a particular reviewed state and opts into updates deliberately. Without that pin, a change made for one service propagates to the others without any of their owners seeing a plan. The technical consequence is a surprise; the organisational consequence is that nobody owns the change.
+Verify the live environment against the definition, not the plan against itself. Read the resulting state, check the resource identity that changed, and confirm the effect at the layer users and crawlers actually hit. Record the result and the rollback path with the change, so a later reader can reconstruct why it was applied.
 
-None of these rules require a new tool. They require that the existing tool's outputs — plans, state, and module versions — be treated as reviewable artefacts. That is the practical difference between using a declarative system and merely storing declarations in a repository.
+Four checks are enough for routine work. First, confirm the plan contained only the expected actions, with replacements called out. Second, confirm the module version consumed was the one reviewed. Third, check state after apply for lock status and for resources the record does not explain. Fourth, query the live endpoint and read the status line, the header, and the body, in that order. Drift detection works best as scheduled maintenance rather than as a discovery made during an outage. None of these checks require a new tool. They require treating the existing tool's outputs, plans, state, and module versions, as artifacts with readers. The definition is a record of intent, and verification is the step that compares that record with what happened.
 
-## Evidence status
+## What does this account leave unmeasured?
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| IaC defines infrastructure in declarative files | `source-reported` | Wikipedia, Infrastructure as code | 2026-11-18 | Definition changes materially |
-| Terraform applies a computed plan to reach a desired state | `source-reported` | Terraform documentation | 2026-11-18 | Major tool release |
-| Review the plan and pin shared modules before apply | `inferred` | Derived from the declarative model | 2026-11-18 | Workflow changes |
+The TLS and 308 observations are wire evidence captured on 22 November 2026. The curation changed the published set and the delivery of `llms-full.txt`; its traffic outcome was not measured. The 193-check audit measured consistency. None of these records establishes a ranking gain, a crawl-rate change, or a reduction in incidents.
 
-## What it cannot do
-
-It cannot guarantee a correct environment, because the definition can itself be wrong. It does not replace monitoring, which observes the result rather than the intent. And it cannot repair a state file that has been altered without a record.
-
-<PullQuote>
-The counterargument that a passing plan proves safety is fair for syntax and incomplete for effect, which the worked review shows.
-</PullQuote>
-
-## A decision test
-
-1. Read the plan as a diff, not as a formality.
-2. Check for unexpected replacements.
-3. Pin shared modules to a reviewed version.
-4. Protect and back up state.
-5. Verify the live environment after apply.
-6. Record the decision and the rollback path.
-
-For the common questions, see [Infrastructure as Code](/articles/infrastructure-as-code-common-questions).
-
-## A worked example
-
-The following is hypothetical and illustrative. A team adopts a declarative definition for a staging environment and hits three failure modes described in the article. First, drift: someone changes a setting directly in the console, so the next apply reconciles it and produces an unexpected diff; the remedy is to read live state before writing. Second, an unreviewed plan: the operator applies a proposed change set without reading it, which is equivalent to approving an unread patch. Third, state that is not stored or locked, so two people applying at once produce conflicting results. The outcome is bounded: reading plans and treating out-of-band changes as incidents reduces surprises, but it does not remove the need to understand the system being described. The definition is a record of intent, not a substitute for knowing what the infrastructure does.
+Keeping the columns separate is the habit worth copying. A certificate fact, an HTTP fact, and a search claim are different statements with different evidence requirements, and collapsing them turns a diagnosis into a story. The numbers here are either directly observed on the stated date, labelled source-reported with a named source, or drawn from a dated snapshot that will need rechecking after the next promotion. That discipline is the difference between a plan that reads cleanly and a change whose effects can still be reconstructed months later.
 
 ## References & Further Reading
 
-- Wikipedia contributors, 2026. [Infrastructure as code - Wikipedia](https://en.wikipedia.org/wiki/Infrastructure_as_code) — Managing infrastructure through definitions rather than manual steps.
-- Wikipedia contributors, 2026. [Terraform (software) - Wikipedia](https://en.wikipedia.org/wiki/Terraform_(software)) — Declarative infrastructure definition and change management.
+- HashiCorp. [Terraform state](https://developer.hashicorp.com/terraform/language/state) — how state maps configuration to real resources, and how remote storage and locking are handled.
+- HashiCorp. [The `terraform plan` command](https://developer.hashicorp.com/terraform/cli/commands/plan) — the step that shows intended actions before changes are applied.
+- HashiCorp. [Terraform modules](https://developer.hashicorp.com/terraform/language/modules) — modules as reusable units and how version constraints are applied.
+- R. Fielding and others, 2022. [RFC 9110, section 15.4.9: 308 Permanent Redirect](https://www.rfc-editor.org/rfc/rfc9110.html#name-308-permanent-redirect) — permanent redirect semantics and the `Location` field.
+- B. McNutt, 2016. [Google SRE: Release Engineering](https://sre.google/sre-book/release-engineering/) — reproducible builds, intentional changes, and configuration review.

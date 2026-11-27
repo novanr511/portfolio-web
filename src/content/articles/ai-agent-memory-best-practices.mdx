@@ -1,102 +1,105 @@
 ---
 title: "AI Agent Memory Best Practices"
-description: "Agent memory is a choice about what to keep. Read the practices, a worked example, and why remembering more can make an agent worse."
-date: 2026-11-18
+description: "A first-hand retrieval agent shows that memory is a decision about what to keep, not how much to store. Provenance, retrieval and replay matter more than capacity."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - AI
-  - Method
-  - Agents
-  - Verified
+  - RAG
+  - Evaluation
+  - Machine Learning
 ---
 
-<Lead>
-Agent memory is often treated as a store that should hold everything, which ignores that retrieval determines what is useful. The Anthropic agent guidance describes how context is managed, and the knowledge-graph entry covers structured relationships. The practices concern what to keep and what to surface.
-</Lead>
+Most agent-memory advice starts with a store and asks what to put in it. That ordering is backwards. The useful question is what the agent must decide, and which recorded state would change that decision. This article uses one local retrieval agent as a first-hand anchor and keeps documented guidance separate from local choices throughout.
 
-**Direct answer:** Store durable facts with provenance, retrieve a small relevant set, and treat working state as separate from long-term memory. The sources describe context and structure; the practices are a synthesis.
+## What does it mean to call something an agent's memory?
 
-**Delta:** This article adds a claim-status table and a worked example, separating documented guidance from local choices about what to store.
+The word memory covers at least three different things, and treating them as one hides the decision. Working state is trusted because it was assembled moments ago. A stored fact is trusted only as far as its source is current. An episode is trusted as a record of what happened, not as a claim about what is true.
 
-## The mechanism
+The three layers are worth naming because trust differs across them. Working state is the current prompt plus whatever retrieval just returned; it disappears when the run ends. Episodic memory is a record of a particular execution — what was asked, what ran, what came back. Durable semantic memory is a store of facts meant to outlive any one run. The three-layer split is developed in [Agent Memory: Short-Term, Long-Term, and Episodic](/articles/agent-memory-architectures-short-term-long-term-and-episodic), but the short version is enough here: decide for each layer who is allowed to trust what.
 
-The first practice is separating layers. The agent guidance describes managing context, which includes what the current task needs and what should persist. Mixing the two means a long conversation carries material that no longer matters, which can displace what does.
+In the agent described later, retrieved artifacts were working memory, the SQLite checkpoints and run registry were episodic memory, and durable semantic memory was absent — three different trust levels folded into one word.
 
-<Figure src="/images/articles/inline/ai-agent-memory-best-practices-1.png" alt="A flow: define what persists, attach source and date, retrieve a small set, then verify on real tasks." caption="Conceptual: retrieval quality, not storage capacity, limits useful memory." />
+## What should an agent keep, and what should it discard?
 
-The second practice is provenance. The knowledge-graph entry describes entities and relationships, which is closer to a reliable memory than a free-text summary. A fact with a source and a date can be checked; a summary without either cannot.
+Keep the smallest set that supports the task, with enough provenance to check each item later. A fact worth storing carries its source and the date it was recorded; without both, no one can tell whether it still applies. Discard anything whose relevance you cannot reconstruct.
 
-The third practice is retrieval. A memory that cannot surface the right item is no better than no memory, and a larger store makes retrieval harder. Testing what is actually retrieved, on real cases, is the control.
+Provenance is what makes a stored item checkable. A fact with a source and a date can be re-examined when the source changes; a free-text summary without either cannot. Anthropic's context-engineering guidance treats context as a finite resource and favours just-in-time retrieval over carrying everything — a `source-reported` point (Anthropic, 2025). The knowledge-graph literature describes entities and relations as a structured alternative to loose summaries (Wikipedia, 2026), also `source-reported`.
 
-<KeyPoint>
-The sequence is: define what persists, attach provenance, retrieve a small set, then verify on real tasks.
-</KeyPoint>
+Turning those into "store little, source it, retrieve selectively" is an `inferred` synthesis for this local tool, not a claim the sources make. That label matters: the practices are a decision made under uncertainty, not a finding.
 
-The choices are local, so the conclusions are `inferred`; the guidance is `source-reported`.
+## Why does remembering more sometimes make an agent worse?
 
-## A worked example
+A larger store raises the chance that retrieval surfaces the wrong item, and wrong context can change a decision more than missing context. The binding limit is retrieval quality, not capacity. Adding records without improving how the right one is found can make answers less reliable, not more.
 
-*Illustrative.* A support agent remembers customer preferences across sessions.
+Retrieval is the control that decides whether memory helps. A store that cannot surface the right item is no better than no store, and a bigger store gives retrieval more places to go wrong. The only test that counts is what surfaces on real cases: ask a fixed set of past questions, record which items were retrieved, and check whether the answer improved.
 
-Three checks decide. First, which facts are durable enough to store, and where did each come from? Second, how many items are retrieved for a new request, and are they relevant to the current question? Third, what happens when a stored preference is wrong or out of date?
+This is why "add more memory" is not a safe default. Wrong context can change a decision more than a gap can, because a plausible but irrelevant fact is harder to notice than missing information. The limit is retrieval quality rather than capacity — an `inferred` conclusion from the setup, not a measured comparison of two store sizes.
 
-The outcome is a design with an update path. The scenario is hypothetical; the method is the contribution.
+## What happens when a stored fact is wrong?
 
-## Evidence status
+Stored memory can be wrong without any visible sign of error. A preference inferred from one conversation may not hold generally, and an agent that acts on it repeats the mistake. A correction path is part of the design: the user must be able to change or remove a stored fact.
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| Context is actively managed in agents | `source-reported` | Anthropic agent guidance | 2026-11-18 | Guidance changes |
-| Knowledge graphs structure entities and relations | `source-reported` | Wikipedia, Knowledge graph | 2026-11-18 | Definition changes |
-| Store little, source it, retrieve selectively | `inferred` | Derived from both | 2026-11-18 | Tasks change |
+Memory fails quietly. There is no error when a stored preference is stale; the agent simply acts on it. An inferred preference applied later can make the same mistake repeatedly, and each repetition can look more authoritative because it arrives with the trappings of a stored record.
 
-## Why remembering more can be worse
+Two design responses follow. First, keep an update path: the user can inspect, correct or delete a stored fact, and the agent can show where that fact came from. Second, keep a retention rule. Facts that persist indefinitely accumulate, and older ones grow less likely to be relevant. Deciding when to review or discard an item is a different discipline from adding more. Neither response is reported by the sources; both are local choices, labelled `inferred` below.
 
-A larger store increases the chance that retrieval surfaces the wrong item, and wrong context can change a decision more than missing context. The limit is <Mark>retrieval quality, not capacity</Mark>, which is why more storage is not automatically an improvement.
+## What did the local retrieval agent actually keep?
 
-A further issue is that stored memory can be wrong without any sign of error.
+The agent I built for one research study kept less than most demos. Retrieved artifacts served as working memory while a memo was drafted. SQLite checkpoints and a run registry were its episodic memory: a first-hand record of each question, retrieved chunk, draft and audit outcome. It stored no learned personal memory by design.
 
-<Trap>
-A preference inferred from one conversation may not hold generally, and an agent that acts on it will repeat the mistake.
-</Trap>
+Each run was recorded locally in SQLite: the question, the chunks retrieved, the draft and the audit outcome. Checkpoints let an interrupted run resume instead of restarting, and a registry made two answers to the same question comparable after an index change. Those records are first-hand episodic memory — evidence about what the tool did, not about whether the study was right.
 
-Giving the user <Mark>a way to correct stored facts</Mark> is part of the design, not an optional feature.
+SQLite was chosen because this was a single-user local tool: a file-based store needed no service, and the checkpoint table sat beside the registry. That is a `design decision`. The wider pipeline's consistency audit reported 193 checks with none failed, with figures read on 18 November 2026 — a `source-reported` result from the [build log](/projects/rag-research-agent), and a statement about consistency between prose and artifacts, not about this memory design.
 
-The store also has a retention cost. Facts that persist indefinitely accumulate, and the older ones become less likely to be relevant. A rule for when to discard or review an item keeps the memory useful, which is a different discipline from simply adding more.
+The two audits are different. The agent's number check says a memo figure was found in retrieved text; the wider 193-check audit says a report figure was found in a pipeline file. Neither says the retrieval chose the right text, or that the underlying artifact was correct.
 
-Finally, memory should be evaluated on the tasks it supports. A store that looks well organised but does not improve task outcomes is a cost, and the only way to know is to <Mark>compare with the memory disabled</Mark>.
+## How do you tell whether memory actually helped?
 
-A stored fact without a date cannot be judged for relevance, which is why provenance is part of the memory.
+Evaluate memory on the tasks it supports, not on how organised the store looks. Compare the same requests with the memory enabled and disabled, then check whether the right item surfaced and the answer improved. A store that never changes task outcomes is a cost, whatever its design.
 
-A larger store makes retrieval harder, which is why relevance matters more than capacity.
+The tempting measure is the size or tidiness of the store; the useful measure is task outcome. Run the same fixed requests with memory enabled and disabled, then ask two questions: did the right item surface, and did the answer improve? If neither changed, the memory is a cost.
 
-A user should be able to correct a stored fact, since an inferred preference can be wrong.
+This separation is developed in [Agent Evaluation Examples](/articles/agent-evaluation-examples), where a run registry and a number audit buy different kinds of visibility, and in [Agent Memory Without the Hype](/articles/ai-agent-memory-without-the-hype), where a passing check is kept distinct from a valid method. Neither source measures your workload; both show how to keep the evidence honest. For the local agent, no controlled enable-and-disable comparison of memory was run, so no improvement is claimed here.
 
-<PullQuote>
-Memory should be evaluated by the tasks it improves, not by the amount it stores.
-</PullQuote>
+## What can't agent memory do?
 
-A record without a source is difficult to trust when the decision depends on it.
+Memory cannot create facts that were never stored, cannot guarantee the right item surfaces, and cannot remove the need to check against reality. A checkpoint restores position, not correctness; an early mistake survives the resume. A record of what happened is not proof that the reasoning was sound.
 
-The retrieval layer deserves as much attention as the store itself.
+The counterargument that a bigger memory is always better is fair for stable facts in a clean index and incomplete when retrieval is imperfect. Checkpoints illustrate the gap: resuming restores position, not correctness, so an earlier mistake survives the resume.
 
-## What it cannot do
+Memory also inherits the quality of what went in. An agent that cites its sources can produce a more persuasive wrong answer than one that does not, because the citations lower the reader's guard. For the boundary between traceable and true, see the memory discussion in [RAG Explained](/articles/rag-explained). No claim is made here that the local agent's memory improved any outcome.
 
-It cannot create facts that were never stored. It does not guarantee that the right item surfaces. And it cannot remove the need to check the memory against reality.
+## What is the decision test before adding memory?
 
-The counterargument that a bigger memory is always better is fair for stable facts and incomplete when retrieval is imperfect.
+Name working, episodic and semantic layers explicitly, then keep only state the task needs. Attach a source and date to each stored fact, retrieve a small set, provide an update path, and test on fixed past requests. Record the design and the condition that would make you change it.
 
-## A decision test
+Run this before adding a feature. The sequence keeps the layers separate and makes the decision reviewable:
 
-1. Define what persists.
-2. Attach source and date.
-3. Retrieve a small set.
-4. Test on real tasks.
-5. Provide an update path.
-6. Record the design and recheck condition.
+1. Name working, episodic and semantic layers, and say which you actually need.
+2. Store only state the task requires; keep retrieved artifacts, not paraphrases, when a figure must be traceable.
+3. Attach a source and a date to each stored fact.
+4. Retrieve a small set rather than a large one, and test what surfaces on fixed past requests.
+5. Provide an update path so a wrong or stale fact can be corrected.
+6. Keep checkpoints and a registry when a run must be replayable, and state what they do not prove.
+7. Record the design and the condition that would make you change it.
 
-For the boundary, see [Agent Memory](/articles/ai-agent-memory-without-the-hype).
+The point is not to build more memory. It is to decide, with the evidence available, which recorded state earns its place — and to say plainly when the evidence does not settle it.
+
+## How should the claims in this article be read?
+
+Two kinds of statement appear here. The layer distinction and the context-engineering guidance are `source-reported`, tied to named references. The practices — store little, source it, retrieve selectively, provide an update path — are `inferred` choices for one local tool. The audit figure is `source-reported` and dated; no memory improvement was measured.
+
+| Claim | Status | Source |
+| --- | --- | --- |
+| Context is a finite, actively managed resource | `source-reported` | Anthropic (2025), effective context engineering |
+| Entities and relations can be structured as a graph | `source-reported` | Wikipedia (2026), Knowledge graph |
+| Checkpoints support resumption, not correctness | `source-reported` | Anthropic (2024); LangChain docs |
+| Store little, source it, retrieve selectively | `inferred` | Synthesis for the local tool |
+| 193 checks / 0 failed, read 18 Nov 2026 | `source-reported` | Local build log |
 
 ## References & Further Reading
 
-- Anthropic, 2026. [Building effective AI agents](https://www.anthropic.com/engineering/building-effective-agents) — Guidance on agent design including checkpoints and human oversight.
-- Wikipedia contributors, 2026. [Knowledge graph - Wikipedia](https://en.wikipedia.org/wiki/Knowledge_graph) — Structured representation of entities and relationships.
+- Anthropic, 2024. [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents) — checkpoints and human oversight as design choices, not proof a run was correct.
+- Anthropic, 2025. [Effective context engineering for AI agents](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) — context as a finite resource and just-in-time retrieval.
+- LangChain, 2026. [LangGraph overview](https://docs.langchain.com/oss/python/langgraph/overview) — official documentation for stateful graphs and checkpointing for resumption.
+- Wikipedia contributors, 2026. [Knowledge graph](https://en.wikipedia.org/wiki/Knowledge_graph) — structured representation of entities and relationships.

@@ -1,222 +1,92 @@
 ---
 title: "CDN Caching and Googlebot: Avoid Origin Overload"
-description: "Configure CDN caching for search engine crawlers: cache keys, cache hit ratios, avoiding origin overload during migrations, and preventing false-positive WAF blocks."
-date: 2026-11-13
+description: "Shield an origin from crawler load with cache keys, validators and verified bots — a method from HTTP standards and this site's real response captures, with no measured traffic."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
   - Technical SEO
-  - CDN
-  - Caching
-  - Web Infrastructure
+  - Crawlability
+  - Web Performance
 ---
 
-<Lead>
-Deploying a Content Delivery Network (CDN) such as Cloudflare, Fastly, or AWS CloudFront is standard practice for modern web architectures. A properly configured CDN terminates TLS at geographically distributed Points of Presence (PoPs), absorbs DDoS attacks, and caches HTML documents within milliseconds of search engine crawlers.
-</Lead>
+Crawler load at the edge is easier to discuss than to measure. This article gives a method, not a performance result. The rules come from HTTP caching standards and search-engine documentation; the observations are this site's own read-only curl captures from 22 November 2026. I took no hit-rate sample, no origin-load trace and no crawl-rate series, so nothing here claims a page got faster or a crawler returned more often.
 
-However, moving a site behind a CDN without understanding crawler behavior frequently causes severe indexing regressions. If cache keys fragment, every Googlebot request bypasses the CDN and hammers the origin server. If Web Application Firewalls (WAFs) mistake high-velocity crawling for a malicious attack, search bots are hit with `403 Forbidden` responses or interactive CAPTCHAs that completely halt indexing.
+## What does a cache key decide?
 
-**Direct Answer:** A CDN caches web responses at the network edge based on a deterministic **Cache Key** (typically Scheme + Host + Path + Query String). Search engine crawlers generate massive request volumes that can overwhelm origin servers if edge cache hit ratios drop. To protect origin infrastructure during normal operations and migrations, engineering teams must normalize cache keys, implement origin shielding, pre-warm edge caches before DNS cutovers, and explicitly whitelist verified search bot IP ranges in edge security rules.
+A cache key decides which request counts as the same object. For a shared cache it is usually scheme, host, path and query string, plus whatever the origin puts in Vary. If tracking parameters multiply the keys, one document becomes many stored copies and each variant can miss. That is a structural decision about reuse, not a measured hit rate.
 
-Understanding how edge caching interacts with crawler demand ensures high performance without sacrificing crawl coverage.
+RFC 9111 defines a cache as a store that reuses a response, and validators as the way a cache checks a stored copy. The key is the address of that copy. When tracking parameters are part of the key, one document with several query strings becomes several objects; each new string may be a miss. A `Vary` that includes `User-Agent` or `Cookie` can fragment the same document further across crawler variants and sessions.
+
+I did not count how many keys this site's edge holds, and that count would not be a performance result anyway. The decision you can make is narrower: strip parameters that carry no meaning for the response, and keep `Vary` on public documents to what the representation actually depends on. RFC 9111 defines `Vary`; the rest is a convention your edge configuration enforces.
+
+## What do this site's response headers actually show?
+
+On 22 November 2026 this site's robots.txt returned HTTP/2 200 with cache-control public, max-age=0, must-revalidate, an etag and an age value, served from the edge. A nonexistent URL returned 404 with x-matched-path /404 and x-vercel-cache HIT; de-listed paths and the www host returned 308s. These are wire facts, not performance measurements.
+
+Here is the shape of the captures, read only. The etag string is abbreviated because its value is opaque; its presence and role are what matter.
 
 ```text
-Googlebot (High-Velocity Crawl)
-            │
-            ▼
-    [CDN Edge PoP]
-            │
-            ├── Cache Key Match? ──► HIT (200 OK Served in <20ms)
-            │
-            └── Cache Key Miss / Bypass
-                        │
-                        ▼
-            [Origin Shield / Tiered Cache]
-                        │
-                        ▼ (Forward Request to Origin)
-            [Origin Web Server (Nginx)] ──► Can cause 504 Gateway Timeout if overloaded!
-```
-
----
-
-<Figure src="/images/articles/inline/cdn-caching-and-googlebot-avoid-origin-overload-1.png" alt="A four-step flow: edge terminates TLS, check the cache key, pre-warm before migration, then verify edge headers." caption="Conceptual: fragmented keys and cold caches push load to origin. Cold-cache waves and overly aggressive WAF rules can trigger host-wide crawl throttling." />
-
-## 1. The CDN Architecture: Edge PoPs, Origin Shielding, and Hit Ratios
-
-A CDN is a distributed reverse proxy consisting of hundreds of Points of Presence (PoPs) globally. When Googlebot requests a URL:
-
-1. **Edge Evaluation:** The nearest edge PoP receives the TCP connection and TLS handshake.
-2. **Cache Lookup:** The edge inspects its local memory/SSD cache using the computed Cache Key.
-   * **Cache HIT:** The document is returned immediately to the crawler without contacting the origin server.
-   * **Cache MISS:** The edge forwards the request to the origin server, stores the response in cache according to `Cache-Control` headers, and streams it back to the crawler.
-3. **Origin Shielding (Tiered Caching):** In a traditional CDN, every edge PoP around the world contacts your origin independently on a cache miss. An **Origin Shield** inserts a centralized intermediate caching tier between all edge PoPs and your origin. When multiple edge nodes across Europe, Asia, and North America request the same URL simultaneously, only the origin shield queries your server once, dramatically reducing origin load.
-
----
-
-## 2. Cache Keys and Crawler Request Fragmentation
-
-The **Cache Key** is the unique identifier a CDN uses to store and retrieve cached objects. By default, most CDNs construct cache keys using:
-
-```text
-Cache Key = Protocol + Hostname + URI Path + Query String
-```
-
-<Trap>
-If your application does not actively sanitize and manage this cache key, crawler traffic can fragment the cache, causing a near-zero cache hit ratio.
-</Trap>
-
-### 1. The Query Parameter Explosion
-Search engines frequently discover and crawl parameterized URLs generated by tracking tags, marketing campaigns, or internal search filters:
-
-```text
-https://example.com/article
-https://example.com/article?utm_source=newsletter
-https://example.com/article?utm_medium=email
-https://example.com/article?gclid=xyz123
-```
-
-To the application, these four URLs deliver identical HTML. But to a default CDN cache, they represent **four distinct cache keys**. If Googlebot crawls thousands of parameterized variants, each request registers as a Cache Miss, forcing your origin server to dynamically compile the identical page repeatedly until worker pools saturate.
-
-**Remedy:** Configure your CDN edge rules to strip non-functional query parameters (e.g., `utm_*`, `gclid`, `fbclid`) from the cache key before performing the cache lookup.
-
-### 2. Cookie and Header Fragmentation (`Vary` Header Traps)
-If your origin server emits an HTTP header like:
-
-```http
-Vary: User-Agent, Cookie
-```
-
-The CDN must maintain separate cached copies of the document for every unique `User-Agent` string and cookie permutation. Because Googlebot uses multiple user-agent variants (e.g., Googlebot Desktop vs Googlebot Smartphone), a `Vary: User-Agent` header forces redundant origin fetches.
-
-**Engineering Rule:** Strictly limit `Vary` headers on cacheable public documents to `Vary: Accept-Encoding` (which allows the CDN to serve `br` vs `gzip` compression appropriately).
-
----
-
-## 3. The Cold-Cache Surge During Migrations
-
-One of the most dangerous periods for technical SEO occurs during a **CDN migration** (switching from one CDN provider to another, or moving a legacy site behind a CDN for the first time).
-
-### Why Origin Servers Collapse During Migrations
-As documented by Google Search Central in their guidance on crawling during CDN migrations, search engine crawlers dynamically measure host response times. When you switch to a new CDN:
-
-1. The new CDN’s edge caches are **completely empty (cold)**.
-2. Crawlers initiate requests through the new CDN.
-3. Every single crawler request misses the edge cache and passes directly to your origin server.
-4. The origin server, subjected to an un-buffered crawler spike, experiences CPU exhaustion, database connection saturation, and begins emitting `502 Bad Gateway` or `504 Gateway Timeout` errors.
-5. In response to the spike in 5xx errors, Googlebot’s crawl capacity controller immediately reduces the host crawl rate, causing indexing delays and crawl backlogs.
-
----
-
-## 4. Pre-Warming and Origin Shielding: The Migration Runbook
-
-To prevent cold-cache origin collapses during platform and CDN migrations, follow this operational runbook:
-
-```text
-[T minus 48 Hours: Staging & Pre-Warming]
-  1. Configure new CDN with identical Cache-Control rules.
-  2. Route synthetic crawler traffic through new CDN using custom Host headers.
-  3. Pre-warm top 10,000 canonical URLs listed in your XML sitemap.
-            │
-            ▼
-[T minus 24 Hours: Origin Shielding]
-  4. Enable Tiered Caching / Origin Shield on the new CDN.
-  5. Scale up origin application workers and database connection limits temporarily.
-            │
-            ▼
-[Migration Day: DNS Cutover]
-  6. Update DNS A/AAAA records (as detailed in DNS for SEO).
-  7. Monitor edge Cache Hit Ratio and Origin TTFB in real time.
-```
-
-By <Mark>pre-warming the most critical canonical pages</Mark> before the DNS cutover, Googlebot hits warm edge caches the moment it resolves the new CDN endpoints, maintaining sub-100ms response times and preserving crawl velocity.
-
----
-
-## 5. WAF & Bot Mitigation Risks: Avoiding Accidental Googlebot Blocks
-
-Modern CDNs bundle sophisticated Web Application Firewalls (WAFs), DDoS protection, and automated bot mitigation algorithms. If these rules are configured without explicit search engine handling, they can silently destroy organic visibility.
-
-### The Problem of Managed Challenges and 403 Blocks
-Security suites detect high-frequency requests originating from a single entity and automatically trigger:
-* **Interactive CAPTCHAs / JavaScript Challenges:** Search crawlers do not execute interactive CAPTCHAs. When presented with a challenge page, Googlebot receives an un-renderable challenge script or a Soft 404, failing to index the actual document.
-* **`403 Forbidden` Status Codes:** If rate-limiting rules trigger on crawler IP clusters, the CDN drops the connection. If persistent 403 errors occur across key landing pages, Googlebot purges the blocked URLs from the search index.
-
-### Verifying Legitimate Googlebot Crawlers
-Never whitelist crawlers solely based on the `User-Agent: Googlebot` HTTP header. Malicious scrapers routinely spoof search engine user-agents to bypass security barriers.
-
-Instead, configure edge security rules to <Mark>verify legitimate search engine crawlers</Mark> using **Reverse DNS Verification (PTR lookup)**:
-
-```bash
-# Step 1: Run reverse DNS on the incoming IP
-host 66.249.66.1
-
-# Output: 1.66.249.66.in-addr.arpa domain name pointer crawl-66-249-66-1.googlebot.com.
-
-# Step 2: Run forward DNS on the returned hostname to verify match
-host crawl-66-249-66-1.googlebot.com
-
-# Output: crawl-66-249-66-1.googlebot.com has address 66.249.66.1
-```
-
-If the forward lookup matches the original IP, the crawler is verified. Major CDNs (Cloudflare, AWS, Fastly) provide native, managed "Verified Bots" lists that perform this cryptographic and ASN verification automatically at the edge. Always set your WAF rules to **Bypass / Allow** for <Mark>verified search bots</Mark>.
-
----
-
-## 6. Terminal Diagnostics: Inspecting Edge Headers with `curl`
-
-To verify that your CDN is properly caching documents and passing appropriate headers to search engine crawlers:
-
-```bash
-curl -s -i -A "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)" \
-  https://example.com/articles/slug | head -n 25
-```
-
-### Key Headers to Analyze:
-
-```http
+$ curl -sS -D - -o /dev/null https://novandri.com/robots.txt
 HTTP/2 200
-date: Thu, 13 Nov 2026 14:40:00 GMT
-content-type: text/html; charset=UTF-8
-cache-control: public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400
-age: 3420
-cf-cache-status: HIT
-vary: Accept-Encoding
-x-content-type-options: nosniff
+cache-control: public, max-age=0, must-revalidate
+etag: "<opaque validator>"
+age: 433
+x-vercel-cache: HIT
+
+$ curl -sS -D - -o /dev/null https://novandri.com/does-not-exist
+HTTP/2 404
+x-matched-path: /404
+x-vercel-cache: HIT
 ```
 
-* **`Cache-Control: s-maxage=604800`:** Tells the CDN edge proxy to cache the document for 7 days, independent of client browser caching (`max-age`).
-* **`stale-while-revalidate`:** Instructs the edge to serve a stale cached copy instantly to the crawler while fetching an updated version in the background, ensuring zero latency spikes.
-* **`cf-cache-status: HIT`** (or `x-cache: HIT` in CloudFront/Fastly): Confirms the response was served directly from edge memory without querying the origin server.
-* **`age: 3420`:** Indicates the cached object has been stored in edge memory for 3,420 seconds.
+The 200 means a body was delivered. The 404 means the error layout carried a real error status rather than a friendly page wearing a 200. `cache-control` and the etag describe revalidation: a client can ask whether its stored copy still holds. `age` reports time in an edge cache, not time in a crawler queue. `x-vercel-cache: HIT` names the layer that answered, and `x-matched-path: /404` names the route that matched. A follow-up request carrying the etag returned 304 with no body, the expected shape of conditional revalidation.
 
----
+Two other artifacts belong in the same ledger. `llms-full.txt` is prerendered at build time and served with `s-maxage=86400` and `stale-while-revalidate=604800`. The `www` host once failed at TLS with curl (60) before any status line existed, and was fixed by reissuing the certificate before adding a 308. None of these observations measures a hit ratio, a latency distribution or how often a crawler requested any URL. The layer-order habit is developed in [Web Server vs Application Server](/articles/web-server-vs-application-server-where-seo-errors-begin).
 
-## Summary & Next Steps
+## How does a cold cache change the origin's exposure?
 
-A Content Delivery Network is a double-edged sword for technical SEO. When configured with normalized cache keys, origin shielding, and verified bot bypasses, it accelerates crawl velocity and shields your server from traffic spikes.
+An empty edge cache forwards every miss toward the origin. Origin shielding puts one shared cache between many edge nodes and the server, so concurrent misses collapse into fewer fetches. That is a mechanism described by cache architecture, not a surge measured here: this site has no crawler-volume or origin-load data, so no before-and-after claim is possible.
 
-<KeyPoint>
-When misconfigured, cold-cache waves and overly aggressive WAF rules can trigger host-wide crawl throttling.
-</KeyPoint>
+A miss is a request the edge cannot satisfy from a stored copy, so it travels onward. With many edge locations, the same cold object can be fetched once per location. Origin shielding inserts a single shared layer between the edges and the server, so concurrent misses for one object can collapse into one fetch. That is a claim about topology from the caching documentation, not a measurement of this site's load.
 
-Continue exploring server infrastructure and reliability:
-* **[Web Server vs Application Server: Where SEO Errors Begin](/articles/web-server-vs-application-server-where-seo-errors-begin)** — Diagnosing upstream timeouts behind the CDN.
-* **[Website Uptime, 5xx Errors, and Crawl Reliability](/articles/website-uptime-5xx-errors-and-crawl-reliability)** — How server availability and 5xx thresholds govern search indexing.
-* **[DNS for SEO: How Domain Resolution Works and How to Debug It](/articles/dns-for-seo-how-domain-resolution-works)** — Executing seamless DNS cutovers during CDN migrations.
+Google's documentation on status codes describes how 5xx and 429 responses slow crawling and how 2xx responses let it recover, but it publishes no numeric back-off threshold. Any specific percentage you quote would be your own choice. Pre-warming known canonical URLs is a bounded version of the same idea: it covers what you already know about, while discovery follows links and sitemaps. The header-level choices that drive reuse are covered in [Cache-Control as a Contract](/articles/cache-control-headers-costs-explained).
 
-## A worked example
+## How do you verify a crawler before trusting it?
 
-The following is hypothetical and illustrative. A site is moving behind a CDN ahead of a release, and its team fears a cold-cache surge during the cutover. Three checks follow the runbook. First, normalize the cache key: a default key of scheme, host, path, and query string treats tracking variants as distinct objects, so the team verifies that utm and gclid parameters are stripped, otherwise every crawler variant misses and reaches the origin. Second, confirm origin shielding and pre-warming: with empty edge caches, each PoP would otherwise contact the origin independently, so the top sitemap URLs are warmed and a tiered cache is enabled before DNS changes. Third, check WAF rules against the Google crawler guidance: bots are verified by reverse then forward DNS, not by a User-Agent string, and verified crawlers are set to bypass challenges that would produce soft 404s. The bounded outcome is a cutover that keeps canonical pages on warm edges and the origin within capacity; if the third check fails, bot blocks are treated as an indexing risk, not a traffic win.
+Verify by address, not by User-Agent. Google's documented method runs a reverse DNS lookup on the requesting IP, then a forward lookup on the returned hostname, confirming the address resolves back. A scraper can copy a header but cannot pass both lookups. Grant a bypass only after that check, and accept the dependency on the provider's ranges.
 
-## A counterargument
+Google publishes the two-step check as its way to verify Googlebot. A reverse lookup turns the requesting address into a hostname in the crawler's documented domains; a forward lookup on that hostname must resolve back to the original address. Both steps must agree. A User-Agent string alone proves nothing, because it is a header any client can set.
 
-A fair objection is that the article treats high edge hit ratios as an unqualified good and understates how the arrangement interacts with Google's own crawl decisions. If caching and shielding hide origin strain, the host looks fast and healthy, and Google's crawler guidance describes a system that adjusts crawl rate to perceived host capacity - meaning the protection can invite more crawl demand until a genuine origin failure exposes the masked weakness. The runbook also presumes that pre-warming the top 10,000 sitemap URLs anticipates what Googlebot will request, but the crawler follows discovery and links, not a site owner's priority list; RFC 9111 governs freshness, not which objects get fetched. Finally, delegating bot classification to a CDN's managed "Verified Bots" list trades the spoofing risk the article correctly identifies for a dependency on someone else's classification.
+The edge decision that follows is narrow: allow or bypass only addresses that pass the check. Managed lists from CDN providers offer the same idea as a service, which trades the work of maintaining ranges for a dependency on someone else's classification. A WAF challenge that a crawler cannot solve returns a response it cannot render, which is a delivery problem before it is an indexing one. The full TLS case in [HTTPS, TLS, and SEO](/articles/https-tls-and-seo-diagnose-certificates-and-redirects) shows a failure that sits even earlier: no HTTP existed to classify.
 
-<PullQuote>
-The levers are real, but the framing is more deterministic than the system it describes.
-</PullQuote>
+## What does a verified-bot bypass actually cost?
+
+A verified-bot bypass removes one failure mode and introduces another. Challenges that a crawler cannot solve produce un-renderable responses, so allowing verified crawlers protects delivery. The cost is classification risk: a managed verified-bots list is someone else's decision, and a rule that is too broad lets a spoofed request through. Neither outcome was measured on this site.
+
+There is no free setting here. A challenge rule that catches scrapers also catches a crawler that cannot execute script, so the bypass buys delivery for the verified subset. A list that is too broad admits a request that copied a header and failed the address check; a list that is too narrow blocks a legitimate crawler. Neither failure appeared in the captures above, and I have no 403 count to offer.
+
+Record the rule, the verification method and a condition for review. A provider changing its published ranges, a WAF rule changing its challenge behaviour, or a move off the current edge are all reasons to revisit it. That record is the difference between a decision you can defend and a checkbox someone inherited.
+
+## Which levers are worth changing first?
+
+Start with what you control and can verify. Normalize query parameters in the cache key, keep Vary narrow on public documents, and set explicit freshness on stable artifacts. Then verify bot addresses before any bypass. Each change is visible in a header dump, none needs a traffic claim to justify it. The order follows the request path, not a dashboard.
+
+Work from the outside in, following the request. At the key, normalize the parameters that do not change the response and keep `Vary` narrow on public documents. At freshness, set explicit directives on artifacts that are stable and expensive to assemble; this site's `llms-full.txt` is built once at build time with a one-day shared lifetime. At security, verify addresses before granting any bypass. Each of these is observable with a header dump, which is why the order is checkable rather than a matter of taste.
+
+The edge can also answer without reaching application code, so a change that only touches the origin may never be exercised by a cached request. Confirm with a fresh header capture after each change.
+
+## What would change this decision?
+
+The method would change with measurement. A hit-rate series, an origin load trace or a crawl-rate history could show that a lever mattered more or less than its mechanism suggests. None exists here, so the output is bounded changes and a recheck trigger. Treat missing data as a limit on the claim, not as proof the change failed.
+
+The honest conclusion is a set of bounded changes with a recheck condition, not a claim about traffic. If you later collect a hit-rate series, an origin-load trace or a crawl-rate history, compare it with the mechanism described here and revise the levers that did not matter. Until then, the captures support only delivery facts: a cacheable permission file, a real 404 and redirects to canonical hosts.
+
+That limit is the decision. Acting on the layer the wire identifies, and refusing to promote one response into a story about rankings, is the discipline used across this site's diagnostics. No measurement was taken here for CDN performance, crawl rate or traffic, and that absence is stated rather than filled with an estimate.
 
 ## References & Further Reading
 
-- R. Fielding, M. Nottingham, and J. Reschke, editors, 2022. [RFC 9111: HTTP Caching](https://www.rfc-editor.org/rfc/rfc9111) — The normative cache-control, freshness, validation, and invalidation rules.
-- R. Fielding, M. Nottingham, and J. Reschke, 2022. [HTTP Semantics (RFC 9110)](https://www.rfc-editor.org/rfc/rfc9110) — The normative definition of HTTP methods, status codes, and headers.
-- Google, 2026. [Google Crawler (User Agent) Overview](https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers?hl=en) — How Google discovers, crawls, renders, and indexes pages.
+- IETF, 2022. [RFC 9111: HTTP Caching](https://www.rfc-editor.org/rfc/rfc9111.html) — normative definitions of freshness, validators, Vary and cache-control directives.
+- IETF, 2022. [RFC 9110: HTTP Semantics](https://www.rfc-editor.org/rfc/rfc9110.html) — normative definitions of status codes including 304 and 308.
+- Google Search Central, [Verifying Googlebot](https://developers.google.com/search/docs/crawling-indexing/verifying-googlebot) — the reverse-DNS then forward-DNS check for a crawler address.
+- Google Search Central, [How HTTP status codes and network errors affect Google Search](https://developers.google.com/search/docs/crawling-indexing/http-network-errors) — documented crawler behaviour without numeric back-off thresholds.
+- Vercel, [CDN cache](https://vercel.com/docs/caching/cdn-cache) — cacheable statuses, Cache-Control directives and the `x-vercel-cache` response header.

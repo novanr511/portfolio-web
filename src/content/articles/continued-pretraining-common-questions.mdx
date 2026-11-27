@@ -1,85 +1,74 @@
 ---
 title: "Continued Pretraining: Common Questions"
-description: "Continued pretraining adapts a model to a new domain before task tuning. Learn what BERT's objectives imply, a worked decision, and where the approach stops."
-date: 2026-11-18
+description: "Named papers define the method; no continued-pretraining run exists here. A question-led guide to deciding whether another pretraining phase is worth the compute."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - AI
-  - Common questions
-  - Continued pretraining
-  - Verified
+  - Machine Learning
+  - Evaluation
+  - Data Engineering
 ---
 
-<Lead>
-Teams often reach for continued pretraining whenever a model underperforms on domain text, assuming more training always helps. The BERT paper describes how pre-training builds general representations through masked language modeling and next sentence prediction, and Google Cloud's architecture resources place training inside a broader ML system. The real problem is deciding whether extra pre-training is the right intervention at all.
-</Lead>
+Teams often reach for continued pretraining whenever a model underperforms on domain text, assuming that more training must help. Named papers establish the method and report task-dependent gains; none of them establishes that a run on your corpus will help. I have run no continued-pretraining experiment and report no measured loss, corpus count or GPU bill. This is a question-led guide to deciding honestly whether another phase is worth the compute. Every figure below is assumed or source-reported, and I avoid counts that would drift at the next release.
 
-**Direct answer:** Continued pretraining runs the language modeling objective on additional in-domain text before task-specific fine-tuning. It is justified when task labels are scarce but domain text is plentiful; it is not a substitute for labeled task data. The sources describe the pre-training objective and the system context, not a guarantee of improvement.
+## What does continued pretraining actually do?
 
-**Delta:** This article adds an objective-to-investment map beyond the sources: it maps what the pre-training objective actually learns to the decision to spend compute on another phase, with claim status explicit.
+Continued pretraining runs the language-modelling objective over additional unlabeled in-domain text before task-specific tuning. BERT's objective learns from masked tokens and sentence relationships, so more domain text can shift vocabulary and representation toward that domain. It does not teach the task, create labels, or guarantee a gain. The mechanism is documented; the payoff for your task is an empirical question.
 
-## The mechanism
+BERT trains a transformer on unlabeled text with two objectives: masked language modelling, where selected tokens are hidden and recovered from both left and right context, and next-sentence prediction, which asks whether one sentence follows another. That bidirectionality is what the objective builds. Devlin and colleagues describe this as a pretraining phase that precedes task-specific fine-tuning ([Devlin et al., 2019](https://arxiv.org/abs/1810.04805)). Feeding the same objective more text from a target domain can move the representation toward that domain's vocabulary and structure. It does not teach the model what your application must decide.
 
-The BERT paper trains a transformer on unlabeled text with two objectives. The masked language model hides selected tokens and asks the model to recover them from both left and right context, which is what makes the representation bidirectional. Next sentence prediction asks whether one sentence follows another. The practical consequence is that pre-training teaches linguistic and contextual regularities, not a downstream task. Feeding the same objectives more text from a target domain can shift the representation toward that domain's vocabulary and structure, but it does not teach the model what the business wants it to decide.
+Confusing those two is how a training phase turns into an expensive guess. Pretraining learns regularities of language; a downstream task needs a decision rule and examples that demonstrate it. The literature describes what the objective optimises, not a promise about your metric. When a proposal says "the model will understand our documents better", the testable version is narrower: after this phase, does the held-out task metric improve against a fixed baseline? The whole article turns on keeping that question separate from the mechanism that makes it plausible.
 
-<Figure src="/images/articles/inline/continued-pretraining-common-questions-1.png" alt="A comparison of domain adaptation, which more in-domain text can shift, against task learning, which the pretraining objective cannot replace." caption="Conceptual: domain adaptation and task learning are different targets." />
+## What do the named papers actually establish?
 
-Google Cloud's architecture resources place training inside a wider system of data pipelines, evaluation, and operations. That context matters because a training run is only one step. Text must be collected and cleaned, a baseline must exist, and the result must be measured before it can count as an improvement. The practical consequence is that continued pretraining is <Mark>an investment in infrastructure as much as in model weights</Mark>. A team that can run the training but cannot reproduce the comparison has not established that the extra phase helped.
+Devlin and colleagues define pretraining as a phase over unlabeled text with masked-language and next-sentence objectives. Gururangan and colleagues report that domain-adaptive pretraining can improve downstream tasks, with gains that vary by task. Neither supplies a corpus size, token count, price, or promise for your data. They establish method facts, not local facts about a run you have not made.
 
-The two sources connect at a point neither states directly. BERT defines what the objective optimizes; the cloud architecture material defines where a training phase sits in an ML system. Neither says when additional pre-training is warranted. That decision is local: it depends on whether <Mark>the bottleneck is domain language</Mark> or something else, such as task labels or a weak evaluation.
+Gururangan and colleagues tested domain-adaptive pretraining and reported improvements on downstream tasks, with effects that depend on the task and the corpus ([Gururangan et al., 2020](https://arxiv.org/abs/2004.10964)). That is a source-reported finding, not a guarantee. The paper documents what was tried and where it helped; it does not tell you how many tokens your corpus will yield after tokenization, what throughput your hardware will achieve, or what tariff you can obtain. Those are local facts about an environment, not properties of a method, and no methods section can supply them.
 
-<KeyPoint>
-The useful distinction is between domain adaptation, which the objective can plausibly affect, and task learning, which it cannot replace.
-</KeyPoint>
+Kaplan and colleagues describe how training compute scales with parameters and tokens ([Kaplan et al., 2020](https://arxiv.org/abs/2001.08361)), which is a rule of thumb for estimation rather than a price. Keeping the columns separate is the discipline: one column holds what the literature establishes, the other holds numbers you must measure or quote yourself. Collapse them and a method description starts to read like a cost guarantee it never made.
 
-The output is a mapping from the available text corpus to a hypothesis about what the extra phase will change, paired with a baseline test. That mapping is the decision instrument: it makes the reason for the spend explicit and gives a reviewer something to check when the result arrives.
+## When is another pretraining phase actually justified?
 
-## A worked example
+It is justified when unlabeled in-domain text is the bottleneck and task labels are scarce, and when you can hold a baseline fixed and measure the result. If retrieval or prompting already closes the gap, or if the real constraint is a weak evaluation, another phase is the wrong intervention. Domain language is a narrow thing to buy compute for.
 
-The following is hypothetical and illustrative. A team builds a classifier over legal contracts and considers continued pretraining on a corpus of agreements before task tuning. Three checks decide the path. First, is there enough clean, in-domain text that the current model has not seen? Second, does the masked-token objective plausibly address the gap, which appears to be domain vocabulary rather than a lack of task examples? Third, is there a fixed baseline and held-out split capable of detecting a lift? The review finds ample text and a stable baseline but a small labelled task set. The outcome is to run the extra phase once, measure against the same split, and keep the result only if the metric improves. The numbers are hypothetical; the verification method is the contribution.
+The justification is narrow on purpose. It applies when the gap is domain language — vocabulary, register, document structure — rather than a shortage of labelled examples or a broken evaluation. Before spending anything, check whether retrieval or prompting already closes the gap; a system that can fetch the relevant text may not need new weights at all. If the constraint is labels, a parameter-efficient method such as LoRA is a cheaper adaptation path to compare ([Hu et al., 2021](https://arxiv.org/abs/2106.09685)). Domain adaptation is one thing to buy compute for; task learning and deployment readiness are different purchases that need their own budget line.
 
-## Evidence status
+A useful discipline is to write the bottleneck down as a sentence before proposing the run. "The model misses domain terminology that appears in every contract" is a claim the objective can plausibly affect. "The model fails the task because we have twelve labelled examples" is a different claim, and another pretraining phase does not supply the thirteen. The first sentence earns a trial; the second sends you to data collection. Most of the value in this step is the refusal to treat both as one problem.
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| BERT pre-trains with masked language modeling and next sentence prediction | `source-reported` | Devlin et al., BERT | 2026-11-18 | Model architecture changes |
-| Cloud architecture resources cover ML training within a broader system | `source-reported` | Google Cloud, Architecture Center | 2026-11-18 | Product docs updated |
-| Run continued pretraining only when unlabeled domain text is the bottleneck | `inferred` | Derived from the sources | 2026-11-18 | Task data volume changes |
+## What has this site actually run or measured?
 
-The first two rows are drawn directly from the sources: the objectives used in BERT pre-training and the placement of training within cloud ML architecture. The third is inferred because neither source states when extra pre-training is warranted. Recheck the first row when the model architecture changes, the second when the platform documentation changes, and the inferred row when the task or its labeled data changes.
+Nothing here is a continued-pretraining run: I have trained no model, counted no corpus and billed no GPU. The first-hand work on this site is in other areas — protocol captures, a cost structure with assumed inputs, and a frozen-holdout discipline. Those habits shape the decision test below, but none of them is evidence that extra pretraining helped any task.
 
-## What it cannot do
+The site's first-hand work sits elsewhere: protocol captures, a cost structure whose inputs are explicitly assumed, and a frozen-holdout discipline in the model-monitoring work. Those habits inform the test below but are not evidence about pretraining. The cost structure is written up in [Continued Pretraining Costs](/articles/continued-pretraining-costs-explained); the choice between adaptation methods is treated in [Fine-Tuning vs Continued Pretraining vs RAG](/articles/fine-tuning-vs-continued-pretraining-vs-rag-a-decision-guide). Neither contains a run I performed. Saying so plainly is what keeps this article from borrowing credibility it has not earned.
 
-Continued pretraining does not create task knowledge. The BERT objective trains a model to reconstruct masked tokens and to judge sentence relationships, not to perform a downstream task. Improvement on the task metric is therefore an empirical result, not an implication of the objective. The sources describe what pre-training learns and where it sits in an ML system; they do not promise that another phase of it will help a particular task. A team that assumes the extra phase must improve performance has substituted <Mark>hope for an evaluation</Mark>.
+The distinction matters for the reader's decision. A repository full of careful captures in one area does not transfer its authority to a claim in another. If a number appears here, it is either labelled assumed, derived from an assumption, or attributed to a named source with a deep link. There is no hidden measurement behind the prose. That is a smaller article than one with a result, but it is the honest size given the evidence actually available.
 
-The hidden cost is the full system around the training run. Domain text must be collected, cleaned, and checked for duplication; the run consumes compute; and a comparison baseline must exist before the result can be judged. Google Cloud's architecture resources place training among data pipelines, evaluation, and operations, which is the practical point: the run is the cheap part. Most of the effort goes into making the before-and-after comparison trustworthy, and that effort is easy to omit from a proposal.
+## What can continued pretraining not tell you?
 
-<Trap>
-The main failure mode is changing two things at once.
-</Trap>
+It cannot tell you whether a task metric improves; that is a measurement, not an implication of the objective. It cannot create labelled examples, decide deployment safety, or fix a corpus rights problem. It also cannot attribute a gain if you change the data, objective and tuner at once. Each of those needs a separate review and a fixed comparison.
 
-If the data, the objective, and the task tuning all change between measurements, a gain cannot be attributed to continued pretraining. A related failure is treating the pre-training corpus as representative when it is not: text that is abundant is not necessarily text that matches the task. Because the sources do not specify a corpus-selection rule, the choice is local and must be tested rather than assumed. A reviewer should be able to see exactly which corpus was added and what stayed fixed.
+The objective cannot manufacture task knowledge. A gain on the downstream metric is an empirical result: it has to be observed against a fixed baseline on a held-out split, not inferred from the fact that another phase ran. Attribution fails just as easily in the other direction. If the corpus, the objective and the task tuner all change between measurements, a lift cannot be assigned to continued pretraining. A reviewer should be able to see exactly which corpus was added and what stayed fixed.
 
-The method does not replace fine-tuning, labeled examples, or a downstream evaluation. It does not decide whether a model is safe to deploy, satisfy a regulatory requirement, or fix a problem caused by poor task labels. It addresses one narrow question: whether additional in-domain, unlabeled text improves the representation before task training. Anything outside that question, including deployment risk and data rights for the new corpus, needs a separate review.
+Deployment safety and corpus rights also sit outside the method's scope and need separate reviews; [AI Risk Assessment](/articles/ai-risk-assessment-a-pre-deployment-checklist) covers the pre-deployment one. Each claim needs its own comparator. Text that is abundant is not necessarily text that matches the task, so representing the corpus is a local judgement that must be tested rather than assumed. A phase that runs cleanly and a phase that helps are different outcomes, and the second one is the only justification for the spend.
 
-Because model architectures and cloud tooling change, the decision should carry a recheck condition. A new objective or architecture may alter what extra pre-training buys; a change in the training platform may alter the cost. Each run should record the corpus, the baseline, and the metric used, so a later reviewer can reproduce the comparison. Without that record the team cannot tell whether a past gain was real or an artifact of a different setup.
+## How would you decide honestly whether to run it?
 
-<PullQuote>
-The counterargument that more pre-training is fair when labeled data is scarce is incomplete when the scarce resource is actually a trustworthy evaluation baseline.
-</PullQuote>
+Name the task and metric, measure a baseline, and confirm clean in-domain text is the bottleneck. Try retrieval, prompting or a parameter-efficient method first; the LoRA paper offers a cheaper path. Estimate corpus size, model size and steps before pricing anything, and note what would overturn each assumption. With no run, the honest output is the measurements you need.
 
-## A decision test
+A workable sequence is short enough to put in a review checklist:
 
 1. Define the downstream task and its metric.
-2. Measure the current baseline.
-3. Assess whether in-domain, unlabeled text is available and clean.
-4. Judge whether the pre-training objective matches what the task needs.
-5. Run continued pretraining with the baseline held fixed.
-6. Re-evaluate on the same metric and data split.
-7. Record corpus, cost, and a recheck condition.
+2. Measure the current baseline on a held-out split.
+3. Check whether clean in-domain text is available and not already seen.
+4. Try retrieval, prompting or a parameter-efficient method first.
+5. Run the extra phase once, with corpus, objective and tuner held fixed.
+6. Re-evaluate on the same metric and split; keep the result only if it improves.
 
-Continued pretraining is a hypothesis to test, not a default stage. The test keeps the objective, the data, and the metric separate so a reviewer can see what changed and whether the gain justifies the compute. When the bottleneck is labels or evaluation rather than domain text, the decision should stop before the training run. For further reading, see [AI Risk Assessment](/articles/ai-risk-assessment-a-pre-deployment-checklist).
+Here is a worked decision with every number assumed. Suppose a team assumes a corpus of one billion tokens, a seven-billion-parameter model and one pass; the 6ND rule of thumb from the scaling-laws literature suggests roughly 4.2e19 training FLOPs, and an assumed accelerator throughput and tariff produce a subtotal. Those figures are scaffolding drawn from the cost structure, not a quote or a bill. They exist to show which inputs must be measured before a quote is possible. The recheck conditions are concrete: a measured token count after tokenization and a real tariff for the hardware that would run the job. Until both exist, any number here is labelled assumed.
 
 ## References & Further Reading
 
-- Jacob Devlin et al., 2019. [BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding](https://arxiv.org/abs/1810.04805) — Bidirectional encoder pretraining and the masked-language-model objective.
-- Google Cloud, 2026. [AI and machine learning resources | Cloud Architecture Center | Google Cloud Documentation](https://cloud.google.com/architecture/ai-ml) — Cloud architecture resources for AI and ML, including the Well-Architected framing, used as a primary source for implementation structure.
+- Jacob Devlin et al., 2019. [BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding](https://arxiv.org/abs/1810.04805). Pretraining as a distinct phase over unlabeled text, with masked-language and next-sentence objectives.
+- Suchin Gururangan et al., 2020. [Don't Stop Pretraining: Adapt Language Models to Domains and Tasks](https://arxiv.org/abs/2004.10964). Domain-adaptive pretraining, its task-dependent gains and its limits.
+- Jared Kaplan et al., 2020. [Scaling Laws for Neural Language Models](https://arxiv.org/abs/2001.08361). The training-compute scaling relationship behind the 6ND estimate.
+- Edward Hu et al., 2021. [LoRA: Low-Rank Adaptation of Large Language Models](https://arxiv.org/abs/2106.09685). A parameter-efficient adaptation path to compare against a full run.

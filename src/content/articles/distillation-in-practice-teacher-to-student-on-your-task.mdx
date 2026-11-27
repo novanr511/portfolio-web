@@ -1,111 +1,62 @@
 ---
 title: "Distillation in Practice: Teacher to Student on Your Task"
-description: "Distillation transfers a teacher's behaviour to a smaller student. Read the mechanism, a worked task example, and when a label is enough."
-date: 2026-11-17
+description: "Distillation transfers teacher behaviour, not truth. Mechanism, ground-truth caveat, and a worked example with every number labelled assumed or derived."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - AI
-  - Training
-  - LLM
-  - Compression
+  - Machine Learning
+  - Evaluation
+  - RAG
+  - Data Engineering
 ---
 
-<Lead>
-A large model can be a better teacher than it is a servant. Its outputs on your task can train a smaller model that is cheaper to run, provided the teacher is right often enough and the student is evaluated against the real objective rather than the teacher's style.
-</Lead>
+A smaller model can inherit a larger model's behaviour without inheriting its correctness. That gap is the design problem in distillation, and it is easy to miss because the training data looks like ground truth. I have not run a distillation experiment; the first-hand artifact I can point to is a retrieval agent I built to check generated prose against the files it cited. The epistemic lesson transfers even though the training procedure here is not mine.
 
-**Direct answer:** Knowledge distillation trains a student model on a teacher's outputs — traditionally soft probability distributions, in practice often generated text or labels. The original distillation paper establishes the soft-target mechanism. The boundary: a student trained on a teacher's mistakes learns those mistakes, so distillation transfers the teacher's behaviour, not correctness — which is why a held-out evaluation on ground truth is required.
+## What does distillation actually transfer?
 
-<Figure src="/images/articles/inline/distillation-in-practice-teacher-to-student-on-your-task-1.png" alt="A four-step flow: pick the teacher, generate task outputs, train the student, then score against ground truth." caption="Conceptual: the data you generate is the product. A student trained on a teacher's mistakes learns those mistakes." />
+Distillation trains a student on a teacher's outputs. The original formulation used the teacher's probability distribution, where confidence and rejected alternatives carry information a single label throws away. In language-model practice the transfer is generated text or labels. What moves is the teacher's behaviour — its mapping from input to output — not a guarantee that the mapping is correct.
 
-## What gets transferred
+The soft-target mechanism is the part worth understanding before the shortcuts. A distribution over candidate outputs tells a student not only which token the teacher preferred but how close the alternatives were. The 2015 formulation, in [Distilling the Knowledge in a Neural Network](https://arxiv.org/abs/1503.02531), shows that this richer signal can help a student learn the teacher's function with less data than hard labels alone. Temperature is the knob that softens the distribution so those near-misses remain visible.
 
-Three forms are common:
+The paper's claim is narrow: the benefit appears when the student is small relative to the teacher and labelled data is limited. It is not a claim that any student trained this way will match the teacher, and it does not evaluate a modern instruction-tuned assistant. Treating soft targets as a general guarantee is a reader's addition, not the authors'.
 
-**Soft targets.** The teacher's <Mark>full probability distribution</Mark> over outputs carries information about how confident it is and what alternatives it considered. The original paper showed that this richer signal helps students learn.
+Generated text is the common practical substitute. Instead of storing probabilities, you run the teacher over a task and keep its answers, sometimes with reasoning traces. Labels and rationales are the cheapest form: the teacher decides and explains, and the student learns both. Each step down this ladder loses information but gains collectability. Three properties decide whether any of it works: coverage of the task, quality of the teacher's outputs, and a way to check the student against truth that is not the teacher.
 
-**Generated text.** For language models, the teacher produces answers or reasoning traces that the student is trained to imitate. This is cheaper to collect than soft distributions and works when the output is text.
+## What does the student inherit when the teacher is wrong?
 
-**Labels and rationales.** The teacher labels examples and explains why. The student learns both the decision and the stated reasoning, which may or may not reflect the teacher's actual process, as the interpretability article warns.
+A student trained on teacher outputs inherits the teacher's mistakes as labels. Soft targets soften confidence but do not turn an error into a correct answer. If the teacher is right 92% of the time, that ceiling sits in the training data, not beneath it. The student reproduces the demonstrated mapping, including its blind spots.
 
-Three properties matter: coverage of the task, quality of the teacher's outputs, and a way to check the student against <Mark>ground truth</Mark>.
+That is the noise problem in plain terms. More generated data increases coverage only where the teacher is right; where it is wrong, more data is more wrong behaviour with better statistics behind it. Filtering low-confidence outputs removes guesses, but it also removes the hard cases a student most needs, and the threshold becomes a hidden design decision. A filtered dataset needs its own provenance: which questions were dropped, at what threshold, and by which teacher run. Without that record, a reviewer cannot tell whether a weak region is task difficulty or an artefact of collection. A student trained this way can be confidently wrong in exactly the regions the teacher was confidently wrong.
 
-## A worked distillation decision
+The caveat is about transfer, not temperature. Distillation passes demonstrated behaviour, not the ability to reason beyond the examples. In a rapidly changing domain the student encodes the teacher at one moment, and there is no mechanism in the procedure that notices the world moved. When the task definition is stable and the teacher is reliable, this is a feature: the mapping is the product. When either assumption breaks, the same property becomes a liability. That is the boundary of the method, not a tuning issue.
 
-The following is hypothetical and illustrative.
+## How do you evaluate a student without fooling yourself?
 
-A company has a frontier model that answers 10,000 support questions with 92% accuracy. It wants a smaller model that costs a tenth as much to serve.
+Score the student against verified ground truth on a held-out set, not against how closely it matches the teacher. Agreement measures imitation; it cannot detect a shared error. My RAG research agent build log makes the same point: its audit checked drafts against retrieved artifacts, never against reality. The reference you choose is the result you get.
 
-Three steps:
+The practical version is to hold out answers checked by a person and never shown to the teacher during generation. Ground truth means checked independently of the teacher, ideally by someone who does not know which model produced the answer. If the same person labels the data and scores the student, agreement can return through the back door. That is a design requirement, not a statistical nicety. Score cost per correct answer rather than parameter count, because the point of a smaller model is the serving bill, not the shrink. For cases where the student is uncertain, [routing between LLMs](/articles/routing-between-llms) is an option, but it adds a second system whose failures need their own measure. [Agent evaluation examples](/articles/agent-evaluation-examples) cover the general habit of scoring behaviour separately from model quality.
 
-1. **Generate.** Run the teacher over 10,000 real questions, collecting answers. Optionally keep its confidence and discard low-confidence cases rather than teaching the student guesses.
-2. **Train.** Fine-tune the student on the teacher's answers. Keep a held-out set of questions with human-verified correct answers — not teacher answers — for evaluation.
-3. **Evaluate.** The student reaches 88% against human ground truth. The teacher's errors in the training set are part of the ceiling, as the label-noise problem in data-quality work predicts.
+I want to be exact about provenance here. The RAG agent is a tool I built, and its measured figures were about consistency between a write-up and its files — not about a student model, a training run, or any distillation result. I make the comparison because the audit has the same shape as a good student evaluation: it fails when the wrong reference is used. For the retrieval side of that tool, see [RAG explained](/articles/rag-explained). The [decision guide on fine-tuning, continued pretraining and RAG](/articles/fine-tuning-vs-continued-pretraining-vs-rag-a-decision-guide) places distillation among the alternatives without claiming a measured win for it.
 
-Three decisions follow:
+## What does the worked example actually assume?
 
-- **Is the four-point drop acceptable?** If the saving is large and errors are recoverable, yes; if accuracy drives safety, no. The evaluation-rubric article covers measuring the cost of errors.
-- **Would more teacher data help?** Only if the teacher is right on those cases. Generating more wrong answers teaches more wrong behaviour.
-- **Would a hybrid be better?** Route low-confidence student cases to the teacher, as the routing article explains. The combination may beat either model on cost per correct answer.
+Every number below is labelled. ASSUMED inputs are values I chose for the arithmetic; I trained nothing to obtain them. DERIVED values come from the RAG build log or follow from those inputs. The example shows where a decision can go wrong, not a result. The labels exist so a reader cannot mistake one for the other.
 
-## When distillation helps
+ASSUMED: a teacher answers 10,000 support questions at 92% accuracy, and serving it costs ten times what a smaller student costs. ASSUMED: the student reaches 88% against verified answers. DERIVED from those inputs: a four-point gap and a ceiling of 92% correct labels in the training set before any filtering. DERIVED from the RAG build log, figures read 18 November 2026: 193 consistency checks with 0 failures, and 55 tests passed with 1 skipped. Those last numbers measure agreement between a memo and its artifacts; they say nothing about a student model.
 
-**High-volume, narrow tasks** where the teacher's quality transfers and the volume justifies training.
+The labels are part of the argument, not decoration. An unlabelled 92% reads as a finding even when it was chosen for illustration, and a reader who skims would carry it away as a benchmark. Marking the inputs removes that opportunity without making the example less useful.
 
-**Latency or privacy constraints** that favour a smaller deployed model, as the cloud-versus-device article explains.
+The decision rule follows from the arithmetic, not from a benchmark. A four-point loss may be acceptable if errors are recoverable and serving cost falls by an order of magnitude; it is not acceptable if accuracy gates a safety decision. Generating more teacher data helps only where the teacher is right. Filtering low-confidence outputs avoids teaching guesses, but it also removes the hard cases the student needs. None of those choices can be settled from the assumed numbers alone, which is why the labels matter more than the tidy-looking gap.
 
-**A stable task definition** where the teacher's outputs remain relevant over time.
+## Where does this analogy stop?
 
-## When it does not
+The RAG agent is a consistency build log, not a distillation run; I trained no student here. The parallel is narrow: a check means something only against the right reference. A student scored against its teacher passes when both are wrong; a memo checked against its artifacts passes when the artifacts are wrong. That is where it stops.
 
-**Tasks where the teacher is unreliable.** The student inherits the errors.
+This is also where the wrong-tool cases belong. Distillation is a poor fit when the teacher is unreliable, when the domain moves faster than you can re-generate data, or when the student must generalise beyond the demonstrated examples. In each case the training procedure is doing exactly what it was designed to do; the mismatch is with the task. [Model distillation for small teams](/articles/model-distillation-for-small-teams) is the adjacent read on the mechanics, and neither that page nor this one reports a training experiment of mine.
 
-**Rapidly changing domains.** A distilled student encodes the teacher's behaviour at a point in time, and the index of what changed is elsewhere, as the monitoring article explains.
+The decision test is mundane: write down the teacher's verified accuracy, the student's verified accuracy, the serving cost of each, and the cost of an error on your task. If those four numbers do not make the trade obvious, distillation is not the tool that will make it obvious. Running a small pilot with a real held-out set is a better use of a week than reading another compression benchmark.
 
-**Tasks where the student must reason beyond the examples.** Distillation transfers demonstrated behaviour, not general capability, which the task-taxonomy article distinguishes.
-
-The counterargument — that a smaller model is always cheaper overall — ignores training cost and the risk of quality loss. The full arithmetic belongs in the cost estimator.
-
-## The data is the product
-
-A distillation project is <Mark>mostly a data project</Mark>. Three decisions determine its quality:
-
-**Which questions to include.** Sample from the distribution the student will actually see, including edge cases. A set drawn from a convenient source will produce a student that performs well on that source and poorly elsewhere, as the data-quality article warns.
-
-**Which teacher outputs to keep.** Discarding low-confidence answers avoids teaching guesses, but discarding too much removes hard cases that the student needs to learn. Track what was filtered and why, as the data-curation article recommends.
-
-**How to handle disagreement.** When two teacher runs produce different answers to the same question, that is a signal of uncertainty. Resolving it with a verified source is better than picking one arbitrarily, which the evaluation-rubric article explains for preference data.
-
-<KeyPoint>
-These choices matter more than the training hyperparameters, because the student can only reproduce what it is shown.
-</KeyPoint>
-
-## What distillation cannot do
-
-**It cannot improve on the teacher's knowledge.**
-
-<PullQuote>
-It compresses behaviour; it does not add truth.
-</PullQuote>
-
-**It cannot substitute for evaluation.**
-
-<Trap>
-The student must be scored against ground truth, not against how closely it matches the teacher, which the benchmarks article argues more generally.
-</Trap>
-
-**It is not interpretability.** A student that mimics a teacher's reasoning traces does not thereby make the reasoning understandable, as the mechanistic-interpretability article explains.
-
-## A decision test
-
-1. **Measure teacher accuracy** on a human-verified held-out set.
-2. **Check coverage** of the task in the generated data.
-3. **Filter low-confidence teacher outputs** rather than teaching guesses.
-4. **Keep human-verified ground truth** for student evaluation.
-5. **Score cost per correct answer**, not just model size.
-6. **Consider hybrid routing** for low-confidence cases.
-7. **Re-distil after a material task or teacher change.**
-
-For the model options, see [Small Language Models](/articles/small-language-models-when-smaller-is-the-right-choice); for the fine-tuning method, see [LoRA and PEFT](/articles/lora-and-peft-fine-tuning-without-full-retraining).
+The reference list is deliberately thin. The distillation paper supplies the mechanism, and OpenAI's prompting guide supplies practical guidance on instruction-following outputs — neither validates the assumed numbers above, and a prompting guide is not evidence about compression. If a reader needs a measured distillation result with a task, baseline, and sample, this article does not provide one. It provides the boundary conditions for deciding whether you should run that experiment yourself, with ground truth you can check.
 
 ## References & Further Reading
 

@@ -1,116 +1,77 @@
 ---
 title: "How Operating Systems Shape the Modern Computing Experience"
-description: "An operating system is a resource manager and an abstraction layer. Read the mechanism, a workload cost worked example, and where the abstraction leaks."
-date: 2026-11-16
+description: "An OS is a resource manager and an abstraction layer. Read the mechanism from kernel and RFC sources, a workload-cost calculation, and where the abstraction leaks."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Operating Systems
-  - Infrastructure
-  - Cloud
-  - Performance
+  - Evaluation
+  - Web Performance
+  - Data Engineering
 ---
 
-<Lead>
-The operating system is the layer that turns physical hardware into something a program can use. Most of what a developer experiences as "the environment" — processes, files, network sockets, memory — is an OS abstraction. When those abstractions behave unexpectedly, the cause is often a resource decision the OS made on behalf of the application.
-</Lead>
+The operating system decides what a program can see and what that visibility costs. Most of what feels like "the environment" — processes, files, sockets, memory — is an OS abstraction with a resource decision behind it. I have not built an operating system, a kernel, or a hypervisor, and I have no measurements from a production fleet. The standards and kernel documentation below are external; every worked number is ASSUMED or DERIVED arithmetic, not an observation from a system I run.
 
-**Direct answer:**
+## What does an operating system actually do?
 
-<KeyPoint>
-An OS manages processes, memory, filesystems, and devices while presenting applications with a stable interface to them.
-</KeyPoint>
+An OS manages processes, memory, filesystems, and devices, then presents applications with a stable interface to them. It decides which code runs, maps virtual addresses to physical memory, mediates persistent storage, and implements the network stack. The abstraction is useful until it hides a cost the application needs to control.
 
-The Linux kernel documentation describes its own documentation tree as "very much a work in progress", which is an honest reminder that OS behaviour is complex and incompletely described. RFC 9293 specifies TCP, one of the networking services an OS provides. The boundary: an abstraction is not a guarantee, and the cost of a workload depends on how the OS and the underlying hardware interact, not on the application alone.
+The Linux kernel's CFS scheduler documentation models its goal as an "ideal, precise multi-tasking CPU": each runnable task should receive an equal share. On real hardware it tracks a per-task virtual runtime and picks the task with the smallest value, using a time-ordered tree rather than fixed timeslices. A single tunable, `base_slice_ns`, shifts the scheduler from desktop-style low latency toward server-style batching. The same page notes that CFS is making room for EEVDF, a useful reminder that even a documented scheduler is a moving target and that measurement on the actual system is the final authority.
 
-<Figure src="/images/articles/inline/how-operating-systems-shape-the-modern-computing-experience-1.png" alt="A four-step flow: manage processes, allocate memory, present files and devices, then read the leak." caption="Conceptual: the abstraction leaks at resource decisions. Tuning the OS for a poorly designed application is a common waste of effort." />
+Memory follows the same pattern. The kernel's memory-management overview describes virtual memory as a way to abstract physical memory from applications, keeping only needed information resident through demand paging and translating virtual addresses through hierarchical page tables. A Translation Lookaside Buffer caches those translations. Writes land in the page cache, are marked dirty, and only eventually reach the backing device; under pressure the kernel reclaims pages: crossing the low watermark wakes kswapd for asynchronous reclaim, while the min watermark triggers direct reclaim that stalls the allocation, and an OOM killer sacrifices a task if reclaim fails.
 
-## What the OS actually does
+Networking is another OS responsibility. RFC 9293 specifies TCP as a reliable, in-order byte-stream service: sequence numbers detect loss, per-segment checksums detect errors, and retransmission repairs them, all under a three-way handshake. An application says "open a connection" and inherits connection setup, buffering, and congestion behaviour it did not write.
 
-Four responsibilities shape most application behaviour:
+## Why does the abstraction leak under resource pressure?
 
-**Process and thread management.** The OS decides which code runs on which CPU core and for how long. Scheduling affects latency, especially when a machine is shared.
+An abstraction is a promise about behaviour, not a guarantee about cost. Under pressure the OS makes choices — reclaim memory, throttle a process, delay a write — that the application cannot see directly. A swap or a queue then looks like an application bug, and tuning the OS cannot fix a design that created the load.
 
-**Memory management.** Virtual memory gives each process the illusion of a private address space and maps it to physical memory. When memory is tight, the OS may swap, and a swapped process becomes dramatically slower — <Mark>a symptom that looks like a bug in the application</Mark>.
+Noisy neighbours are the clearest case on shared infrastructure. Another tenant consumes CPU or I/O, and scheduling decisions made to preserve fairness add latency to a process that believes it owns a core. The page cache is a second case: a write that appears complete in the application may still be dirty in memory, so durability depends on a flush the application did not explicitly request. Filesystem semantics vary too — a rename that is atomic on one filesystem need not be on another, which turns a portable-looking operation into a hidden dependency on the storage stack.
 
-**Filesystems and storage.** The OS organises persistent data and mediates access. Caching at this layer means a write that appears complete may not yet be on disk, which matters for durability.
+Time is the quietest leak. Applications assume clocks move forward at a steady rate, while virtualisation, sleep states, and clock adjustments break that assumption; distributed systems respond with logical clocks and careful timeouts. The kernel documentation is candid about its own limits — the CFS page describes a scheduler being replaced — so treating documentation as a starting point rather than a specification of your system is the honest stance. None of these leaks is a bug in the abstraction; each is a cost the abstraction deliberately hides until the workload makes it visible.
 
-**Networking.** Protocols such as TCP, specified in RFC 9293, are implemented in the OS network stack. Connection setup, buffering, and retransmission are OS-level behaviours that shape application latency.
+## What does a right-sizing calculation actually require?
 
-The abstraction is valuable because an application can be written without knowing the hardware. It becomes a constraint when <Mark>the abstraction hides a cost the application needs to control</Mark> — for example, when a default buffer size determines throughput.
+Right-sizing is a peak-load question with an overhead term. You need the observed peak, not the average; the memory the runtime reserves beyond the heap; and a check that swapping or queueing will not appear. Only then does a smaller instance produce a saving rather than a deferred incident.
 
-## A worked example of workload cost
+Take a service on a virtual machine with 8 vCPUs and 32 GB of memory at 200 per month (ASSUMED for both size and price). The monitoring described in the scenario shows 15% average CPU (ASSUMED) and 40% average memory (ASSUMED). The proposal is 4 vCPUs and 16 GB at 100 per month (ASSUMED), a 100 monthly difference (DERIVED). That difference is real only if three checks pass.
 
-The following numbers are hypothetical and illustrative.
+First, peak behaviour: the service is assumed to burst to 70% CPU (ASSUMED). An average of 15% says nothing about that, and the smaller instance may queue requests at the peak. Second, memory headroom: 40% of 32 GB is about 12.8 GB (DERIVED), leaving roughly 3.2 GB (DERIVED) on a 16 GB instance — workable only if the cache does not grow under load. Third, overhead: if the OS plus runtime reserves 6 GB (ASSUMED), the smaller instance leaves 10 GB (DERIVED) for the application. The calculation has to be done explicitly, because the runtime's reservation is invisible in the application's own memory figure.
 
-A service runs on a virtual machine with 8 vCPUs and 32 GB of memory, costing 200 per month. Monitoring shows average CPU utilisation at 15% and memory at 40%. The team considers moving to 4 vCPUs and 16 GB at 100 per month.
+If swapping or sustained queueing appears, the 100 saving (DERIVED from assumed prices) becomes an incident that costs more than the difference. The AWS Well-Architected cost-optimization pillar defines a cost-optimised workload as one delivering outcomes at the "lowest appropriate price point" while meeting performance, reliability, and security standards. The word "appropriate" is where these checks live; the framework treats right-sizing as a continuing practice, not a one-time price comparison. No bill or monitoring export from a real service was examined for this example.
 
-Three checks decide it:
+## What is different about a container?
 
-1. **Peak behaviour.** If the service regularly bursts to 70% CPU, the smaller instance may queue requests and increase latency. The average is not the constraint — the peak is.
-2. **Memory headroom.** At 40% of 32 GB, the service uses about 12.8 GB. A 16 GB instance leaves roughly 3.2 GB, which may be insufficient for a cache that grows under load. Swapping would be far worse than the saving.
-3. **OS and runtime overhead.** A JVM or a language runtime reserves memory beyond the application's heap. If the baseline OS plus runtime consumes 6 GB, the 16 GB option leaves 10 GB for the application — workable in this example, but the calculation must be done explicitly.
+A container is a controlled view of the host OS, not a separate machine. It uses isolated namespaces, resource limits, and layered filesystems while sharing the host kernel. That sharing explains the fast start, the kernel-version constraint, and why a writable layer disappears when the container is replaced.
 
-If the checks pass, the 100 saving is real. If the service swaps or queues under peak load, the saving is temporary and the incident that follows costs more. AWS's Well-Architected cost-optimization pillar frames the same discipline at the system level: a cost-optimised workload delivers outcomes at the "lowest appropriate price point" while meeting performance, reliability, and security standards — the word "appropriate" is the constraint.
+Namespaces make a process see a private set of resources; cgroups enforce limits on them. The kernel's scheduler documentation shows the mechanism plainly: with `CONFIG_FAIR_GROUP_SCHED`, a `cpu.shares` file lets an administrator divide CPU time between groups of tasks. A memory limit is enforced by the same host OS, so a process that exceeds it is terminated even when the host has free memory — the limit is real, not advisory. That is why an application which works locally can fail after deployment with a smaller limit.
 
-## Where the abstraction leaks
+The shared kernel is the constraint a virtual machine avoids. A container cannot run a different kernel version from its host, and a syscall that behaves differently across versions becomes a compatibility risk. Filesystem layers change durability assumptions: writes to a container's writable layer are lost when the container is replaced, so an application that treats that layer as persistent storage loses data. The container's guarantees are the OS's guarantees expressed with different boundaries, which is why understanding the OS stays useful in a containerised stack.
 
-Three examples matter in practice:
+## Where does the OS stop being the right lever?
 
-**Noisy neighbours.** On shared infrastructure, another tenant can consume CPU or I/O, and the OS scheduling decisions that protect fairness can add latency to your process. The abstraction of a dedicated virtual CPU hides a shared physical core.
+Application design, data access patterns, and network topology usually dominate a slow service; the OS is one lever among several. It is also not uniform — two systems solve the same problem differently — and in the cloud its image, patching, and services contribute to cost and attack surface.
 
-**Clock and time behaviour.** Applications assume time moves forward at a steady rate. Virtualisation, sleep states, and clock adjustments violate that assumption, which is why distributed systems rely on logical clocks and careful timeouts.
+Tuning the OS for a poorly designed application is a common waste of effort. A claim about "the OS" should name which one, because a behaviour that is cheap on one system can be expensive on another; the CFS documentation's own description of a scheduler being superseded is a concrete example of how specific such claims must be. In the cloud the OS image is part of the bill and part of the attack surface, so a smaller image with fewer services is a cost and security decision rather than a stylistic one.
 
-**Filesystem semantics.** A rename that is atomic on one filesystem may not be on another, and a "durable" write may sit in a cache. Applications that assume a particular behaviour inherit a hidden dependency on the OS and storage stack.
+The counterargument — that managed platforms eliminate the need to understand the OS — holds until something goes wrong. Serverless and container services hide the kernel but do not remove resource limits; a memory ceiling expressed in megabytes is still an OS-level constraint in disguise. The network layer that sits above this machinery is examined in [The Hidden Infrastructure](/articles/the-hidden-infrastructure-behind-every-digital-platform), and the cost discipline for sizing it in [Cloud Cost Optimization](/articles/cloud-cost-optimization-finops-right-sizing-and-reserved-instances).
 
-The Linux kernel documentation's own description as a work in progress is a useful attitude toward these details: the behaviour is documented, but the documentation is incomplete and evolving, so measurement on the actual system is the final authority.
+## What is a defensible decision test?
 
-## Containers are an OS abstraction, not a virtual machine
+Measure utilisation at the peak, include OS and runtime overhead, and check swapping or queueing before resizing. Verify the filesystem guarantees the application relies on, treat documentation as a starting point rather than the final word, and fix application design first when the bottleneck is there.
 
-A container appears to give a process its own machine, but it is primarily a controlled view of the host OS: isolated namespaces, resource limits, and a layered filesystem. The kernel is shared, which is why containers start quickly and why a kernel-level vulnerability can affect every container on the host.
+1. Measure utilisation at the peak, not only the average, before changing instance size.
+2. Include OS and runtime overhead in memory calculations rather than reading only the application's heap.
+3. Check swapping and queueing as the first signs that a smaller instance is too small.
+4. Verify, in the actual environment, the filesystem and durability guarantees the application depends on.
+5. Name the operating system and version when making a performance claim; do not generalise from one kernel.
+6. Account for the OS image, its patching, and its services in cost and security reviews.
+7. Fix application design first when the bottleneck is in the application rather than the OS.
 
-Three practical consequences follow:
-
-**Resource limits are real constraints.** A container allocated 512 MB of memory will be terminated when it exceeds that limit, even if the host has free memory. This is an OS-level enforcement mechanism, and it explains why an application that works locally can fail in a container with a smaller limit.
-
-**The shared kernel matters.** A container cannot run a different kernel version from its host, and a syscall that behaves differently across kernel versions is a compatibility risk that a virtual machine would avoid.
-
-**Filesystem layers change durability assumptions.** Writes to a container's writable layer are lost when the container is replaced. An application that treats that layer as persistent storage will lose data — a classic leak of the abstraction that the container was supposed to hide.
-
-This is why understanding the OS remains useful even in a containerised stack: <Mark>the container's guarantees are the OS's guarantees, expressed with different boundaries</Mark>.
-
-## What the OS is not
-
-Three corrections to common framing:
-
-**It is not the only performance lever.** Application design, data access patterns, and network topology often dominate.
-
-<Trap>
-Tuning the OS for a poorly designed application is a common waste of effort.
-</Trap>
-
-**It is not uniform.** Two operating systems solve the same problems with different mechanisms, and a behaviour that is cheap on one can be expensive on another. A claim about "the OS" should name which one.
-
-**It is not free in the cloud.** The OS image, its patching, and its overhead contribute to cost and attack surface. A smaller image with fewer services is a security and cost decision, not a stylistic one.
-
-<PullQuote>
-The counterargument — that managed platforms eliminate the need to understand the OS — is true until something goes wrong.
-</PullQuote>
-
-Serverless and container platforms hide the OS but do not remove resource limits, and a memory limit expressed in megabytes is still an OS-level constraint in disguise.
-
-## A decision test
-
-1. **Measure utilisation at the peak**, not only the average, before resizing.
-2. **Include OS and runtime overhead** in memory calculations.
-3. **Check swapping and queueing** as the first signs that a smaller instance is too small.
-4. **Verify filesystem guarantees** your application depends on in the actual environment.
-5. **Treat documentation as a starting point** and measure behaviour on the real system.
-6. **Account for the OS image** in cost and security reviews.
-7. **Fix application design first** when the bottleneck is in the application, not the OS.
-
-For the network layer, see [The Hidden Infrastructure](/articles/the-hidden-infrastructure-behind-every-digital-platform); for the cost discipline, see [Cloud Cost Optimization](/articles/cloud-cost-optimization-finops-right-sizing-and-reserved-instances).
+The test is deliberately cheap to run and makes no claim about a saving that was never measured here. It converts a vague question — "is the OS the problem?" — into checks with observable outcomes. That is the useful boundary: a method sourced from primary documentation, an arithmetic example with every input labelled, and no result presented as a finding from a system I have operated.
 
 ## References & Further Reading
 
-- The Linux Kernel community, 2026. [The Linux Kernel documentation](https://www.kernel.org/doc/html/latest/) — The kernel documentation tree; its own description as a work in progress is a useful reminder that OS behaviour is documented imperfectly.
-- J. Postel, 2022. [TCP Specification (RFC 9293)](https://www.rfc-editor.org/rfc/rfc9293) — The transport behaviour underneath HTTP/1.1 and HTTP/2.
-- Amazon Web Services, 2026. [Cost Optimization (AWS Well-Architected Framework)](https://docs.aws.amazon.com/wellarchitected/latest/cost-optimization-pillar/welcome.html) — Vendor primary documentation on right-sizing and commitment models.
+- The Linux Kernel community. [CFS Scheduler](https://docs.kernel.org/scheduler/sched-design-CFS.html) — Virtual runtime, the time-ordered runqueue, the `base_slice_ns` tunable, and the note that CFS is making room for EEVDF.
+- The Linux Kernel community. [Concepts overview — memory management](https://docs.kernel.org/admin-guide/mm/concepts.html) — Virtual memory, demand paging, the page cache, reclaim, and the OOM killer.
+- W. Eddy, Ed., 2022. [RFC 9293: Transmission Control Protocol (TCP)](https://www.rfc-editor.org/rfc/rfc9293) — The reliable, in-order byte-stream service, sequence numbers, checksums, retransmission, and the three-way handshake.
+- Amazon Web Services. [Cost Optimization (AWS Well-Architected Framework)](https://docs.aws.amazon.com/wellarchitected/latest/cost-optimization-pillar/welcome.html) — "Lowest appropriate price point" with performance, reliability, and security standards, and right-sizing as a continuing practice.

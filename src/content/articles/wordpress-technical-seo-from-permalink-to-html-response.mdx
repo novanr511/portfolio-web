@@ -1,209 +1,91 @@
 ---
 title: "WordPress Technical SEO: From Permalink to HTML Response"
-description: "Deconstruct the WordPress technical stack: inspect request lifecycles, debug rewrite rules and permalinks, eliminate database TTFB bottlenecks, and isolate plugin conflicts."
+description: "Building a custom WordPress theme made the request path concrete: permalinks, template hierarchy, WebP assets, REST routes and accessible markup, from the Maison case study."
 date: 2026-11-13
+updated: 2026-11-22
 tags:
-  - Technical SEO
   - WordPress
-  - Web Infrastructure
-  - Performance
+  - Web Performance
+  - Technical SEO
 ---
 
-<Lead>
-WordPress powers a massive fraction of the web, but its architectural flexibility can be a double-edged sword. Beneath its user-friendly administrative dashboard lies an intricate chain of web server rewrite rules, PHP execution hooks, database query loops, and template rendering engines.
-</Lead>
+WordPress technical SEO gets easier to diagnose when you have built the path yourself. In the Maison case study I assembled a custom ecommerce theme from an empty folder, without a page builder or starter theme. Each stage — rewrite, query, template, head output — became a file I had written rather than a black box to guess at.
 
-When an SEO issue occurs on WordPress—such as unexpected 404 errors on pagination, duplicate meta tags, or slow Time to First Byte (TTFB)—non-technical practitioners often resort to blunt workarounds like randomly toggling plugins.
+## What the request path actually contains
 
-Engineering effective solutions requires understanding the physical request lifecycle: **from the initial URI rewrite to the final rendered HTML stream**.
+A request for a clean URL such as `/journal/seo-audit/` passes through four layers before a crawler sees HTML. The web server decides whether the path is a static file or should be handed to PHP. WordPress resolves the path against its rewrite rules and turns it into query variables. A database query fetches the matching content, and the template hierarchy selects the file that renders it. Finally the template calls `wp_head()`, plugins add their tags, and the response is streamed.
 
-**Direct Answer:** In WordPress, technical SEO errors originate primarily within three architectural subsystems: the Web Server Rewrite tier (mismatched Nginx `try_files` or Apache `.htaccess` directives preventing permalink parsing), the `wp_head()` Action Hook tier (multiple plugins or legacy theme functions injecting conflicting canonical or meta robots tags), and the MySQL Database tier (bloated autoloaded options or slow unindexed `postmeta` queries degrading crawler TTFB). Systematic troubleshooting requires isolating the exact fault tier using targeted log inspection, query profiling, and staging reproductions rather than blindly disabling production plugins.
+Naming the layers is useful because symptoms cluster by layer. A pagination 404 lives in routing or rewrites. Two canonical tags live in the head. A slow first byte lives in PHP and the database. Treating all three as "a WordPress problem" leads to disabling plugins at random.
 
----
+## Where permalinks are decided
 
-<Figure src="/images/articles/inline/wordpress-technical-seo-from-permalink-to-html-response-1.png" alt="A four-step flow: check server config, rewrite rules, template hooks, then database TTFB." caption="Conceptual: server, rewrite, hooks or database. Identifying whether failure is at configuration, rewrite or hook parsing cuts debugging time in half." />
+Pretty permalinks are not stored as a folder structure. A web server rule routes virtual paths into `index.php`, and WordPress matches the path against the `rewrite_rules` option in `wp_options`, producing query variables that drive `WP_Query`. The web server and the application therefore have to agree. If a server rule drops the query string, pagination and search parameters never reach WordPress.
 
-## 1. The WordPress Request Lifecycle Deconstructed
+In the Maison demo, permalinks are not an afterthought. The Playground blueprint installs the plugins, pulls the theme from the `wp-theme/` subdirectory of the repository, activates it, sets site options and permalinks, flushes rewrite rules, and then seeds six products, four product categories and three journal articles. Flushing matters: when custom post types or taxonomies register new patterns, the compiled rules in the database can be stale, and a route that exists in code still returns 404. Saving Settings → Permalinks performs the same regeneration in a normal install.
 
-To diagnose where an error begins, trace how an incoming HTTP GET request flows through the WordPress core infrastructure:
+A broad wildcard rule registered by a plugin can intercept an ordinary article URL and send it to the wrong handler. When a deployment changes routing behaviour, checking the raw status with `curl -I` and then regenerating the rules is faster than inspecting theme code that was not touched.
 
-```text
-The WordPress Request & Rendering Flow
-[ Browser / Googlebot Request: GET /guides/seo-audit/ ]
-                          │
-                          ▼
-[ 1. Web Server / Reverse Proxy (Nginx) ]
-     └── Evaluates try_files $uri $uri/ /index.php?$args;
-                          │
-                          ▼
-[ 2. PHP-FPM Worker Execution (index.php) ]
-     ├── wp-load.php: Loads database credentials and configuration
-     ├── wp-settings.php: Initializes core libraries, active plugins, & theme
-     └── wp(): Instantiates WP and executes $wp->main()
-                          │
-                          ▼
-[ 3. Parsing & Query Execution (WP_Rewrite & WP_Query) ]
-     ├── Matches /guides/seo-audit/ against rewrite_rules option
-     ├── Populates Query Variables: array('name' => 'seo-audit')
-     └── Queries MySQL database for matching post in wp_posts table
-                          │
-                          ▼
-[ 4. Template Resolution & Output Generation ]
-     ├── template-loader.php: Selects single.php or page.php based on hierarchy
-     ├── Calls wp_head(): Fires SEO plugin actions (title, canonical, JSON-LD)
-     └── Streams HTTP 200 response and HTML document back to client
-```
+## How the template hierarchy shapes the response
 
-<KeyPoint>
-When a request fails, identifying whether the failure occurred at Step 1 (server configuration), Step 3 (rewrite rule parsing), or Step 4 (template hook conflict) immediately cuts debugging time in half.
-</KeyPoint>
+The template hierarchy is the mechanism that maps a query to a file. In Maison the mapping is explicit:
 
-For the fundamental separation between proxy servers and application runtimes, see [Web Server vs Application Server: Where SEO Errors Begin](/articles/web-server-vs-application-server-where-seo-errors-begin).
+| Query type | Template that renders it |
+| --- | --- |
+| Shop archive | `woocommerce/archive-product.php` |
+| Single product | `woocommerce/content-single-product.php` |
+| Article | `single.php` |
+| Category archive | `category.php` |
+| Page, search, 404 | `page.php`, `search.php`, `404.php` |
+| Front page | `front-page.php` composed from template parts |
 
----
+Two choices in that build are worth carrying into any WordPress SEO work. The front page is assembled from template parts — hero, collections carousel, editorial section — so a change to one section is a change to one file rather than a edit to a single large template. And the single-product template keeps WooCommerce's own price, add-to-cart and tab templates instead of reimplementing them. Understanding the plugin's template structure is more maintainable than replacing it wholesale.
 
-## 2. Permalinks, the Rewrite API, and Silent 404 Traps
+The theme's `functions.php` does little beyond defining constants and including files from `inc/`: setup, enqueueing, template tags, ACF, blocks, REST routes and WooCommerce tweaks are separated. That split has an SEO benefit that is easy to overlook. When a head tag goes missing, there are seven plausible files rather than one 1,000-line script.
 
-WordPress uses "pretty permalinks" (such as `/category/post-name/` rather than `/?p=123`) by relying on web server URL rewriting to pass all virtual paths into `index.php`.
+## What lands in the document head
 
-### The Nginx Configuration Requirement
-In Nginx, all non-static file requests must route to `index.php` with query arguments preserved:
+Everything in `<head>` is generated when a template calls `wp_head()`. An SEO plugin, an ecommerce plugin and theme code can all attach callbacks to that one action, which is how duplicate canonical tags appear. Two tags with different targets are worse than one, because a search engine has to choose between signals that should have agreed. The [canonical signal guide](/articles/canonical-tags-and-duplicate-urls-signals-not-commands) covers why alignment matters more than adding another tag.
 
-```nginx
-# Standard WordPress Nginx Location Block
-location / {
-    try_files $uri $uri/ /index.php?$args;
-}
+There is a simpler source of `noindex` that is often missed before a plugin is blamed: Settings → Reading → Search Engine Visibility. When "Discourage search engines from indexing this site" is checked, WordPress outputs a robots meta tag on every page. A staging copy restored into production can carry that setting with it, and the symptom looks like an indexing collapse rather than a checkbox.
 
-location ~ \.php$ {
-    include fastcgi_params;
-    fastcgi_pass unix:/var/run/php/php8.2-fpm.sock;
-    fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
-}
-```
+The Maison build sidesteps one class of head conflict by keeping its native Gutenberg block dependency-free. The `novan/collection-card` block uses `block.json` API v3 and an editor script built on the `wp.*` globals, with a save view that emits static markup. No build step, no bundled framework, and no runtime script needed to produce the content a crawler reads.
 
-If `$args` is omitted from `/index.php?$args`, internal query parameters (including search queries and pagination parameters) will <Mark>silently fail to reach WordPress</Mark>, causing unpredictable redirects or empty archives.
+## Assets and response weight
 
-### The Rewrite Rule Option Bloat
-WordPress stores compiled regex patterns for URL routing in a single database record: the `rewrite_rules` option inside the `wp_options` table.
-* When custom post types or taxonomy plugins are added, they register rewrite rules via `add_rewrite_rule()`.
-* If a plugin registers poorly constructed regular expressions with broad wildcards, it can accidentally intercept standard article URLs and route them to custom handlers, triggering unexpected 404 errors.
+The image pipeline in the case study is concrete. Seven generated PNGs were converted to WebP, taking the asset folder from roughly 29 MB to about 500 KB. Images carry explicit `width` and `height` so late arrival does not shift layout; below-the-fold images are lazy-loaded with `decoding="async"`, while the hero uses `fetchpriority="high"`. CSS and JS versions are derived from `filemtime()` so a changed file busts its cache without a manual version bump.
 
-**Diagnostic Fix:** If permalinks behave unexpectedly following a deployment, navigate to **Settings > Permalinks** and click **Save Changes**. This forces WordPress to flush and regenerate the `rewrite_rules` array in the database.
+These are crawler-relevant choices, not just lab metrics. A smaller transfer reduces the time before bytes arrive, reserved dimensions prevent layout shift, and deterministic cache busting prevents a crawler from holding an old stylesheet while the HTML has changed. None of it guarantees indexing, and it does not replace measurement; it removes a set of avoidable failure modes in the response. The broader [performance path from DNS to browser](/articles/web-performance-from-dns-to-browser-find-the-slow-layer) puts this layer in context.
 
----
+## REST routes and accessible markup
 
-## 3. The `wp_head()` Battleground: Canonical and Meta Tag Conflicts
+Maison registers custom REST endpoints at `/wp-json/novan/v1/collections` and `/site`. Exposing structured data through the API is useful in its own right, but the relevant SEO point is separation: content rendered into HTML does not depend on a client-side call to those endpoints. A crawler reading the article or product page gets the text in the document, not in a JSON response it may never request.
 
-In standard WordPress themes, all document `<head>` elements are generated dynamically when the template executes `<?php wp_head(); ?>`.
+Accessibility was treated as a constraint from the first file, with WCAG 2.2 Level AA as the target. The theme includes a skip link, semantic landmarks, a correct heading order, `:focus-visible` outlines that adapt on dark sections, `aria-expanded` and `aria-controls` on menu and search toggles, Escape closing overlays with focus returned to the trigger, a labelled carousel region, hidden decorative SVGs, alt text on informative images, interactive targets of at least 44 px, and `prefers-reduced-motion` disabling scroll reveals and parallax.
 
-Multiple plugins (e.g., an SEO suite, an e-commerce extension, and an analytics plugin) hook their own callback functions into this single action hook:
+There is a technical SEO overlap here that is rarely stated plainly. A crawler reads the same heading structure and link text that assistive technology uses. A page whose navigation is a set of unlabelled icons may render, but it gives both audiences less to work with. Building the semantics once is cheaper than retrofitting them for two separate reviews.
 
-```text
-Action Hook wp_head() Execution Order
-├── Hook 1 (Priority 1): Theme outputs hardcoded <title> tag
-├── Hook 2 (Priority 10): SEO Plugin outputs <link rel="canonical" href="..." />
-├── Hook 3 (Priority 20): E-commerce Plugin outputs duplicate <meta name="robots" ... />
-└── Result: HTML contains conflicting signals that confuse search engine crawlers!
-```
+## A diagnostic order that follows the stack
 
-### Common SEO Hook Conflicts:
-1. **Duplicate Canonical Tags:** A custom theme manually prints `<link rel="canonical">` inside `header.php` while an active SEO plugin also outputs one via `wp_head()`. Search engines receiving two conflicting canonical URLs may ignore both signals. Learn how Google evaluates canonical tags in [Canonical Tags and Duplicate URLs: Signals, Not Commands](/articles/canonical-tags-and-duplicate-urls-signals-not-commands).
-2. **Hidden `noindex` Directives:** Check the core WordPress setting under **Settings > Reading > Search Engine Visibility**. If "Discourage search engines from indexing this site" is checked, WordPress injects `<meta name="robots" content="noindex,nofollow">` across every single page.
+When a WordPress URL misbehaves, work from the outside in:
 
----
+1. **Inspect the raw response.** `curl -I` shows status, redirects and headers without a browser's corrections.
+2. **Check routing and rewrites.** Confirm the server passes query arguments, then regenerate rewrite rules if a new post type or taxonomy was introduced.
+3. **Read the rendered HTML.** Look for duplicate canonicals, a stray `noindex`, and whether main text is present without JavaScript.
+4. **Profile on staging.** Query Monitor can isolate slow queries and show which callbacks are attached to `wp_head()`. Enable file logging with `WP_DEBUG_LOG` and `WP_DEBUG_DISPLAY` set to false.
+5. **Reproduce with a clean theme.** Deactivate plugins one at a time on staging, while watching the specific failing URI, rather than interrupting production visitors.
 
-## 4. Database Queries and TTFB Bottlenecks
+This order follows the layers that produce the response, which is why it narrows the cause faster than a plugin-by-plugin guess.
 
-A frequent cause of crawler throttling on WordPress sites is high Time to First Byte (TTFB). When Googlebot encounters server response times exceeding 1,000ms, it <Mark>scales down crawl velocity</Mark>.
+## Where the case study stops
 
-<KeyFigures items={[
-  { value: "1,000ms", label: "server response time at which Googlebot scales down crawl velocity", source: "Google" },
-]} />
+Maison is a portfolio piece, not a client engagement. It demonstrates that each requirement — bespoke templates, blocks, accessibility, REST endpoints, WebP assets — maps to a concrete file and a live Playground demo. It does not prove production-scale traffic, a migration under load, or the outcome of an indexing investigation on a live site. Those would need different evidence.
 
-### Root Cause 1: Bloated `autoload` Options
-On every single web request, WordPress executes this database query before processing plugins:
-
-```sql
-SELECT option_name, option_value FROM wp_options WHERE autoload = 'yes';
-```
-
-<Trap>
-If poorly coded plugins store transient caches, error logs, or massive serialized arrays with `autoload = 'yes'`, this single query can load 20MB+ of data into PHP memory on every execution, causing severe CPU spikes.
-</Trap>
-
-**Inspection Query:**
-```sql
-SELECT SUM(LENGTH(option_value)) / 1024 / 1024 AS autoload_size_mb
-FROM wp_options
-WHERE autoload = 'yes';
-```
-If the result exceeds 1.5MB, query the largest individual options and update non-essential records to `autoload = 'no'`.
-
-### Root Cause 2: Missing Object Cache
-By default, WordPress queries MySQL on every request. Implementing an in-memory object cache (Redis or Memcached) caches SQL query results in RAM:
-* Repeated calls to `get_option()` or taxonomy lookups resolve in sub-millisecond memory fetches rather than disk-bound SQL executions.
-* Typical TTFB drops from 600ms–1,200ms down to sub-150ms.
-
----
-
-## 5. Systematic Troubleshooting Workflow
-
-When troubleshooting a WordPress technical SEO defect, follow this four-step diagnostic procedure instead of disabling production plugins:
-
-```text
-WordPress Triage Procedure
-1. Inspect Raw HTML Source ──► Check for duplicate tags, hardcoded themes, or bad headers
-              │
-              ▼
-2. Review WP_DEBUG_LOG     ──► Look for fatal PHP errors or unhandled database exceptions
-              │
-              ▼
-3. Profile with Query Monitor ──► Isolate slow database queries and hook execution priorities
-              │
-              ▼
-4. Test on Clean Staging   ──► Replicate with default Twenty Twenty-Four theme
-```
-
-1. **Inspect Raw HTML:** Use `curl -IL https://example.com/page` to inspect HTTP response headers and ensure no caching plugin is serving stale 301 redirects.
-2. **Enable Debug Logging:** In `wp-config.php`, configure file-based logging without exposing errors to users:
-   ```php
-   define( 'WP_DEBUG', true );
-   define( 'WP_DEBUG_LOG', true );
-   define( 'WP_DEBUG_DISPLAY', false );
-   ```
-3. **Use Query Monitor on Staging:** The developer plugin **Query Monitor** breaks down total database queries, identifies duplicate queries, lists hook priorities registered to `wp_head()`, and profiles memory usage per plugin.
-4. **Isolate Plugin Conflicts on Staging:** Reproduce the issue on a non-production staging environment. Deactivate plugins one by one while monitoring the specific failing URI, rather than disrupting production visitors.
-
----
-
-## Summary and Key Takeaways
-
-WordPress is an extensible web application framework. Treating it as a black box leads to fragile configurations and recurring crawl errors.
-
-* **Map the Lifecycle:** Understand the path from web server rewrite rules (`try_files`) to template generation (`wp_head`).
-* **Manage Rewrite Rules:** Flush permalinks when adding custom post types or resolving 404 archive errors.
-* **Audit Document Head Hooks:** Verify that your theme and plugins do not inject conflicting canonical or meta robots directives.
-* **Eliminate Database TTFB Latency:** Audit autoloaded options in `wp_options` and deploy Redis object caching to maintain rapid crawler response times.
-
-To understand how web server architectures influence crawling performance, read [Web Performance from DNS to Browser: Find the Slow Layer](/articles/web-performance-from-dns-to-browser-find-the-slow-layer).
-
-## A worked example
-
-The following is hypothetical and illustrative. A content site reports two symptoms: paginated archive URLs returning 404 after a plugin update, and a Time to First Byte that climbs past 1,000ms so crawl velocity drops. First, isolate the web server rewrite tier: inspect the raw status code with curl and confirm the Nginx location block preserves query arguments, since a missing $args silently drops pagination parameters and produces 404s; consult RFC 9110 for what the status code actually means. Second, inspect the wp_head tier in the raw HTML for duplicate canonical tags or a stray noindex, because conflicting head signals are <Mark>a hook conflict, not a routing fault</Mark>. Third, profile the database tier using Query Monitor on staging to size autoloaded options in wp_options before blaming a slow query. The bounded outcome is a single controlled reproduction on staging: flush permalinks, reconcile the head hooks, and trim autoloaded options, then recheck. Note that the DevTools network panel shows what the browser sees and Google's crawler documentation describes rendering as a separate queue, so the verification must confirm what the crawler receives, not only what a local browser renders.
-
-## A counterargument
-
-The tiered model turns vague symptoms into locatable faults, but it assumes every anomaly is deterministic and reproducible inside the stack described here. The sources it leans on point outward: Google's crawler documentation covers rendering and indexing as processes outside a site owner's control, and the DevTools network panel reports what the browser sees, not what a search engine's render queue does with the response.
-
-<PullQuote>
-A slow TTFB treated as a database fault can equally be a crawl-velocity decision on Google's side, since the 1,000ms threshold is a policy of the consumer, not the server.
-</PullQuote>
-
-The dismissal of plugin-by-plugin disabling is not always fair either, since bugs that surface only under a specific plugin combination are exactly what a clean staging run with the default theme will miss.
+What it does support is a narrower claim: the WordPress request path is inspectable. Permalinks are rules you can flush, templates are files you can name, head tags are callbacks you can list, and response weight is an asset pipeline you can measure.
 
 ## References & Further Reading
 
-- R. Fielding, M. Nottingham, and J. Reschke, 2022. [HTTP Semantics (RFC 9110)](https://www.rfc-editor.org/rfc/rfc9110) — The normative definition of HTTP methods, status codes, and headers.
-- Google, 2026. [Google Crawler (User Agent) Overview](https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers?hl=en) — How Google discovers, crawls, renders, and indexes pages.
-- Chrome DevTools, 2026. [Inspect network activity | Chrome DevTools](https://developer.chrome.com/docs/devtools/network?hl=en) — The reference for the panel most of the diagnostic recipes use.
+- WordPress Developer Resources, [Template hierarchy](https://developer.wordpress.org/themes/basics/template-hierarchy/) — how a query selects `single.php`, `category.php` and the other templates used in the theme.
+- WordPress Developer Resources, [Rewrite API](https://developer.wordpress.org/apis/rewrite/) — how rewrite rules are registered, stored and flushed.
+- WooCommerce, [Template structure and overrides](https://woocommerce.com/document/template-structure/) — the plugin templates kept intact in the shop and product views.
+- MDN Web Docs, [Image file type: WebP](https://developer.mozilla.org/en-US/docs/Web/Media/Formats/Image_types#webp) — the format used for the asset conversion described above.
+- WordPress Developer Resources, [REST API handbook](https://developer.wordpress.org/rest-api/) — routes, namespaces and the basis for the custom endpoints in the theme.

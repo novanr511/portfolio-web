@@ -1,126 +1,79 @@
 ---
 title: "Computer Vision Basics: CNNs, Transfer Learning, and Object Detection"
-description: "Vision models learn spatial hierarchies. Read what each architecture changed, and why transfer learning is the default rather than the exception."
-date: 2026-11-16
+description: "ConvNets build spatial hierarchies; residual connections made depth trainable. See how detection and transfer learning changed, and what the numbers do not prove."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Computer Vision
-  - Deep Learning
-  - CNN
-  - Object Detection
+  - Machine Learning
+  - Evaluation
 ---
 
-<Lead>
-Computer vision converts pixels into representations a model can use. The field's history is a sequence of answers to a specific question: how do you build a representation that is useful across an image, robust to where an object appears, and cheap enough to train? The architectures people memorise are <Mark>solutions to that problem, not arbitrary milestones</Mark>.
-</Lead>
+Computer vision converts pixels into representations a model can use. The field's history is a sequence of answers to one constraint: how do you build a representation that works across an image, stays robust to where an object appears, and is cheap enough to train? The architectures people memorise are solutions to that problem, not arbitrary milestones.
 
-**Direct answer:** Convolutional neural networks learn spatial filters that build a hierarchy — edges, textures, parts, objects — while sharing weights across an image. ResNet made very deep networks trainable through residual connections; Faster R-CNN and YOLO represent the two-stage and single-stage approaches to detection; Focal Loss addressed the class imbalance that held single-stage methods back; and Vision Transformers replaced convolution with attention over image patches. <Mark>Transfer learning is the default</Mark> because pretrained features transfer well to new tasks with limited data, which is the situation most practitioners actually face.
+The author did not run any computer-vision experiment for this article. No model was trained, no latency or accuracy was measured, and no benchmark was reproduced locally. Every result quoted below is attributed to a cited paper, and every figure in the worked example is labelled ASSUMED or DERIVED. The aim is to explain the mechanism and the boundary of the evidence, not to add another unverifiable number to the literature.
 
-<Figure src="/images/articles/inline/computer-vision-basics-cnns-transfer-learning-and-object-detection-1.png" alt="A four-step flow: learn local filters, build a spatial hierarchy, detect objects, then transfer pretrained features." caption="Conceptual: optimisation, not expressiveness, was the constraint. Transfer learning is the default because pretrained features transfer to new tasks with limited data." />
+## Why does convolution work at all?
 
-## Why convolution works
+Convolution replaces a fully connected layer's independent treatment of every pixel with a small filter that slides across the image. Local connectivity matches the locality of visual features, weight sharing keeps the parameter count independent of image size, and stacked layers with pooling build a hierarchy from edges to textures to parts to objects.
 
-<Trap>
-A fully connected layer applied to an image treats every pixel as an independent input, which destroys spatial structure and produces an unmanageable number of parameters.
-</Trap>
+A filter produces a response at each location, and the same weights are reused everywhere, so a pattern learned in one corner is recognised in another without a separate parameter for each position. That reuse is what keeps the model tractable as images grow. Pooling reduces spatial dimensions and gives a degree of translation invariance: moving an object slightly changes the pooled representation less than it changes the raw pixels. It also enlarges the receptive field of later layers, so each unit sees more of the input. The point is architectural economy. Convolution encodes assumptions about images that a fully connected layer has to learn from data, and those assumptions are what make small datasets usable.
 
-Convolution addresses both problems.
+## What did residual connections actually fix?
 
-A filter — a small window of weights — slides across the image and produces a response at each location. Three properties follow:
+Residual connections made very deep networks trainable by letting a block learn a modification of its input rather than a full transformation. He and colleagues showed that networks with 50 to 152 layers could be trained effectively. The lesson is that optimisation, not expressiveness, was the binding constraint: a deeper network could represent more but was hard to train.
 
-**Local connectivity.** Each output depends on a small region, which matches the structure of visual features: an edge is a local phenomenon.
+The shortcut gives the identity mapping a direct path, so an extra layer can contribute nothing without damaging the signal. Adding depth therefore stops degrading accuracy, which was the failure mode the paper addressed. The 50-to-152 figure is quoted from [Deep Residual Learning for Image Recognition](https://openaccess.thecvf.com/content_cvpr_2016/html/He_Deep_Residual_Learning_CVPR_2016_paper.html); it is not reproduced or measured here. The generalisation worth keeping is narrow. When depth stops helping, suspect the gradient path and the training objective before concluding that the architecture lacks capacity — a different answer from adding parameters.
 
-**Weight sharing.** The same filter is applied everywhere, so a pattern learned in one part of an image is recognised in another, and the parameter count does not grow with image size.
+## How do two-stage and single-stage detectors differ?
 
-**Hierarchical composition.** Stacking layers with pooling builds increasingly abstract features. Early layers respond to edges and textures, middle layers to parts, and later layers to objects. This is the spatial hierarchy the literature describes, and it is why depth matters.
+Classification assigns one label to an image; detection finds multiple objects, localises them with boxes, and classifies each. Two-stage detectors such as Faster R-CNN first propose regions, then classify and refine them. Single-stage detectors such as YOLO predict boxes and classes in one pass, trading some localisation accuracy for speed.
 
-Pooling reduces spatial dimensions and provides a degree of translation invariance — moving an object slightly changes the pooled representation less than it changes the raw pixels. It also increases the receptive field of later layers, so each unit sees more of the input.
+Faster R-CNN made the proposal stage learned rather than hand-designed through a region proposal network, improving both speed and accuracy at the cost of two passes over the image ([Faster R-CNN](https://proceedings.neurips.cc/paper_files/paper/2015/hash/14bfa6bb14875e45bba028a21ed38046-Abstract.html)). YOLO reframed detection as a single regression problem, giving up localisation accuracy for real-time speed, which made detection practical on video and embedded devices ([You Only Look Once](https://openaccess.thecvf.com/content_cvpr_2016/html/Redmon_You_Only_Look_CVPR_2016_paper.html)). Focal Loss then changed the comparison. Most candidate locations are easy negatives that dominate the training loss, and down-weighting them let a single-stage detector match two-stage accuracy while keeping its speed advantage ([Focal Loss for Dense Object Detection](https://openaccess.thecvf.com/content_iccv_2017/html/Lin_Focal_Loss_for_ICCV_2017_paper.html)). The bottleneck was the training objective, not the architecture.
 
-## What ResNet changed
+## What did transformers and scaling change in vision?
 
-Depth helps until it does not: adding layers beyond a point makes training harder, with accuracy degrading rather than improving. He et al.'s solution was the residual connection — a shortcut that lets a layer block learn a modification of its input rather than a complete transformation of it. Their paper, "Deep Residual Learning for Image Recognition", demonstrated that networks with 50 to 152 layers could be trained effectively, which is the structural claim behind the familiar depth numbers.
+Vision transformers treated an image as a sequence of patches and applied attention, dispensing with convolution entirely. Attention makes fewer assumptions than convolution, which helps at scale but needs more data. DETR applied the same idea to detection with set prediction and bipartite matching, removing non-maximum suppression.
 
-<KeyPoint>
-The general lesson is that optimisation, not expressiveness, was the constraint.
-</KeyPoint>
+Dosovitskiy and colleagues showed that attention-based models could match or exceed convolutional ones given enough data ([An Image is Worth 16x16 Words](https://arxiv.org/abs/2010.11929)). Carion and colleagues removed the non-maximum suppression step that had been a fixture of detection pipelines ([End-to-End Object Detection with Transformers](https://arxiv.org/abs/2005.12872)). The field has not simply replaced convolution: convolution's inductive bias helps when data is limited, and hybrid designs remain common. EfficientNet makes the same point from a different direction, attributing gains to compound scaling of depth, width, and resolution rather than to any one architectural idea ([EfficientNet](https://arxiv.org/abs/1905.11946)). Attention is another tool in the set, not a universal replacement, and the data condition attached to the result matters as much as the result.
 
-A deeper network could represent more; it was simply hard to train until the architecture made the identity mapping easy to learn.
+## Why is transfer learning the default?
 
-<KeyFigures items={[
-  { value: "50 to 152", label: "layers that could be trained effectively with residual connections", source: "He et al., 2016 (Deep Residual Learning for Image Recognition)" },
-]} />
+Training a vision model from scratch needs a large labelled dataset and substantial compute, which most projects lack. Transfer learning starts from weights pretrained on a large dataset and adapts the final layers, because early layers learn general features that carry across tasks. It is the default because it is the honest response to limited data.
 
-## Detection is a different problem
+Three decisions dominate the practice. With a small target dataset, freeze the backbone and train only a new head to reduce overfitting; with more data, unfreeze later layers so they can adapt. Use a smaller learning rate for the backbone than for the new head, because pretrained weights are useful and should not be destroyed by a large update. Check domain similarity: features learned on natural photographs transfer poorly to medical or satellite imagery when low-level statistics differ, and the more distant the domain, the more fine-tuning is required. The honest caveat is that pretrained models inherit the biases and blind spots of their training data. A model pretrained on one population may underperform on another, which is why [model cards](https://arxiv.org/abs/1810.03993) call for evaluation across relevant groups rather than a single aggregate score.
 
-Classification assigns one label to an image. Detection must find multiple objects, localise them with bounding boxes, and classify each. That adds two difficulties: where to look, and how to handle the overwhelming number of background locations that contain no object.
+## How do you choose a detector for a latency budget?
 
-The field split into two approaches:
+Detector choice becomes concrete with a frame-rate budget. A system processing video at 25 frames per second has about 40 milliseconds per frame including preprocessing and inference. The question is not which model is most accurate, but which model clears an accuracy floor inside that budget on the actual hardware.
 
-**Two-stage detectors**, exemplified by Faster R-CNN, first propose candidate regions and then classify and refine them. Ren et al.'s "Faster R-CNN" introduced a region proposal network that made the proposal stage learned rather than hand-designed, which improved both speed and accuracy. The trade-off is two passes over the image, which costs latency.
+All numbers here are ASSUMED for illustration and DERIVED by simple arithmetic; none was measured by the author. ASSUMED: a 25 frames-per-second stream, a two-stage detector needing more than 40 milliseconds on the available device, and a single-stage model processing a frame in under 20 milliseconds with weaker small-object accuracy. DERIVED: 1/25 second is 40 milliseconds per frame, so the single-stage option leaves at least 20 milliseconds of headroom while the two-stage option misses the budget. These figures describe no specific deployment and no hardware benchmark. Three factors decide the real choice. The size of objects that matter comes first, since small objects suffer most from the coarse grids used by single-stage detectors, so detecting distant pedestrians sets a different accuracy floor from counting pallets. The hardware comes second: speed is a property of model and device together, and a data-centre result says little about an embedded processor. The cost of a missed detection comes third, setting the accuracy floor and determining whether the frame rate can be reduced.
 
-**Single-stage detectors**, of which YOLO is the best-known, predict boxes and classes directly from the image in one pass. Redmon et al.'s "You Only Look Once" reframed detection as a single regression problem, which gave up some localisation accuracy in exchange for real-time speed. The approach made detection practical on video and embedded devices.
+## How should a vision project be evaluated honestly?
 
-For years the trade-off seemed fixed: two-stage methods were more accurate, single-stage methods were faster. Lin et al.'s "Focal Loss for Dense Object Detection" changed that by addressing the class imbalance that hurts single-stage training — most candidate locations are easy negatives, and they dominate the loss. With focal loss, a single-stage detector could match two-stage accuracy while retaining its speed advantage.
+Define the task precisely, since architecture follows from it, then start from a pretrained model and establish a baseline before changing architecture. Inspect failures by category, choose a detector at the required speed-accuracy point rather than by leaderboard rank, check the data against the pretraining domain, and report by subgroup.
 
-<PullQuote>
-The pattern is instructive: the bottleneck was not the architecture but the training objective, and a better loss function changed the comparison.
-</PullQuote>
-
-## Transformers enter vision
-
-Dosovitskiy et al.'s "An Image is Worth 16x16 Words" treated an image as a sequence of patches and applied a transformer to them, dispensing with convolution entirely. The result showed that attention-based models could match or exceed convolutional ones given enough data.
-
-The practical difference is in inductive bias. Convolution assumes locality and translation invariance, which helps when data is limited. Attention makes fewer assumptions and can model long-range relationships, which helps at scale but requires more data to learn the structure that convolution builds in. Carion et al.'s DETR applied a transformer to detection directly, using set prediction with bipartite matching and removing the need for the non-maximum suppression step that had been a fixture of detection pipelines.
-
-The field has not simply replaced convolution; it has expanded the set of tools, with hybrid designs common in practice.
-
-## Transfer learning is the default
-
-Training a vision model from scratch requires a large labelled dataset and substantial compute. Most projects have neither. Transfer learning — starting from weights pretrained on a large dataset and adapting the final layers — is the standard approach because the early layers learn general features that transfer across tasks.
-
-Three decisions matter:
-
-1. **How much of the model to fine-tune.** With a small target dataset, freezing the backbone and training only a new head reduces overfitting. With more data, unfreezing later layers improves adaptation.
-2. **The learning rate.** Pretrained weights are useful and should not be destroyed by a large update; a smaller rate for the backbone than for the new head is standard.
-3. **Domain similarity.** Features learned on natural photographs transfer poorly to medical images or satellite data when the low-level statistics are very different. The more distant the domain, the more fine-tuning is required.
-
-The honest caveat is that <Mark>pretrained models carry the biases and blind spots of their training data</Mark>. A model pretrained on one population may underperform on another, which is why model cards call for evaluation across relevant groups.
-
-## A practical sequence
-
-1. **Define the task precisely** — classification, detection, or segmentation — because the architecture follows from it.
-2. **Start with a pretrained model** and a small fine-tuning setup.
-3. **Establish a baseline** before trying architectural changes.
-4. **Inspect failures by category**, not only the aggregate metric, because errors cluster in specific conditions.
-5. **Choose detector architecture by the speed-accuracy point** the application requires, not by leaderboard rank.
-6. **Check the data distribution** against the pretraining domain and fine-tune accordingly.
-7. **Report performance by relevant subgroup**, following the model-card discipline.
-
-## A worked example of detector selection
-
-The choice between detector families becomes concrete with a latency budget. Suppose a system must process a video stream at 25 frames per second, giving 40 milliseconds per frame including preprocessing and inference.
-
-A two-stage detector such as Faster R-CNN may offer strong localisation accuracy but require more than 40 milliseconds per frame on the available hardware. A single-stage model such as YOLO may process the frame in under 20 milliseconds with somewhat lower accuracy on small objects. Focal Loss narrows the accuracy gap without restoring the two-stage cost, because it improves training rather than adding a stage.
-
-The decision is therefore not "which model is most accurate?" but "which model meets the accuracy floor inside the latency budget?" Three factors decide it:
-
-1. **The size of the objects that matter.** Small objects suffer most from the coarse grids used by single-stage detectors, so an application detecting distant pedestrians has a different accuracy floor from one counting pallets.
-2. **The hardware.** A model's speed is a property of the model and the device together, and a result from a data-centre GPU says little about an embedded processor.
-3. **The cost of a missed detection.** If missing an object is expensive, accuracy takes priority and the frame rate may need to be reduced; if the system is advisory, latency may dominate.
-
-The same arithmetic applies to accuracy targets: a reported mean average precision averages across object sizes and conditions, and an application may care much more about one category. Reporting performance by category and by object size is more informative than a single number, and it is the vision equivalent of the model-card discipline.
+1. **Define the task.** Classification, detection, or segmentation — the architecture follows from the answer.
+2. **Start pretrained.** Begin with a small fine-tuning setup before reaching for a new backbone.
+3. **Establish a baseline.** Measure the simple option before crediting added complexity.
+4. **Inspect failures by category.** Errors cluster in specific conditions that an aggregate metric hides.
+5. **Choose by the operating point.** Speed and accuracy are properties of a model on a device, not a leaderboard rank.
+6. **Check the domain.** Compare the data distribution with the pretraining distribution.
+7. **Report by subgroup.** A single mean average precision averages across object sizes and conditions; per-category and per-size reporting is more informative.
 
 For the evaluation framework, see [MLOps](/articles/mlops-from-experiment-to-production-pipeline); for the deployment constraints, see [Edge AI](/articles/edge-ai-model-compression-quantization-and-on-device-inference).
 
-## A counterargument
+## Where does this account of the field go wrong?
 
-A fair objection is that the article tells the field's history too neatly. Each architecture is presented as the rational answer to a stated bottleneck - "optimisation, not expressiveness, was the constraint" - which reads the outcome backwards into the motive. The cited results are more conditional than this allows: Dosovitskiy et al. show attention matching convolution only given enough data, and the article concedes convolution's inductive bias helps when data is limited while ViT needs more. Tan and Le's EfficientNet agrees, attributing gains to scaling depth, width, and resolution rather than any one architectural idea. The worked detector example admits speed is "a property of the model and the device together", then quotes millisecond figures as if stable.
+A fair objection is that the history is told too neatly, reading motive backwards from outcome. Sources are more conditional than the story allows: attention matched convolution only given enough data, convolution's inductive bias helps when data is limited, and the worked latency figures are assumed, not measured. The field is a set of tools, not a single ladder.
+
+The objection holds. Each architecture is presented as the rational answer to a stated bottleneck, which is a narrative imposed after the fact. The primary sources state their own limits — ViT's data requirement, EfficientNet's compound scaling — and those limits matter more than the ranking the story implies. The worked detector example says speed is a property of model and device together, then uses millisecond figures that are explicitly assumed rather than measured. What survives the objection is practical: know the constraint you are solving for, keep a baseline, and report the evidence by the subgroup and condition that matter. That is a smaller claim than the neat history suggests, and it is one the cited papers support.
 
 ## References & Further Reading
 
-- Kaiming He et al., 2016. [Deep Residual Learning for Image Recognition](https://openaccess.thecvf.com/content_cvpr_2016/html/He_Deep_Residual_Learning_CVPR_2016_paper.html) — Residual connections, the architecture that made very deep CNNs trainable.
-- Shaoqing Ren et al., 2015. [Faster R-CNN: Towards Real-Time Object Detection with Region Proposal Networks](https://proceedings.neurips.cc/paper_files/paper/2015/hash/14bfa6bb14875e45bba028a21ed38046-Abstract.html) — The two-stage detector that introduced region proposal networks.
-- Joseph Redmon et al., 2016. [You Only Look Once: Unified, Real-Time Object Detection](https://openaccess.thecvf.com/content_cvpr_2016/html/Redmon_You_Only_Look_CVPR_2016_paper.html) — The single-stage detector that reframed object detection as a regression problem.
-- Tsung-Yi Lin et al., 2017. [Focal Loss for Dense Object Detection](https://openaccess.thecvf.com/content_iccv_2017/html/Lin_Focal_Loss_for_ICCV_2017_paper.html) — The class-imbalance loss that made single-stage detectors work.
-- Alexey Dosovitskiy et al., 2020. [An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale](https://arxiv.org/abs/2010.11929) — The vision transformer that moved vision models beyond CNNs.
-- Nicolas Carion et al., 2020. [End-to-End Object Detection with Transformers](https://arxiv.org/abs/2005.12872) — Set prediction with bipartite matching, removing the need for non-maximum suppression.
-- Mingxing Tan and Quoc V. Le, 2019. [EfficientNet: Rethinking Model Scaling for Convolutional Neural Networks](https://arxiv.org/abs/1905.11946) — Compound scaling of depth, width, and resolution.
+- Kaiming He et al., 2016. [Deep Residual Learning for Image Recognition](https://openaccess.thecvf.com/content_cvpr_2016/html/He_Deep_Residual_Learning_CVPR_2016_paper.html) — residual connections that made very deep CNNs trainable.
+- Shaoqing Ren et al., 2015. [Faster R-CNN: Towards Real-Time Object Detection with Region Proposal Networks](https://proceedings.neurips.cc/paper_files/paper/2015/hash/14bfa6bb14875e45bba028a21ed38046-Abstract.html) — the learned region-proposal stage.
+- Joseph Redmon et al., 2016. [You Only Look Once: Unified, Real-Time Object Detection](https://openaccess.thecvf.com/content_cvpr_2016/html/Redmon_You_Only_Look_CVPR_2016_paper.html) — detection as a single regression problem.
+- Tsung-Yi Lin et al., 2017. [Focal Loss for Dense Object Detection](https://openaccess.thecvf.com/content_iccv_2017/html/Lin_Focal_Loss_for_ICCV_2017_paper.html) — the class-imbalance loss behind single-stage accuracy.
+- Alexey Dosovitskiy et al., 2020. [An Image is Worth 16x16 Words](https://arxiv.org/abs/2010.11929) — attention over image patches at scale.
+- Nicolas Carion et al., 2020. [End-to-End Object Detection with Transformers](https://arxiv.org/abs/2005.12872) — set prediction without non-maximum suppression.
+- Mingxing Tan and Quoc V. Le, 2019. [EfficientNet](https://arxiv.org/abs/1905.11946) — compound scaling of depth, width, and resolution.

@@ -1,89 +1,86 @@
 ---
 title: "How to Get Agent Observability Right"
-description: "Agent observability is more than logs. Learn what traces record, how they support agent decisions, a worked example, and the limits of visibility into model reasoning."
-date: 2026-11-18
+description: "Agent observability is a record you can inspect, not a dashboard. A real retrieval agent's run registry and checkpoints show what a trace decides — and where it stops."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - AI
-  - Observability
-  - Tracing
-  - Verified
+  - RAG
+  - Evaluation
+  - Machine Learning
 ---
 
-<Lead>
-An agent that works in a demo can fail quietly in production: it chose a wrong tool, looped over a step, or spent tokens without reaching a goal. When that happens, a single output line tells you almost nothing about why. The real problem is <Mark>reconstructing the sequence of decisions and actions that led to a bad outcome</Mark>, so the failure can be diagnosed and the next one prevented.
-</Lead>
+An agent that works in a demo can fail quietly later: it picks a wrong tool, loops on a step, or spends calls without reaching a goal. A single output line says almost nothing about why. The useful question is whether the sequence of decisions and actions can be reconstructed from a record made at the time. This article frames that decision with OpenTelemetry's trace model and Google's SRE guidance on monitoring. The first-hand evidence is a local retrieval agent's run registry and SQLite checkpoints — not a deployed production agent. There is no agent SLO dashboard and no incident log, and no production outcome is claimed.
 
-**Direct answer:** Agent observability means recording the structure of an agent run, not just its final answer. Anthropic's guidance on building effective agents stresses surfacing reasoning and tool use, and OpenTelemetry traces supply the model: a trace is a tree of spans that records each operation with timing, attributes, and status. Together they support diagnosing where an agent went wrong.
+## What does agent observability actually record?
 
-<KeyPoint>
-Making that sequence observable is what turns a black box into a system an engineer can reason about.
-</KeyPoint>
+Agent observability records the structure of a run, not a verdict on it. In OpenTelemetry's model a trace is a tree of spans, each with a name, timing, attributes, events, and a status. Nested spans show which step contained which tool call or model invocation. That structure is what makes a failure a location to inspect.
 
-**Delta:** This article adds a decision framing beyond the sources: it maps trace structure to debugging and evaluation decisions, with claim status explicit.
+The record answers narrow questions: which tool was called and with what arguments, how long the step took, whether it failed and was retried, and where the run's latency accumulated. Those answers come from fields captured at execution time, not from the final answer string. A failure localised to a span is easier to investigate than one inferred from a plausible-looking output. The framing is source-reported; the decision to use it is local.
 
-## The mechanism
+## What agent observability evidence exists here?
 
-The starting point from Anthropic's engineering guidance is that effective agents are built from simple, composable patterns and that their intermediate steps should be visible. A workflow chains steps in a fixed order, while an agent decides which steps to take next. In both cases the system produces a sequence of decisions, tool calls, and results. The practical consequence is that observability is designed in at construction time, by deciding what each step will record before the agent is deployed.
+The first-hand evidence is a retrieval agent built for one research study: a LangGraph question-answering flow with lexical retrieval, a number-audit step, SQLite checkpoints, and a run registry. It was a single-user local tool, never a deployed production agent. No agent SLO dashboard, incident log, or production outcome exists to report.
 
-<Figure src="/images/articles/inline/how-to-get-agent-observability-right-1.png" alt="A nested stack of trace spans: a top-level agent run containing a planning span, a tool-call span with arguments and status, and a model-invocation span." caption="Conceptual: observability gives a failure a location in the span tree." />
+Its retrieval fused BM25 and TF-IDF over project artifacts with reciprocal rank fusion, because the material needed exact matches of file paths and column names. An OpenAI-compatible model with an offline fallback drafted the answer, and a `number_audit` step checked every percentage in the memo against retrieved context. None of that is a production service. It is a bounded artifact whose record can be inspected, which is enough to demonstrate a method and not enough to claim reliability.
 
-OpenTelemetry supplies a concrete structure for that record. A trace follows a single request or operation as it moves through a system, and it is composed of spans. Each span represents a unit of work with a name, a start and end time, attributes, events, and a status. Spans nest into a tree that shows parent-child relationships, so a top-level agent run can contain child spans for planning, for each tool call, and for each model invocation. Context propagation carries the trace identity across those boundaries, which is what keeps a distributed run coherent.
+## What does OpenTelemetry say a trace contains?
 
-Mapped onto an agent, this structure answers specific questions. Which tool was called, with what arguments, and how long did it take? Did a step fail and get retried, and how many times? Where did the run spend its latency and its tokens? Because a span records timing and status, a slow or failing step is visible as a node in the tree rather than hidden inside a single output string. The consequence for debugging is that <Mark>a failure becomes a location to inspect, not a guess about the model's intent</Mark>. A clear location shortens the loop from symptom to cause.
+OpenTelemetry defines a trace as the path one request takes through a system, composed of spans. Each span names a unit of work with a start and end time, attributes, events, and a status. Spans nest into a parent-child tree, and context propagation carries the trace identity across boundaries so a distributed run stays coherent.
 
-The same record supports evaluation. Anthropic's guidance emphasizes testing agents thoroughly and starting with simple patterns before adding complexity. A trace provides the unit of evidence for that testing: a run can be compared against an expected sequence of steps, and a regression can be attributed to a particular span. The broader consequence is that <Mark>observability and evaluation share a substrate</Mark>. Without a structured record, evaluation degrades to checking only the final answer, which misses the wrong-but-plausible path that reached a correct-looking result.
+Mapped onto an agent, the top-level run can hold child spans for planning, for each tool call, and for each model invocation. Attributes carry the arguments and results that make a span useful after the fact. The specification defines how these signals are produced; it does not prescribe which steps deserve spans or how long to keep them. Those choices decide whether the record answers a real debugging question, and they remain local decisions.
 
-## A worked example
+Context propagation is the part that fails quietly in an agent built from asynchronous calls. If the trace identity is lost when a step hands work to a tool or a remote model, the resulting spans appear as disconnected fragments rather than one run. A coherent tree is not a decorative property: without it, the question "which step came before the failure" cannot be answered from the record, however many spans were emitted. That is a design decision made in code, before any agent is run.
 
-The following is hypothetical and illustrative. An agent that answers customer questions began returning slow, inconsistent results. Three checks were applied to its traces. First, the trace tree was inspected for the number of tool-call spans per run, which revealed repeated calls to the same lookup tool. Second, span timing was compared across runs, showing that one retrieval step dominated latency. Third, span status and attributes were checked, which surfaced a tool returning errors that the agent retried without changing its arguments. The outcome was a targeted fix: the lookup was given clearer arguments and a retry cap, and the slow retrieval was cached. Subsequent traces showed fewer spans and lower latency, confirming the change.
+## What do the run registry and checkpoints record?
 
-## Evidence status
+Every run of the local agent was recorded in SQLite: the question asked, the chunks retrieved, the draft, and the audit outcome. Checkpoints let a run resume instead of starting over. A registry made two answers to the same question comparable after an index change. That is reproducibility of the tool's behaviour, not of the research.
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| Effective agents use simple composable patterns and surface intermediate steps | `source-reported` | Anthropic | 2026-11-18 | Agent design guidance is revised |
-| A trace is a tree of spans with timing, attributes and status | `source-reported` | OpenTelemetry | 2026-11-18 | The trace specification changes |
-| Structured traces support debugging and evaluation of agent runs | `inferred` | Derived from the sources | 2026-11-18 | Tooling or evaluation methods change |
+SQLite was chosen because this was a single-user local tool with no service to operate: a file-based store was enough, and the checkpoint table sat beside the registry in the same database. The record supports a specific decision — did a change to retrieval improve the answer to a known question? It does not support a claim that the method was valid. A passing audit says a memo matched its artifacts; it says nothing about whether the comparison was the right one to make.
 
-The first two rows rest on the sources directly: the design guidance from Anthropic and the trace model from OpenTelemetry. The third row is an inference that combines them, since the sources do not state that tracing improves evaluation. Treat it as a testable expectation rather than a settled fact, and revisit each row when the underlying guidance or the trace specification changes.
+## How does a trace support a debugging decision?
 
-## What it cannot do
+A trace supports debugging by turning a symptom into a place to look. Work through the tree: count the tool-call spans, compare timing across steps, and read status and attributes for retries. A repeated lookup with unchanged arguments, or one slow retrieval dominating latency, is then visible as a node rather than a guess.
 
-Observability cannot expose the model's internal reasoning. A span shows that a step ran, how long it took, and what it returned, but not why the model chose that step. Recording a stated rationale is a self-report, not a causal explanation, and it can be wrong or confabulated. The limit matters because the most interesting agent failures are decision failures: the model picked a plausible but wrong action. Trace data localizes those failures without explaining their cause, so the engineer still has to form and test a hypothesis about the decision itself.
+The worked example is hypothetical and every figure is assumed. Suppose an agent answering customer questions became slow and inconsistent. Reading the spans revealed repeated calls to the same lookup, one retrieval step carrying most of the latency, and a tool returning errors that the agent retried without changing arguments. The targeted fix was clearer arguments, a retry cap, and a cache. Later traces showed fewer spans and lower latency. The example shows what a record enables; nothing here was measured.
 
-The hidden cost is volume and noise. A thorough trace of every step, attribute, and tool result can be large, and storing it for every run is expensive. Sampling reduces that cost but also removes the rare failures that observability is meant to catch, which is the paradox at the center of the practice. There is also the cost of instrumentation itself: deciding where spans begin and end, propagating context through asynchronous calls, and maintaining that code as the agent changes. These are engineering costs that appear after the demo works, not before.
+## How does the same record support evaluation?
 
-<Trap>
-A common failure mode is tracing the happy path only.
-</Trap>
+The same spans become the unit of evaluation evidence: a run can be compared against an expected sequence of steps, and a regression attributed to a particular node. Without a structured record, evaluation collapses to checking the final answer, which misses a wrong-but-plausible path that reached a correct-looking result.
 
-If spans are added around successful steps but not around retries, errors, or fallbacks, the trace looks clean while the agent is actually struggling. Another failure is logging too little context in attributes, so a span says a tool was called but not with which arguments, making reconstruction impossible after the fact. A third is treating a trace as a transcript of intent, when it is only a record of operations that happened to execute. Each of these produces a reassuring record that fails exactly when it is needed.
+The local agent's registry made this concrete: the same question asked before and after an index change could be compared on the recorded chunks and the resulting answer. That is trajectory evaluation, not an accuracy score. A green check still means only that numbers in a memo were found in retrieved artifacts. For how the agent was assessed, see [Agent Evaluation Examples](/articles/agent-evaluation-examples); for the trade-offs behind the design, see [Agent Observability Trade-Offs](/articles/agent-observability-trade-offs).
 
-The boundary is that observability is diagnostic, not preventive. It tells you what happened after a failure, not how to stop the next one. Preventing bad agent behavior requires the design controls that Anthropic describes: clear tool definitions, narrow scope, and human review for consequential actions. Traces feed those controls by showing which boundaries were crossed, but they do not enforce them. Confusing visibility with control leaves a system that is well understood and still unsafe, which is a poor trade in any production setting that touches real users or money.
+## What can a trace not tell you?
 
-Finally, the instrumentation needs review as the agent evolves. New tools, new orchestration patterns, and new model versions change which spans matter and which attributes are worth keeping. A trace schema that was adequate for a single tool call may be useless for a multi-step orchestration with branching and parallel work. The discipline is to revisit what is recorded whenever the agent's structure changes, and to confirm that the spans still answer the questions that debugging and evaluation actually ask, rather than accumulating fields that no one reads.
+A trace cannot expose the model's internal reasoning. A span shows that a step ran, how long it took, and what it returned, but not why that step was chosen. A recorded rationale is a self-report, not a causal explanation, and it can be confabulated. Trace data localises a decision failure without explaining its cause.
 
-<PullQuote>
-The counterargument that full tracing is worth any cost is fair for low-volume, high-consequence agents and incomplete for high-volume ones.
-</PullQuote>
+That boundary matters because the interesting agent failures are decision failures: a plausible but wrong tool, a loop, a stop too early. The engineer still has to form and test a hypothesis about the decision itself. Observability is diagnostic, not preventive. It reports what happened after the fact; stopping the next failure needs design controls such as narrow tool scope and human review at consequential steps. Visibility is not control, and a well-understood agent can still be unsafe.
 
-It ignores storage expense and the risk that sampling removes the very failures the trace was meant to reveal.
+The temptation is to close this gap by recording the model's stated rationale as another attribute. That produces a plausible narrative attached to the span, but a narrative generated by the same model that made the decision is weak evidence about the cause. It is useful as a clue to test, not as an explanation to accept. A trace schema should keep such a field only if someone can say what observation would falsify it; otherwise it adds volume and the appearance of understanding.
 
-## A decision test
+## What do volume and sampling decide?
 
-1. Map the agent's steps and decide which of them become spans.
-2. Record timing, status, and the arguments that matter for each tool call.
-3. Include retries, errors, and fallbacks in the trace, not only successes.
-4. Establish context propagation across asynchronous and cross-service boundaries.
-5. Check that a failure can be localized to a span from the record alone.
-6. Choose a sampling policy that preserves rare failures within the budget.
-7. Review the trace schema whenever the tools or orchestration change.
+Volume and sampling decide which failures survive into the record, not how much insight it contains. A thorough trace of every step and attribute is large and expensive to retain. Sampling cuts that cost but can drop the rare failure that justified tracing. Set the budget first, then check that the important cases remain.
 
-The test treats a trace as evidence for a decision: can an engineer locate and diagnose a failure, and can an evaluation compare runs against an expectation? Steps that do not serve those questions add cost without insight, and should be dropped before they become permanent overhead.
+The arithmetic is assumed, not observed. Suppose 1,000 runs a day at about 50 spans each, roughly 50,000 spans; a 10% sample keeps about 5,000. If a failure mode appears in 1% of runs, about 10 runs contain it, and a uniform 10% sample retains roughly one. That is a reason to prefer targeted retention for error and retry spans over uniform sampling. None of these numbers came from the local agent; they show the shape of the decision only.
 
-For further reading, see [AI Risk Assessment: A Pre-Deployment Checklist](/articles/ai-risk-assessment-a-pre-deployment-checklist).
+## How do you decide what to instrument, and where does the record stop?
+
+Instrument the steps whose absence would leave a real question unanswered, then confirm a failure can be localised from the record alone. Include retries and errors, record the arguments that matter, and revisit the schema when tools or orchestration change. On this site the record stops at a local agent: no production deployment, no SLO.
+
+1. Map the agent's steps and decide which become spans.
+2. Record timing, status, and arguments for each tool call.
+3. Include retries, errors, and fallbacks, not only successes.
+4. Establish context propagation across asynchronous boundaries.
+5. Check that a failure can be localised from the record alone.
+6. Choose sampling that preserves rare failures within budget.
+7. Review the schema when the tools change.
+
+The discipline is to keep fields that answer questions and drop those that merely accumulate. For the retrieval design behind this agent, see [RAG Explained](/articles/rag-explained).
 
 ## References & Further Reading
 
-- Anthropic, 2026. [Building effective AI agents](https://www.anthropic.com/engineering/building-effective-agents) — Guidance on agent design including checkpoints and human oversight.
-- OpenTelemetry, 2026. [Traces | OpenTelemetry](https://opentelemetry.io/docs/concepts/signals/traces/) — Primary documentation on distributed traces, spans and context propagation.
+- OpenTelemetry, 2026. [Traces | OpenTelemetry](https://opentelemetry.io/docs/concepts/signals/traces/) — traces, spans, parent-child trees and context propagation.
+- OpenTelemetry, 2026. [Spans | OpenTelemetry Specification](https://opentelemetry.io/docs/specs/otel/trace/api/) — normative span fields, status, attributes and events.
+- OpenTelemetry, 2026. [Log Data Model](https://opentelemetry.io/docs/specs/otel/logs/data-model/) — trace and span identifiers that join a log record to a run.
+- Google, 2016. [Monitoring Distributed Systems, Site Reliability Engineering (Ch. 6)](https://sre.google/sre-book/monitoring-distributed-systems/) — telemetry should answer a question, not accumulate by default.
+- Google, 2016. [Service Level Objectives, Site Reliability Engineering](https://sre.google/sre-book/service-level-objectives/) — why a signal needs a target, an owner and a decision to act.

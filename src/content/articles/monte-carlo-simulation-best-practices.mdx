@@ -1,93 +1,63 @@
 ---
 title: "Monte Carlo Simulation Best Practices"
-description: "A simulation can look precise while its inputs are wrong. Read how to specify distributions, seed a reproducible run, and report results with their limits."
-date: 2026-11-18
+description: "Ground input distributions, state dependence, seed the run, check convergence, and report ranges with the assumptions that produced them."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Statistics
-  - Simulation
-  - Finance
-  - Verified
+  - Machine Learning
+  - Evaluation
 ---
 
-<Lead>
-Monte Carlo simulation is often treated as a way to produce an authoritative-looking range from a spreadsheet. The real problem is that it will generate thousands of plausible-looking paths from a model whose inputs were never examined, and the resulting fan chart can look more certain than the evidence supports. The method <Mark>amplifies the quality of its assumptions rather than compensating for weak ones</Mark>.
-</Lead>
+> **Educational only.** This article explains modelling concepts and figures reported by public case studies. It is not investment advice and contains no buy, sell, or hold recommendation. It names no security to act on and reports no author positions, client money, returns, PnL, Sharpe ratio, or achieved performance. The Bitcoin figures are reported by that study, are descriptive, and carry no claim of tradability.
 
-**Direct answer:** A Monte Carlo simulation is a computation that repeatedly samples from specified input distributions to build a distribution of outcomes, so its value lies in representing uncertainty rather than in predicting a single future. Its reliability is bounded by the input distributions, the dependence between them, and the convergence of the sampling, not by the number of paths alone. Use it when many uncertain inputs interact and a distribution informs a decision; ground every input in data and label the output as conditional on those assumptions.
+A Monte Carlo simulation turns specified input distributions into a distribution of outcomes. Its credibility is set upstream, by the quality of those inputs and the dependence between them, not by the number of paths drawn. A fan chart can look precise while encoding guesses. The discipline is to trace every distribution to a dated source, state how inputs move together, make the sampling reproducible, and report the range beside the assumptions that produced it.
 
-**Delta:** This article adds a design discipline beyond the sources: it maps input-distribution choices and convergence checks to the specific decision of whether a simulated range can be used, with claim status made explicit.
+## What are Monte Carlo simulation best practices?
 
-<KeyPoint>
-A simulation earns trust through its design, not through its volume of output.
-</KeyPoint>
+The core practices are: source every input distribution, specify dependence rather than assume independence, record a seed, check that percentiles stabilise, and report ranges with their assumptions. Each step is a precondition for reading the output. Skip one and the numbers still appear, but no longer describe a decision you can defend to someone who did not build the model.
 
-## The mechanism
+The [Monte Carlo method](https://en.wikipedia.org/wiki/Monte_Carlo_method) is defined as a class of computational algorithms that rely on repeated random sampling to obtain numerical results. That definition explains both the appeal and the obligation. The method returns a distribution and the frequency of each outcome instead of a single number. It does not discover structure in the data; it propagates whatever structure the analyst encodes. A model with weak inputs will reproduce that weakness more precisely as paths increase. This is why the work happens before the run: choose distributions that can be defended, describe the relationships between them, then sample. For a worked account of when a simulation earns its complexity, see [Scenario Analysis and Monte Carlo: When to Use Each](/articles/scenario-analysis-and-monte-carlo-when-to-use-each).
 
-The Wikipedia entry defines the Monte Carlo method as a broad class of computational algorithms that rely on repeated random sampling to obtain numerical results, using randomness to solve problems that may be deterministic in principle. The practical consequence is a shift in what a model is asked to deliver: instead of one number, it returns a distribution of possible outcomes and the frequency with which each occurs. That shift is useful only when the model generating the randomness is itself defensible. The method does not discover structure in the data; it propagates whatever structure the analyst encodes, so <Mark>the quality of the design sits entirely upstream of the computation</Mark>.
+## Which input distributions deserve the most scrutiny?
 
-<Figure src="/images/articles/inline/monte-carlo-simulation-best-practices-1.png" alt="A five-step flow: ground input distributions, specify dependence, seed and sample paths, check convergence, then report ranges with assumptions." caption="Conceptual: quality is set upstream by inputs and dependence; paths only reduce sampling noise." />
+The inputs that dominate the output deserve the most scrutiny, especially those in the tails and those that move with other inputs. Rank them before adding detail: if one driver explains most of the spread, a distribution over eight others is decoration. Each surviving distribution should carry a source, a date, and a stated reason for its shape.
 
-The same source notes that Monte Carlo methods are especially useful for systems with significant uncertainty in inputs and many coupled degrees of freedom. That is both the main advantage and the main obligation. If a valuation has several uncertain drivers, each must be described by a distribution, and the relationships between them must be specified. Assuming independence where the real drivers move together produces a range that is too narrow exactly when it matters most. Damodaran's valuation work is a useful discipline here: he grounds probability assessments in fundamentals and observed data rather than arbitrary guesses, and treats the resulting distribution as a statement about risk under stated assumptions.
+A dated example comes from a public Bitcoin study. Its 12-month path forecast used 300 Monte Carlo paths with a 30-day block bootstrap of log returns, refitting before each of 24 origins. The block bootstrap preserves some dependence between consecutive observations that independent daily draws would destroy; that choice is an assumption, not a default setting. The study reported directional accuracy between 30% and 65% and probability bias between −0.32 and +0.01 percentage points. Those are source-reported figures from the [walk-forward case study](/projects/btc-monthly-ml) dated 18 November 2026, not figures measured here. The wider result is the warning: at day 25 a model reached 92.5% accuracy while a zero-parameter sign rule reached 94.0%, with a Holm-adjusted p-value of 1.0 and no tradability claim. A precise range said little about a decision. The full outputs are in the [public reproduction package](https://github.com/novanr511/btc-monthly-close-prediction), and Holm's correction is documented in the [statsmodels reference](https://www.statsmodels.org/stable/generated/statsmodels.stats.multitest.multipletests.html).
 
-Convergence is the third design constraint. Monte Carlo error falls roughly with the square root of the number of draws, so increasing paths from ten thousand to a hundred thousand reduces sampling noise by about a third, not by a factor of ten. More paths therefore buy precision, not correctness. A model with a misspecified input distribution will simply reproduce its mistake more precisely. This is why the seed and the sampling scheme should be documented: a result that cannot be reproduced cannot be checked, and an unreproducible range should not inform a decision.
+## How do you check convergence without fooling yourself?
 
-The practical reading rule follows from these constraints. Report percentiles and ranges with the assumptions that generated them, not just an expected value. Treat the centre of the distribution as a model output, not a forecast handed down by nature. Where probabilities feed a decision with asymmetric costs, check the implied probability against observed frequencies first. The output of a simulation is a disciplined way of saying that, given these inputs and this dependence structure, these outcomes occur with these frequencies; it is not a claim about what will happen.
+Convergence means the reported percentiles stop moving materially as paths increase or the seed changes. Monte Carlo error falls roughly with the square root of the number of draws, so going from ten thousand to a hundred thousand paths cuts sampling noise by about a third, not by a factor of ten. That buys precision, not correctness.
 
-## A worked example
+Check convergence by running the model under several seeds and comparing the percentiles that feed the decision. A stable result narrows one failure mode: sampling noise. It says nothing about whether the input distributions were right. A separate build log makes the distinction concrete. The [RAG research agent](/projects/rag-research-agent) includes a `number_audit` that extracts numeric claims from a generated memo and checks each against retrieved artifacts. A 193-check consistency audit compares dashboard and report figures against pipeline files; on the day the figures were read from `outputs/` (18 November 2026) it reported 0 failed checks, with 55 tests passed and 1 skipped. Those are measured results about consistency. The build log states the limit plainly: the audit can tell you what the artifacts say, not that the artifacts are right. A convergence check plays the same role in a simulation — it verifies the arithmetic, not the premise. The agent's code lives in the same public repository as the study.
 
-The following is hypothetical and illustrative. An analyst wants a range for the net present value of a proposed project with uncertain demand, cost, and discount rate inputs. Three checks are applied before the output is used. First, each input distribution is traced to a source: historical variability for demand, supplier quotes for cost, and an observed market rate for the discount rate, rather than a round number chosen for convenience. Second, dependence is examined: demand and unit cost are modelled as moving together through capacity utilisation, so the simulation does not assume they are independent. Third, convergence and reproducibility are checked by running the model with several seeds and confirming that the reported percentiles are stable. The resulting range is used to size a contingency, while the point estimate is discarded. The analyst documents the distributions and the seed so the range can be challenged and rerun.
+## What failure modes does a simulation hide?
 
-## Evidence status
+The main failure modes are false precision, assumed independence, unvalidated tails, and fixing the wrong layer of the problem. Each produces a confident output while leaving the decision-relevant assumption untouched. A smooth density curve is easy to read and easy to over-trust, particularly at the extremes where validation is hardest.
 
-| Claim | Status | Source | Verified | Recheck when |
-| --- | --- | --- | --- | --- |
-| Monte Carlo methods rely on repeated random sampling to obtain numerical results | `source-reported` | Wikipedia contributors, "Monte Carlo method" | 2026-11-18 | The Wikipedia article is substantially revised |
-| The method suits systems with uncertain inputs and many coupled degrees of freedom | `source-reported` | Wikipedia contributors, "Monte Carlo method" | 2026-11-18 | The description of suitable problems changes |
-| Output quality is bounded by input quality; more samples reduce sampling error but cannot fix a misspecified model | `inferred` | Derived from the sources | 2026-11-18 | Convergence guidance or valuation practice changes |
+The layer problem has a clean real-world parallel. On 22 November 2026 a header-only request to `https://www.novandri.com/` returned HTTP/2 308 with a `location: https://novandri.com/` header. An earlier request had stopped at curl error 60 because the certificate's SAN listed only the apex. The certificate was reissued with both names; a repeat request returned 200; only then did the middleware redirect become testable. Adding a redirect first would have changed a file the request never reached. The diagnosis is recorded in [HTTPS, TLS and SEO](/articles/https-tls-and-seo-diagnose-certificates-and-redirects), and [Redirect Chains and What They Hide](/articles/redirect-chains-and-what-they-hide) separates the wire evidence from the ranking story. More paths cannot repair a misspecified distribution, just as a rewrite rule cannot repair a failed handshake. RFC 9110 defines what a [308 permanent redirect](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.9) certifies: the status and the Location header, not a traffic outcome. For tail risk, the honest supplement to a simulation is an explicit stress scenario, because a model of normal-looking inputs will understate extremes.
 
-The table separates what the sources state from what is reasoned from them. The definition, the suitability for uncertain inputs, and the convergence behaviour are reported directly. The claim that output quality is bounded by input quality is an inference drawn from combining the method description with the valuation discipline; it should be treated as a design conclusion, not a quotation, and revisited if the underlying sources change.
+## What does a dated site decision show about measured claims?
 
-## What it cannot do
+It shows the difference between a structural fact and an outcome. On 22 November 2026 a content migration moved a site from 1,004 published articles to roughly 34 curated ones and cut 810 tags to about ten. Those counts are observable properties of the site. No traffic outcome was measured before or after the change, and none was claimed.
 
-A simulation cannot rescue weak inputs. This is the most important limitation and the easiest to ignore, because a large number of attractive paths creates an impression of rigour.
+The [curation case study](/projects/seo-content-curation) records the numbers and their limits. A total of 944 articles had been published in a single three-day window, 16–18 November 2026; `llms.txt` had reached roughly 1,034 lines and `llms-full.txt` about 7 MB generated per request. The decision was an allowlist filter, which changes what happens by default rather than relying on a one-off deletion. The write-up states repeatedly that impressions, rankings, and AI-citation counts were not measured, because the measurement setup could not support them. The first-hand account is in [Why I killed 966 articles](https://novandri.com/articles/why-i-killed-966-articles). The transfer to simulation is direct: a structural property of a model is not a measured outcome, and a range should be labelled as conditional on inputs rather than reported as a finding about the world. Traffic and ranking effects for that change remain not measured.
 
-<PullQuote>
-If the input distributions are guesses, the output is a precise statement of the analyst's assumptions, not a finding about the world.
-</PullQuote>
+## When should you use scenarios instead of a simulation?
 
-There is no statistical test inside the simulation that will reveal a wrong distribution; the error sits upstream, in the choice of what to sample and how widely. The only defence is provenance: every distribution should be traceable to data or to a clearly labelled judgement, and that judgement should be challenged by someone who did not make it.
+Use scenarios when a few named states capture the risk and can be argued through; use simulation when inputs interact or the tail of a distribution drives the decision. If one variable dominates, sensitivity analysis or three coherent cases will say so more clearly than thousands of paths. The choice follows the question.
 
-There is a hidden cost in computation and attention. Enough paths for stable tail estimates, repeated runs for convergence checks, and sensitivity analysis across alternative distributions all consume time and expertise. Variance-reduction techniques can lower the number of draws needed, but they add assumptions of their own and require care to implement correctly. The scarce resource is usually not machine time but the analyst's ability to specify a defensible model and to explain it. A simulation that cannot be explained to the person making the decision has hidden the very uncertainty it was meant to reveal.
+A scenario is a narrative with numbers attached, so its assumptions are visible and can be replaced. A simulation replaces the stories with a generative model of the inputs and answers a different question: how much of the distribution falls below the threshold that matters? That shift is useful only when the distributions are defensible. For the decision sequence, see [How to Get Scenario Analysis Right](/articles/how-to-get-scenario-analysis-right) and [Sensitivity Analysis That Changes a Decision](/articles/sensitivity-analysis-that-changes-a-decision). A concrete operating model with traced inputs is [Cash Flow Forecasting: A 13-Week Operating Model](/articles/cash-flow-forecasting-a-13-week-operating-model). Where probabilities themselves are unknown, the honest output is a set of scenarios, not a smooth distribution manufactured from guesses.
 
-<Trap>
-A common failure mode is false precision.
-</Trap>
+## How do you report a simulated range honestly?
 
-Percentile bands and smooth density curves invite readers to treat the middle of the distribution as a target and the tails as remote. In practice <Mark>the tails are where the decision risk lives</Mark>, and they are the least reliable part of the output because they depend on assumptions that are hardest to validate. A model of normal-looking inputs will systematically understate extreme events. If the decision is sensitive to a small probability of a large loss, the simulation should be supplemented with explicit stress scenarios rather than trusted to produce the tail on its own.
+Report the question, the inputs, the horizon, and the assumptions beside the output. Give ranges rather than one headline number, say which figures were assumed and which were derived, and add a sentence on what the analysis does not establish. That last sentence is the one most often omitted.
 
-There are boundaries where the method should not be applied at all. When a decision can be described by a few named states with distinguishable consequences, a small set of scenarios is clearer and easier to defend than a distribution. When the probabilities themselves are unknown, which is often true of genuinely new situations, a simulation manufactures numbers where honesty would leave a gap. It is also the wrong tool when the underlying mechanism is not understood: sampling cannot substitute for a model of how the inputs actually combine.
-
-Finally, a simulation needs periodic review. Distributions drift as markets and processes change, correlations break down, and a model that was defensible at launch becomes stale. The output should carry a recheck condition and an owner, and the assumptions should be revisited on a schedule or when a trigger event occurs. Documentation is part of the deliverable, not an appendix: without a record of inputs, dependence, seed, and version, the result cannot be audited or improved, and the next analyst will rebuild it from memory.
-
-The counterargument that any simulation is better than a single point estimate is fair for communicating that uncertainty exists, and incomplete for capturing deep uncertainty where the probabilities themselves are unknown; in that case the honest output is a set of scenarios, not a smooth distribution.
-
-## A decision test
-
-1. State the decision the range is meant to inform and the cost of being wrong in each direction.
-2. Trace every input distribution to data or to a clearly labelled judgement.
-3. Specify dependence between inputs rather than assuming independence by default.
-4. Check convergence across seeds and confirm the reported percentiles are stable.
-5. Compare implied probabilities with observed frequencies where data allows.
-6. Report ranges and percentiles with the assumptions that produced them.
-7. Assign an owner and a recheck condition to the model.
-
-When the inputs are sourced, the dependence is explicit, and the sampling is reproducible, the range becomes a usable input to a decision. When those conditions fail, the same output is a liability, because it looks rigorous while encoding unverified assumptions. The checklist above is a way of deciding which case you are in before the chart is shown.
-
-For further reading, see [Cash Flow Forecasting: A 13-Week Operating Model](/articles/cash-flow-forecasting-a-13-week-operating-model).
-
-For an applied example with 300 simulated paths, a 30-day block bootstrap, and refitting before each backtest origin, see the [BTC Monthly ML case study](/projects/btc-monthly-ml).
+For a constructed illustration, inputs are ASSUMED and outputs DERIVED. ASSUMED: a project costs 10 units; one driver is drawn from a stated range and another is tied to it. DERIVED: the share of simulated paths ending below the 10-unit outlay. These are invented inputs and arithmetic — not a security, not a return, and not a measured outcome. The number depends entirely on the ASSUMED distributions, which is why the distributions deserve the scrutiny. Name the source and date of each input, name the method and why it was chosen, and record an owner and a recheck condition. Distributions drift as markets and processes change; correlations break down. Documentation is part of the deliverable, because a range that cannot be rerun and challenged should not inform a decision. For reading a single estimate with care, see [Confidence Intervals and P-Values](/articles/confidence-intervals-and-p-values).
 
 ## References & Further Reading
 
-- Wikipedia contributors, 2026. [Monte Carlo method - Wikipedia](https://en.wikipedia.org/wiki/Monte_Carlo_method) — Random sampling to model outcomes under uncertainty.
-- Aswath Damodaran, 2026. [Damodaran Online: Home Page for Aswath Damodaran](https://pages.stern.nyu.edu/~adamodar/) — Publicly maintained datasets for industry averages, WACC, and valuation.
+- Wikipedia contributors. [Monte Carlo method](https://en.wikipedia.org/wiki/Monte_Carlo_method) — definition of the method and the problems for which repeated random sampling is used.
+- statsmodels documentation. [multipletests](https://www.statsmodels.org/stable/generated/statsmodels.stats.multitest.multipletests.html) — reference for Holm's step-down family-wise error correction.
+- novanr511/btc-monthly-close-prediction. [Public reproduction package](https://github.com/novanr511/btc-monthly-close-prediction) — walk-forward engine, path forecast, and outputs behind the quoted figures.
+- IETF, RFC 9110. [Section 15.4.9 — 308 Permanent Redirect](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.9) — what the status and Location header certify.
+- [Why I killed 966 articles](https://novandri.com/articles/why-i-killed-966-articles) — first-hand account of the dated curation decision and its unmeasured outcome.

@@ -1,104 +1,86 @@
 ---
 title: "API Design: REST, GraphQL, gRPC, API Gateway, Rate Limiting"
-description: "These are choices about where complexity lives. Read what each style buys, what the gateway actually does, and how to make retries safe."
-date: 2026-11-16
+description: "REST, GraphQL, gRPC, gateways and rate limits, reasoned against this site's small content APIs and official specs. Figures are assumed or derived, not measured."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - API Design
-  - REST
-  - GraphQL
-  - gRPC
+  - Data Engineering
+  - Web Performance
+  - WordPress
 ---
 
-<Lead>
-Style debates about APIs are usually settled by fashion rather than analysis, and the reason is that the question is framed wrongly. REST, GraphQL, and gRPC are not competing answers to one problem; they place the complexity in different parts of the system. Which one is right depends on who calls the API, how often, over what network, and who has to change it when the business changes.
-</Lead>
+Arguments about API style usually resolve by fashion rather than analysis. The more useful question is where the complexity lands and who has to live with it. The repository behind this site offers a small, checkable example — generated content endpoints and a WordPress theme's two read-only REST routes — and no production gateway. The gap between what can be verified locally and what must be reasoned from specifications is the real subject here.
 
-**Direct answer:** REST organises an API as resources addressed by URLs with standard methods; the durable-contract side of that choice is covered in [API Design: The Contract Between Systems](/articles/api-design-the-contract-between-systems). GraphQL lets clients request the exact shape of the response, moving query complexity to the server. gRPC uses a schema and binary encoding, buying efficiency and strong typing at the cost of browser and human readability. An API gateway handles cross-cutting concerns — authentication, rate limiting, routing — and safe retries require idempotency, which Stripe implements with client-generated keys: "The API supports idempotency for safely retrying requests without accidentally performing the same operation twice."
+## What API surface does this site actually have?
 
-<Figure src="/images/articles/inline/api-design-rest-graphql-grpc-api-gateway-rate-limiting-1.png" alt="A four-step flow: REST resources, GraphQL client-shaped queries, gRPC schema and wire, then gateway auth and limits." caption="Conceptual: the style decides who absorbs the complexity. Rate limiting is a policy decision, not a technical setting." />
+This site exposes small, read-oriented surfaces: `llms.txt`, `llms-full.txt`, `feed.xml`, and `sitemap.xml` are generated content endpoints. The repository's Maison WordPress theme separately defines two read-only REST routes, `/wp-json/maison/v1/collections` and `/wp-json/maison/v1/site`. There is no production API gateway and no authenticated, write-heavy API behind them. That distinction limits what these examples can prove about gateway or rate-limit design.
 
-## REST is the baseline
+Each endpoint is effectively a GET that returns a derived view of the same article set: a Markdown index, a full-text dump, an RSS feed, and a URL list. The two WordPress REST routes are similarly read-only, returning collection metadata and site configuration. They are good examples of a narrow, predictable API contract; they are not examples of high-throughput service traffic.
 
-REST's advantage is not performance. It is that a client can predict the shape of an endpoint it has never seen, which is why it remains the default for public APIs. That predictability comes from a resource model and consistent standard methods — the subject of [API Design: The Contract Between Systems](/articles/api-design-the-contract-between-systems), which covers resource naming, the failure contract, and versioning in depth.
+That matters for how the rest of this article should be read. A gateway, a rate limiter, and a retry policy solve problems created by many clients, shared infrastructure, and writes that can collide. None of those pressures exists here. Adding them to this site would be speculative. The reasoning below is drawn from specifications and cloud documentation rather than from measurements taken on this site. The curation decision behind those files is described in [the llms.txt evidence review](/articles/llms-txt-robots-txt-and-ietf-drafts-sorting-ai-file-formats-by-evidence).
 
-What matters for the style decision here is narrower: REST maps onto HTTP semantics, so it inherits <Mark>HTTP's caching, status codes, and tooling</Mark>. That makes it a strong default when clients are external and varied. The alternative styles are best understood as answers to cases where that baseline does not fit.
+## What changes when you choose REST, GraphQL, or gRPC?
 
-## GraphQL moves the work
+The three styles place complexity in different parts of the system rather than rank on merit. REST leans on HTTP semantics and resource addresses; GraphQL moves query shaping to the server; gRPC moves it into a schema and binary wire. RFC 9110 supplies the method and status vocabulary REST inherits, while OpenAPI and gRPC describe contracts in different ways.
 
-GraphQL lets a client specify which fields it wants, and the server resolves exactly that shape — the query language and type system are defined in the [GraphQL specification](https://spec.graphql.org/). The benefit is real for clients with varied needs — a mobile app and a reporting tool can ask for different fields from the same endpoint — and it reduces the number of round trips needed to assemble a screen.
+**REST.** Resources are addressed by URLs and manipulated with standard methods whose safety and idempotency are defined in RFC 9110. A client that has never seen an endpoint can often predict its shape, which is why REST remains the default for public APIs. Caching, status codes, and tooling come with the HTTP layer. The cost is that glue logic and over-fetching land on the caller.
 
-The costs are also real. Query complexity moves to the server, which now has to parse and authorise arbitrary selections and may need to defend against expensive queries. Caching is harder because <Mark>responses are request-specific</Mark>, and the familiar HTTP caching model applies less directly.
+**GraphQL.** A client requests the exact fields it wants and the server resolves that shape. A mobile app and a reporting tool can ask for different data from the same endpoint, reducing round trips. The cost is that query parsing, authorisation of arbitrary selections, and defence against expensive queries move server-side. Response caching is harder because responses are request-specific.
 
-<PullQuote>
-A GraphQL endpoint that becomes the single entry point for every client can turn into a distributed monolith with a schema that is difficult to evolve.
-</PullQuote>
+**gRPC.** A schema defines services and messages, and a binary encoding carries them. Generated clients, strong typing, and efficient serialisation are valuable for service-to-service traffic on a controlled network. The cost is a wire format that is not human-readable, browser support that needs extra machinery, and debugging that needs the right tools.
 
-The question to ask is whether clients genuinely need different shapes. If they all need the same data, the extra machinery buys little.
+The decision follows the caller. Varied external clients favour REST; clients that genuinely need different response shapes justify GraphQL; internal services owned by one organisation justify gRPC. Treat efficiency and typing as real benefits with real operational costs, not as free upgrades.
 
-## gRPC is about the contract and the wire
+## When is a gateway worth the failure it introduces?
 
-gRPC uses a schema to define services and messages, and a binary encoding for transport, as described in the [official gRPC documentation](https://grpc.io/docs/). The benefits are strong typing, generated clients, and efficient serialisation — particularly valuable for service-to-service communication over a controlled network.
+A gateway centralises authentication, routing, validation, logging, and limits so each backend need not reimplement them. Its cost is a new single point of failure and a configuration surface that can misidentify clients. On this site those concerns are largely absent, so adding a gateway would be speculative; the decision should follow observed cross-cutting pressure, not a diagram.
 
-The costs are that the protocol is not human-readable in the way JSON over HTTP is, browser support requires additional machinery, and debugging needs appropriate tools. It is a good fit for internal services where both sides are owned by the same organisation and the schema can be versioned deliberately. It is usually the wrong fit for a public API whose clients you do not control.
+Managed services make the role concrete: AWS API Gateway documentation describes throttling, request validation, and authorisers at the edge. What a gateway is not is a fix for a problem you do not have. Its value scales with the number of backends repeating the same work and the cost of getting that work inconsistent.
 
-## What the gateway actually does
+The subtle failure is identity. A limit keyed on a client IP will punish every user behind one NAT or corporate proxy, while a limit keyed on a token the gateway cannot validate will punish nobody. The identity dimension has to be chosen deliberately and documented, because the gateway enforces exactly the rule it is given. Contract description at the edge is a separate concern: OpenAPI can describe an HTTP surface, but a description is not enforcement.
 
-An API gateway terminates client connections and routes them to backend services, but its value is the cross-cutting work it performs in one place: authentication, authorisation checks, rate limiting, request validation, logging, and sometimes response transformation.
+## What does a rate limit actually decide?
 
-Doing these once at the boundary is better than reimplementing them in every service, and it is also where a new class of failure appears: the gateway becomes a single point of failure and a bottleneck, and its configuration becomes a critical part of the system. A gateway that enforces a limit based on a client identifier it cannot reliably determine will rate-limit the wrong party, which is why the identity dimension has to be explicit.
+A rate limit is a policy decision about who gets scarce capacity, not a technical setting. It must choose a dimension — IP, key, user or token — and a cost model, because a cheap GET and an expensive export are not equivalent. No specification supplies the number; it has to follow observed capacity and an explicit fairness rule.
 
-<KeyPoint>
-Rate limiting itself is a policy decision, not a technical setting.
-</KeyPoint>
+Two choices dominate. The dimension decides who is counted; the algorithm decides how bursts behave. A fixed window is simple but allows a burst at the boundary; a token bucket permits controlled bursts and smooths traffic. Neither is correct in the abstract — each encodes a different trade-off between fairness and utilization.
 
-OWASP's API Security Top 10 treats unrestricted resource consumption as a design failure, and the economics behind the limit belong in the failure contract described in [API Design: The Contract Between Systems](/articles/api-design-the-contract-between-systems). A limit that ignores per-request cost can be economically wrong even when it is technically correct.
+Assume, for illustration only, a limit of 100 requests per minute per API key (ASSUMED). A client that exceeds it should receive HTTP 429 with a `Retry-After` header, both defined in RFC 9110. The number 100 is not a recommendation and is not measured here; it is a placeholder for a capacity decision you must make from your own traffic. For the debugging side, see [HTTP 429: how to debug and retry](/articles/http-429-too-many-requests-how-to-debug-and-retry). A limit that ignores per-request cost can be technically correct and economically wrong.
 
-## Idempotency is what makes retries safe
+## What makes a retry safe?
 
-Any client that retries a request over an unreliable network faces a question: <Mark>did the first attempt succeed</Mark>? If the operation created an order, retrying it might create two.
+A retry is safe only when the operation is idempotent or carries an idempotency key. RFC 9110 defines idempotency as the effect of one request repeated, which covers GET and PUT but not POST. Stripe's published implementation uses a client-generated key and stores the first response so a retry replays the result instead of executing again.
 
-Stripe's implementation is the clearest published example. "The API supports idempotency for safely retrying requests without accidentally performing the same operation twice", and the mechanism is a client-generated key: "A client generates an idempotency key, which is a unique key that the server uses to recognize subsequent retries of the same request." For API v1, "Stripe saves the status code and body of the first request made with a given idempotency key after endpoint execution begins" — so a retry returns the original result rather than executing again. Keys are "up to 255 characters", and the guidance explicitly says to "avoid using sensitive data (for example, email addresses or personal identifiers) as idempotency keys".
+The practical problem is a request that times out after the server has already created an order. Retrying blindly may create two. RFC 9110's method semantics help for safe and idempotent methods, but a create operation needs application-level help: the client supplies a unique key, and the server records the outcome of the first request made with that key. Stripe documents keys of up to 255 characters and explicitly advises against putting sensitive data such as email addresses in them, because the key becomes request metadata and a shared key collapses distinct requests into one.
 
-<KeyFigures items={[
-  { value: "255", label: "maximum length in characters of a Stripe idempotency key", source: "Stripe, Idempotent requests" },
-]} />
+That detail generalises. An idempotency key must be unique per logical operation, retained for at least as long as a client might retry, and treated as an opaque identifier rather than a carrier of personal data. The method-level rules are covered in [safe and idempotent HTTP methods](/articles/http-safe-and-idempotent-methods-what-retries-mean).
 
-<Trap>
-That last detail matters: using a customer's email as an idempotency key would make all requests for that customer collapse into one, and would leak personal data into request metadata.
-</Trap>
+## What is a defensible decision sequence?
 
-## A worked versioning problem
+Decide in an order that front-loads the expensive reversals: identify the callers, fix the contract, then add machinery only where a measured pressure justifies it. On a site like this one, the honest answer is that most gateway and mesh machinery is unnecessary today. Revisit when traffic, clients, or write patterns change, and record why.
 
-The policy side of versioning is covered in [API Design: The Contract Between Systems](/articles/api-design-the-contract-between-systems). This example shows what such a policy actually has to decide.
-
-Suppose an API returns a `customer` object with a `name` field that clients display. The business now needs separate given and family names. Three changes are possible, and they have very different consequences:
-
-- **Add `given_name` and `family_name` while keeping `name`.** Older clients work unchanged; new clients use the structured fields. This is backward-compatible, and Google's design guide treats adding fields as a compatibility question precisely because some clients reject unknown fields. A client that strictly validates the response will still break, so "compatible" is a property of the client population, not of the server change alone.
-- **Rename `name` to `full_name`.** Every client that reads `name` now receives nothing. This is a breaking change regardless of how carefully it is announced.
-- **Change the meaning of `name`** to mean only the given name. Nothing about the schema changed, so no versioning policy catches it, and every client silently displays the wrong thing. This is the most dangerous of the three because it is invisible to contract testing.
-
-The lesson is that a versioning policy has to cover semantics as well as structure. A change can violate backward compatibility without being a version bump at all, which is why the policy must define ownership of field meanings.
-
-A practical policy therefore states: which changes are permitted without a version bump, how long previous versions are supported, what notice clients receive, and how a deprecated version is removed. It should also define ownership of field meanings, because the third case above cannot be solved by a version number at all.
-
-## A decision sequence
-
-1. **Choose the style by who calls the API** and what they vary, not by popularity.
-2. **Define the resource model or schema first**, and keep custom operations rare.
-3. **Make the failure contract explicit** — status codes, error bodies, and the dimension used for rate limits.
-4. **Implement idempotency for any non-idempotent operation**, with a client-generated key and a documented retention window.
-5. **Put cross-cutting concerns at the gateway**, with an explicit identity rule for limits.
-6. **Write the versioning and compatibility policy**, including what counts as a breaking change.
+1. **Name the callers and what they vary.** Style follows the audience, not popularity.
+2. **Describe the contract first.** OpenAPI for HTTP surfaces, a proto schema for gRPC.
+3. **Classify methods by safety and idempotency**, and design keys for any write that a client may retry.
+4. **Choose a rate-limit dimension and cost model**, and express refusals with 429 and `Retry-After`.
+5. **Add a gateway only when cross-cutting work repeats**, with an explicit identity rule for limits.
+6. **Write a compatibility policy** that covers semantics as well as structure.
 7. **Test the failure paths** — timeouts, retries, limit breaches — as carefully as the happy path.
 
-For the protocol underpinnings, see [Safe and Idempotent HTTP Methods](/articles/http-safe-and-idempotent-methods-what-retries-mean) and [HTTP 429 Too Many Requests](/articles/http-429-too-many-requests-how-to-debug-and-retry). For the shared foundations — resource naming, the failure contract, HTTP semantics, and the OWASP API Security Top 10 — see [API Design: The Contract Between Systems](/articles/api-design-the-contract-between-systems), which is the canonical home for that material.
+Semantics deserve the emphasis in step six. If an API returns a `customer` with a `name` field, adding `given_name` and `family_name` while keeping `name` is backward-compatible; renaming `name` to `full_name` breaks every reader; silently redefining `name` to mean only the given name breaks every reader invisibly, and no version number catches it. A policy that governs structure but not meaning leaves the most dangerous case uncovered. The contract foundations are collected in [API Design: The Contract Between Systems](/articles/api-design-the-contract-between-systems).
 
-## A counterargument
+## What is the strongest objection to this framing?
 
-A reasonable critic could argue that the article's "it depends where the complexity lives" framing is so accommodating that it refuses to recommend anything - every style is a reasonable answer to some situation, leaving a decision sequence rather than a real trade-off. The GraphQL specification and gRPC documentation are cited for what each style is, but the warnings about query complexity and non-human-readable wire formats are asserted rather than evidenced by those sources; a specification describes capabilities, not failure rates. Stripe's idempotency example is a single, well-resourced implementation - 255-character keys and recorded first results are not what a small team can casually maintain. Treating the gateway as the obvious home for cross-cutting concerns also overlooks that it is itself a single point of failure, a caveat the article notes before folding it back into "do it once at the boundary."
+The "it depends where the complexity lives" framing can look like a refusal to recommend anything. That criticism has force: specifications describe capabilities, not failure rates, and Stripe's idempotency is one well-resourced implementation. The honest response is to name what is evidenced, what is assumed, and what this site cannot test.
+
+A specification tells you what a method means or what a schema can express; it does not tell you how often your system will fail or what your traffic costs. The worked figures here are explicitly assumed and derived, not observed. A small team cannot copy a payment company's operational discipline simply by reading its documentation, and a gateway that centralises concerns also centralises failure.
+
+Those objections argue for declaring evidence boundaries, not for abandoning the decision. Recommend the direction the evidence supports, mark the inputs that are assumptions, and say plainly when the local system cannot answer the question. That is a weaker claim than a universal rule, but it is a claim you can defend.
 
 ## References & Further Reading
 
-- GraphQL Foundation, 2026. [GraphQL Specification Versions](https://spec.graphql.org/) — The published specification for the query language and type system that the GraphQL section describes.
-- gRPC Authors, 2026. [Documentation | gRPC](https://grpc.io/docs/) — Primary documentation for the schema-driven, binary-encoded RPC framework discussed in the gRPC section.
-- Stripe, 2026. [Idempotent requests](https://docs.stripe.com/api/idempotent_requests) — First-party documentation of idempotency-key semantics in a payment API.
+- IETF, [RFC 9110: HTTP Semantics, section 9.2.2](https://www.rfc-editor.org/rfc/rfc9110.html#section-9.2.2) — Normative definitions of safe and idempotent methods used in the REST and retry sections.
+- OpenAPI Initiative, [OpenAPI Specification](https://spec.openapis.org/oas/latest.html) — The contract-description format referenced in the decision sequence.
+- gRPC Authors, [Introduction to gRPC](https://grpc.io/docs/what-is-grpc/introduction/) — Primary documentation for the schema-driven, binary-encoded RPC style described here.
+- Amazon Web Services, [API Gateway request throttling](https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-request-throttling.html) — Cloud documentation for edge throttling behaviour.
+- Stripe, [Idempotent requests](https://docs.stripe.com/api/idempotent_requests) — First-party documentation of idempotency-key semantics, key length, and data guidance.

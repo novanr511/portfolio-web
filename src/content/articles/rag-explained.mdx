@@ -1,93 +1,69 @@
 ---
 title: Retrieval-Augmented Generation, Explained From the Inside Out
-description: "How RAG works under the hood—from chunking and embeddings to hybrid retrieval and reranking—and the design choices that turn a demo into a production system."
+description: "How RAG works under the hood — chunking, embeddings, hybrid retrieval, RRF, reranking, and evaluation — plus a retrieval agent built for a real Bitcoin ML study."
 date: 2026-11-10
+updated: 2026-11-22
 tags:
   - RAG
-  - Retrieval
-  - Embeddings
-  - LLM
-  - Vector Databases
+  - Evaluation
+  - Machine Learning
+  - Data Engineering
 ---
 
-<Lead>
-Most RAG tutorials stop at "split your documents, embed them, ask the model." That recipe produces an impressive demo on Friday and an unusable system on Monday. The gap between those two states lives entirely in the details of the retrieval pipeline — so this article goes deep on the whole thing: how the pieces fit, where the standard recipe breaks, and the decisions that matter in production.
-</Lead>
+Retrieval-augmented generation grounds a language model's answer in documents fetched at query time, so you update knowledge by editing an index instead of retraining a model. Whether it works is decided by the retrieval pipeline: chunking, embeddings, hybrid search, reranking, and evaluation determine which evidence reaches the generator. The model at the end matters far less than most tutorials imply.
 
-**Direct answer:** RAG grounds an LLM's answers in documents retrieved at query time, updating knowledge through the index rather than retraining the model. A production system depends on the retrieval pipeline: chunking, embeddings, hybrid search, reranking, and evaluation decide whether the right evidence reaches the generator. The real design choice is what to trade off at each stage, not whether to use retrieval at all.
+## What problem does RAG actually solve?
 
-<Figure src="/images/articles/inline/rag-explained-1.png" alt="A four-step flow: chunk documents, retrieve embeddings, run hybrid search and reranking, then evaluate." caption="Conceptual: the pipeline decides what evidence reaches the model. Mixing embedding models breaks retrieval completely." />
+A language model has two sources of knowledge: its training weights, which are frozen at some earlier date and are never *your* data, and whatever text fits in its context window. RAG uses the second source to compensate for the first. Instead of asking the model to recall what it knows, you hand it documents selected at query time and ask it to answer from those. Lewis and colleagues introduced the method for knowledge-intensive NLP tasks in 2020, and the core idea has not changed since ([Lewis et al., 2020](https://arxiv.org/abs/2005.11401)).
 
-## The problem RAG solves
+What this buys you is specific rather than magical. Freshness improves because re-indexing a document takes minutes while retraining a model takes weeks. Attribution becomes possible because an answer can point to the exact chunk it came from, turning "the AI said so" into "the policy on page 12 says so." Scope narrows because the model is asked to answer from your corpus rather than from everything it absorbed during pretraining.
 
-An LLM has two knowledge sources: its training data (frozen at a point in time, sometimes wrong, never *yours*) and whatever fits in its context window. RAG exploits the second source to fix the first. Instead of asking the model what it knows, you ask it to answer using **retrieved documents** — your product docs, your policies, your knowledge base — placed into the context at query time.
+The inverse deserves the same emphasis: RAG is not a cure for hallucination. If retrieval pulls the wrong document, a fluent model will produce a confident, well-cited answer about the wrong material. The citations will look correct and will be wrong. Retrieval quality sets a ceiling that generation cannot exceed, so the engineering attention belongs upstream of the prompt.
 
-This buys you three things at once:
+## How does the pipeline fit together?
 
-1. **Freshness** — update the index, not the model. A retrained model is months away; a re-indexed document is minutes away.
-2. **Attribution** — answers can cite sources, which turns "the AI said so" into "the policy on page 12 says so." This matters enormously for trust and for audit.
-3. **Scope** — the model answers from your corpus, which reduces hallucination dramatically. Not eliminates — reduces. More on that later.
+There are two phases. Ingestion runs offline, once per document: split, embed, and store, with metadata attached. Answering runs online, once per query: retrieve candidates, rerank them, assemble a prompt, generate, cite. Keeping the two separate is useful because a failure can be localized. A wrong answer either came from a wrong chunk being retrieved, or from a right chunk being used badly, and those need different fixes.
 
-The inverse is worth stating plainly: RAG is *not* a hallucination cure-all. If retrieval fetches the wrong document, the model will happily fabricate an answer that sounds authoritative about the wrong content.
+### Chunking is the highest-leverage decision
 
-<KeyPoint>
-Retrieval quality is the ceiling on answer quality.
-</KeyPoint>
+Documents are split into *chunks*, and the chunk becomes the atomic unit of retrieval from that point on. A bad boundary cannot be repaired downstream; every later stage inherits it.
 
-## The pipeline, piece by piece
+The naive rule — split every 512 tokens — is the kind of advice that quietly degrades a system. Chunks should be semantically coherent: a complete thought, not a paragraph severed mid-sentence or a heading detached from its body. In practice that means:
 
-A production RAG system has two phases. Ingestion happens offline, once per document; answering happens online, once per query.
+- **Split on structure first, size second.** Headings, paragraphs, and list items are natural boundaries. Fall back to a token limit only inside them. Markdown- and HTML-aware splitters exist for exactly this reason.
+- **Overlap slightly.** A 10–15% overlap — 512-token chunks with 64 tokens shared, for instance — keeps context that straddles a boundary from being lost to both halves.
+- **Keep metadata on every chunk.** Source URL, document title, section path, last-updated date. You need these for citations and, more importantly, for filtering at query time ("answer only from the 2026 pricing page").
+- **Match chunk size to question size.** "What is our refund policy?" is answered by roughly 200 tokens inside a 10,000-token document; a chunk the size of the whole document buries the answer in noise. "Summarize this contract" needs a different granularity. Know your query distribution before you tune the splitter.
 
-### Ingestion: chunking is the highest-leverage decision
+### Embeddings turn meaning into geometry
 
-Documents get split into *chunks* which are embedded and stored. The chunk is your atomic unit of retrieval forever after, so getting this wrong <Mark>poisons everything downstream</Mark>.
+An embedding model maps text to a vector — say, 1,536 floating-point numbers — so that texts with similar meaning land near one another in that space. "How do I reset my password?" and "I can't log in" are far apart as strings but close as vectors, which keyword search cannot see and cosine similarity can. Sentence-BERT established the practical bi-encoder recipe behind this kind of semantic retrieval ([Reimers and Gurevych, 2019](https://arxiv.org/abs/1908.10084)).
 
-The naive rule — "chunk every 512 tokens" — is exactly the kind of advice that quietly ruins systems. Chunks need to be **semantically coherent**: a chunk should contain a complete thought, not a paragraph sliced mid-sentence or a heading divorced from its body. Practical guidance:
+Choosing a model, in order of what actually matters:
 
-- **Split on structure first, size second.** Use headings, paragraphs, and list items as boundaries; only fall back to token limits within them. Markdown/HTML-aware splitters exist precisely for this.
-- **Overlap slightly.** A 10–15% overlap (e.g. 512-token chunks with 64 tokens of overlap) prevents context that straddles a boundary from being lost.
-- **Keep metadata with the chunk.** Source URL, document title, section path, last-updated date. You will need these for citations and — critically — for filtering at query time ("only answer from the 2026 pricing page").
-- **Match chunk size to question size.** If users ask "what is our refund policy?", a full policy document of 10,000 tokens is a terrible chunk — the relevant 200 tokens drown in noise. If users ask "summarize this contract", the granularity needs differ. Know your query distribution before you tune.
+1. **Domain and language.** Public leaderboards such as MTEB compress hundreds of tasks into one score. If your corpus is legal English or Bahasa Indonesia, evaluate on your own documents instead of a leaderboard.
+2. **Retrieval mode.** Some models are trained for symmetric similarity — comparing two similar passages, as in deduplication. Others are asymmetric, matching a short query against a long document. Using the wrong mode degrades retrieval without throwing an error.
+3. **Dimensions and cost.** More dimensions are not automatically better, and embedding API bills grow when you re-index frequently. Local models through `sentence-transformers` trade some quality for zero per-token cost and full privacy.
 
-### Embeddings: meaning as geometry
+One rule is absolute: the same model must embed both queries and documents. Mixing them at deploy time is a common and completely silent failure.
 
-An embedding model maps text to a vector — say, 1,536 floating-point numbers — such that texts with similar meaning land near each other in that high-dimensional space. "How do I reset my password?" and "I can't log in" are far apart as strings but close as vectors. Keyword search can't see that relationship; cosine similarity between embeddings can.
+### Where do the vectors live?
 
-Choosing an embedding model, in order of importance:
-
-1. **Match the domain and language.** Public leaderboards (MTEB) are a starting point, but they compress hundreds of tasks into one number. If your corpus is legal English or Bahasa Indonesia, test the model *on your actual documents*.
-2. **Match the retrieval mode.** Some embedding models are trained for symmetric similarity (comparing two similar texts, like deduplication); others are asymmetric (matching a short query against a long document). Using the wrong mode silently degrades retrieval.
-3. **Mind the dimensions and cost.** Higher dimensions aren't automatically better, and embedding API costs add up when you re-index regularly. Local models (e.g. via sentence-transformers) trade a little quality for zero per-token cost and full privacy.
-
-One rule is absolute: **the same model must embed queries and documents.**
-
-<Trap>
-Mixing embedding models breaks retrieval completely, and it's a surprisingly common deploy-day bug.
-</Trap>
-
-### Storage: you don't need a database dressed up as a vector database
-
-Vectors get stored in an index that supports approximate nearest-neighbor (ANN) search — HNSW and IVF are the standard algorithms. The trade-off they make is universal: approximate results, but orders of magnitude faster than brute force.
-
-For your first build, options in ascending complexity:
+Vectors go into an index that supports approximate nearest-neighbor search. HNSW graph indexes and IVF partitioning are the standard approaches, both trading a small amount of recall for large gains in speed ([Malkov and Yashunin, 2016](https://arxiv.org/abs/1603.09320); [Johnson et al., 2017](https://arxiv.org/abs/1702.08734)). For a first build, complexity can rise gradually:
 
 | Scale | Reasonable choice |
 | --- | --- |
-| < 50k chunks, prototyping | In-memory with NumPy, or `sentence-transformers` + a pickle file |
-| < 1M chunks, single app | SQLite + sqlite-vec, or pgvector on your existing Postgres |
-| Multi-tenant, high QPS, filtering-heavy | A dedicated engine (Qdrant, Weaviate, Pinecone, Vespa) |
+| Under 50k chunks, prototyping | In-memory NumPy, or `sentence-transformers` plus a pickle file |
+| Under 1M chunks, single app | SQLite with sqlite-vec, or pgvector on the Postgres you already run |
+| Multi-tenant, high QPS, filtering-heavy | A dedicated engine such as Qdrant, Weaviate, Pinecone, or Vespa |
 
-The database matters far less than people assume. What matters is **metadata filtering** — the ability to say "search only these documents, from this tenant, updated after this date" *inside* the ANN search rather than after it. Post-filtering a vector search result set is <Mark>a classic bug farm</Mark>.
+The engine itself matters less than people expect. Metadata filtering matters more: the ability to say "search only these documents, for this tenant, updated after this date" *inside* the nearest-neighbor search. Filtering a returned result set afterward tends to hand you too few results and a subtly biased ranking. For a deeper pass on the storage layer, see [Vector Databases: Embeddings, ANN Search, and RAG Applications](/articles/vector-databases-embeddings-ann-search-and-rag-applications).
 
-### Retrieval: hybrid search, because embeddings have blind spots
+## Why is hybrid search necessary?
 
-Pure vector search fails in a specific, repeatable way: **exact terminology**. Product codes (`SK-4711-B`), error messages (`ECONNRESET`), person names, legal citations — embeddings smooth these into semantic mush, and the right document loses to a paraphrase of the wrong one.
+Dense retrieval fails in a specific and repeatable way: exact terminology. Product codes (`SK-4711-B`), error strings (`ECONNRESET`), personal names, and legal citations are smoothed into approximate meanings by an embedding, so the document containing the exact code loses to a paraphrase of a different one.
 
-The fix is hybrid retrieval — run both searches and merge:
-
-- **Dense** (vector) results for semantic matches
-- **Sparse** (BM25/keyword) results for exact matches
-- Merged with **Reciprocal Rank Fusion**, a simple, training-free formula that re-scores results by their rank across both lists — `score = Σ 1 / (k + rank_i)` with `k ≈ 60`
+The fix is to run two searches and merge their rankings. A dense (vector) list captures semantic matches; a sparse (BM25 or keyword) list captures lexical matches. Reciprocal Rank Fusion combines them by re-scoring each document according to its rank in every list, using a simple formula that needs no training ([Cormack et al., 2009](https://dl.acm.org/doi/10.1145/1571941.1572114)):
 
 ```python
 def rrf(rankings: list[list[str]], k: int = 60) -> dict[str, float]:
@@ -99,66 +75,62 @@ def rrf(rankings: list[list[str]], k: int = 60) -> dict[str, float]:
     return dict(sorted(scores.items(), key=lambda x: -x[1]))
 ```
 
-Every serious production RAG system I have seen uses some form of this. If you only adopt one idea from this article, adopt hybrid retrieval.
+The term `1 / (k + rank + 1)` rewards documents that appear high in either list, and a document appearing in both accumulates both contributions. The `k` of 60 dampens the influence of the very top ranks so one list cannot dominate. It is a few lines of code, requires no labeled data, and is the single change I would make first to a dense-only retriever that keeps missing codes and identifiers.
 
-### Reranking: cheap relevance on top of fast recall
+## What does reranking buy you?
 
-ANN search is optimized for recall at high speed; its precision is mediocre. A **reranker** fixes that in two stages: the retriever pulls, say, the top 25 candidates fast, then a cross-encoder model scores each candidate *against the full query* — reading both texts together, which first-stage embedding models structurally cannot do. The top 3–5 by cross-encoder score go to the LLM.
+Approximate nearest-neighbor search is built for recall at speed; its precision is mediocre. A reranker addresses that with two stages. The first stage pulls, say, 25 candidates quickly. The second uses a cross-encoder to score each candidate *against the full query*, reading both texts together — something a bi-encoder structurally cannot do because it embedded them separately. The top 3–5 by cross-encoder score go to the model.
 
-It's the same pattern as a web search engine: fast candidate generation, then expensive but accurate scoring on the shortlist. The result is usually the single largest quality jump available from a one-line change.
+This is the same shape as a web search engine: cheap candidate generation, then expensive scoring on a shortlist. Applying a cross-encoder to 25 documents is affordable; applying it to a million is not, which is why the order of the stages matters. In practice this is usually the largest quality jump available for the smallest amount of code, but it is a precision improvement on top of recall — it cannot recover a document the first stage never returned.
 
-### Generation: the prompt is where retrieval meets responsibility
+## How should generation use the evidence?
 
-The final assembly is a prompt with the query and the retrieved chunks. Three rules that are non-negotiable:
+The final prompt contains the query and the retrieved chunks. Three instructions carry most of the weight.
 
-- **Cite.** Ask for answers grounded in numbered sources. Unattributed answers are unverifiable, and unverifiable answers don't get adopted by users.
-- **Instruct the failure mode.** "If the provided context doesn't contain the answer, say so" turns a confident hallucination into an honest "I don't know" — which is the correct answer far more often than a guess.
-- **Watch the context budget.** More retrieved chunks isn't monotonically better: beyond a point, irrelevant chunks actively degrade answers ("lost in the middle" — models attend noticeably worse to the middle of long contexts). 4–8 high-quality chunks usually beats 20 mixed ones.
+Ask for numbered, grounded citations so any claim can be checked against a specific chunk. Instruct the failure mode explicitly: "if the provided context does not contain the answer, say so" converts a confident fabrication into an honest refusal, which is the correct answer more often than practitioners expect. And watch the context budget — adding chunks is not monotonically better. Models attend noticeably worse to the middle of long inputs, an effect documented as "lost in the middle" ([Liu et al., 2023](https://arxiv.org/abs/2307.03172)); four to eight strong chunks routinely beat twenty mixed ones.
 
-## The part tutorials skip: evaluation
+## How do you know whether RAG works?
 
-A RAG system without evaluation is <Mark>a vibes machine</Mark>. The good news: a meaningful harness costs an afternoon.
+A system without evaluation is tuned by impression. A usable harness is an afternoon of work, not a research project.
 
-1. **Build a question set.** 30–50 real questions with the source document/section that should be retrieved. Mine them from actual support tickets or search logs, not from your imagination.
-2. **Measure retrieval first, separately.** Hit-rate@k (is the right chunk in the top k?) and MRR (how high does it rank?). If retrieval is broken, no prompt will save you — and these metrics pinpoint *where* it's broken: if the right document is retrieved but ranked below the cutoff, that's a reranking problem; if it's never retrieved at all, that's chunking or embedding.
-3. **Measure generation second.** For groundedness and correctness, use an LLM-as-judge against your retrieved evidence, with a rubric. It's imperfect but 100× cheaper than humans, and consistent enough to catch regressions.
-4. **Run it on every change.** New embedding model, new chunk size, new prompt — same harness, before/after. Without this, you're tuning blind.
+1. **Build a question set.** Thirty to fifty real questions, each tagged with the document or section that should be retrieved. Mine them from support tickets or search logs rather than inventing them.
+2. **Measure retrieval on its own.** Hit-rate@k asks whether the right chunk appears in the top k; MRR asks how high it ranks. Keeping this separate tells you where a failure lives: if the right document is retrieved but sits below the cutoff, the reranker or the cutoff is at fault; if it never appears at all, look at chunking or the embedding model.
+3. **Measure generation second.** Score groundedness and correctness with an LLM acting as judge against the retrieved evidence and a written rubric. It is imperfect and far cheaper than continuous human review, and consistent enough to catch regressions.
+4. **Run the same harness on every change.** New embedder, new chunk size, new prompt — before and after, same questions. Without this you are tuning blind and cannot tell whether a change helped or merely felt better.
 
-## The failure modes that actually bite
+## Which failure modes waste the most time?
 
-After the happy path, these are the bugs that consume weeks:
+Once the happy path works, these are the problems that consume weeks.
 
-- **The silent index drift.** Documents change but the index doesn't. Schedule re-indexing; store content hashes; invalidate on change.
-- **Access-control leakage.** Chunks retrieved across permission boundaries. Solve with metadata filtering inside the retrieval call, enforced server-side. This is a security bug, not a UX bug.
-- **Query–corpus mismatch.** Users ask in conversational language; the corpus is formal. Rewrite or expand the query before retrieval ("multi-query" retrieval generates several paraphrases and fuses the results).
-- **Chunk fragmentation.** The answer exists in your corpus but straddles two chunks, so neither ranks well. Overlap helps; parent-document retrieval (retrieve small chunks, but feed their parent section to the LLM) fixes it thoroughly.
-- **Overconfident answers to out-of-scope questions.** Retrieval top-score on *nothing relevant* still returns something. Set a similarity floor below which the system answers "I couldn't find this in the documentation."
+- **Silent index drift.** Source documents change while the index does not. Store content hashes and re-index on change rather than trusting a manual step.
+- **Access-control leakage.** Chunks retrieved across permission boundaries are a security bug, not a cosmetic one. Enforce metadata filtering inside the retrieval call, on the server.
+- **Query–corpus mismatch.** Users write conversationally; the corpus is formal. Rewriting or expanding the query before retrieval — generating several paraphrases and fusing the results — closes much of the gap.
+- **Chunk fragmentation.** The answer exists but straddles two chunks, so neither ranks well. Overlap helps; parent-document retrieval, which fetches small chunks but feeds their enclosing section to the model, fixes it more thoroughly.
+- **Confident answers to out-of-scope questions.** Retrieval always returns something, even when nothing is relevant. Set a similarity floor below which the system answers "I couldn't find this in the documentation."
 
-## Where to go from here
+## A retrieval agent built for a Bitcoin study
 
-Build the minimal pipeline end-to-end first — chunk, embed, retrieve, generate, cite — then add hybrid search, then reranking, then evaluation, in that order. Each step is a few hours of work for a measurable jump in quality, and each one teaches you more than a week of tutorials.
+I want to describe a system I actually built, because it exposes a limit that generic RAG tutorials skip. The [BTC Monthly ML case study](/projects/btc-monthly-ml) is a walk-forward study of monthly Bitcoin close direction over 133 out-of-sample months, with seven models, an analytic baseline, conformal price ranges, and a dashboard. It produces a large set of artifacts: metric files, ablation tables, multiple-testing results, and written reports. Part of that project was a research agent built with LangGraph whose job was automated narrative — producing written summaries of the results from the project's own artifacts.
 
-The deep insight worth carrying into every AI system you build: **RAG is an information-retrieval system with an LLM at the end, not an LLM with a search bolted on.** The engineering discipline lives in the middle, and that's where your existing software skills are worth the most.
+The retrieval layer was deliberately lexical: BM25 and TF-IDF over the artifact files, merged with reciprocal rank fusion, rather than dense embeddings. That choice came from the material. The things that had to be retrieved exactly were percentages, file paths, and column names — `0.980 ROC-AUC`, `outputs/model_metrics.json`, `mtd_z_remaining` — and approximate semantic similarity is the wrong tool for an identifier whose meaning changes when one digit changes. The agent also had an OpenAI-compatible language model with an offline fallback, SQLite checkpoints, and a run registry so a run could be inspected later.
 
-For the retrieval layer underneath a RAG pipeline, see [Vector Databases: Embeddings, ANN Search, and RAG Applications](/articles/vector-databases-embeddings-ann-search-and-rag-applications), and for the tokenisation and embedding groundwork see [NLP Fundamentals](/articles/nlp-fundamentals-tokenization-embeddings-and-transformers).
+The reason narrative generation needed retrieval is the same reason the study exists: the numbers had to be traceable. A generator drawing on parametric memory will invent a plausible percentage, and a fabricated number in an ML report is indistinguishable from a real one to a reader. So the agent retrieved the artifact containing each figure before writing it, and a `number_audit` module checked every percentage in a generated memo against the retrieved context. If a number could not be found in a source artifact, it failed the check.
 
-## A worked example
+Here is what that agent could not establish. The audit answers "does this memo match the outputs?" — a question about consistency. It does not answer "is the method correct?" — a question about validity. Those are different, and conflating them is easy when a green checkmark says 193 checks passed. The study's central result makes the gap concrete: at day 25 the model reaches 92.5% accuracy, but a zero-parameter rule `sign(mtd_ret)` reaches 94.0%, and every model-versus-rule comparison has a Holm-adjusted p-value of 1.0. The 92.5% is `P(GREEN | move so far this month)` — a descriptive fact about a month that is nearly over, not an edge executable at the prior month-end price. No PnL, slippage, or transaction costs were computed, so no tradability claim is made.
 
-The following is hypothetical and illustrative. A support team is adding retrieval to an answer bot over its product documentation and runs three checks before launch. First, it rechunks the corpus on headings and paragraphs with slight overlap rather than a fixed token count, keeping a complete thought in each chunk and retaining the source section as metadata, because a straddled answer ranks poorly in either half. Second, it adds hybrid retrieval: product codes and error strings like `SK-4711-B` and `ECONNRESET` are smoothed into semantic mush by dense vectors, so a sparse BM25 list is merged with the dense one through reciprocal rank fusion, the fix the article calls most valuable. Third, it reranks the shortlist with a cross-encoder against the full query and measures hit-rate and MRR on a question set before and after, keeping similarity floors for out-of-scope questions. The bounded outcome is that the right section reaches the top three for coded queries without regressing paraphrases. The team accepts the cost of reranking on a shortlist rather than expecting the FAISS index alone to recover exact terms the representation discarded.
+A retrieval agent could verify that every one of those sentences matched its source file. It could not decide whether the research design was sound, and it certainly could not turn a descriptive probability into a trading system. Grounding guarantees that an answer is faithful to the documents it was given; it says nothing about whether those documents are right. Keeping that distinction explicit is the most useful thing I learned from building it.
 
-For a deployed example where a retrieval agent answers questions over a project's own artifacts and checks every number against retrieved context, see the [BTC Monthly ML case study](/projects/btc-monthly-ml).
+## Where should you start?
 
-## A counterargument
+Build the minimal pipeline end to end first — chunk, embed, retrieve, generate, cite — then add hybrid search, then reranking, then evaluation, in that order. Each step is a few hours of work with a measurable effect, and each teaches more than a week of reading about architectures.
 
-A reasonable critic would object that the article places the whole demo-to-production gap in the retrieval pipeline, when its own references put ceilings at both ends. Sentence-BERT compresses text into a fixed vector, and FAISS and HNSW trade recall for speed; the exact codes and error strings the article says become "semantic mush" are lost in the representation and index, not recovered by reranking. The generator is a transformer whose context behaviour produces the "lost in the middle" effect described here, and that limit sits outside the retriever.
-
-<PullQuote>
-The pipeline work is real, but locating the discipline chiefly in the middle overstates how much a practitioner controls.
-</PullQuote>
+The framing worth carrying into any system like this: RAG is an information-retrieval system with a language model at the end, not a language model with search bolted on. The discipline lives in the retrieval stages, and that is where a developer's existing software skills transfer most directly. The Bitcoin agent is a good illustration of both halves — careful retrieval made the narrative trustworthy, and the piece that could not be automated was the judgement about what the numbers meant.
 
 ## References & Further Reading
 
-- Nils Reimers and Iryna Gurevych, 2019. [Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks](https://arxiv.org/abs/1908.10084) — The bi-encoder recipe behind modern semantic search and RAG retrieval.
-- Jeff Johnson, Matthijs Douge, and Hervé Jégou, 2017. [Billion-scale similarity search with GPUs](https://arxiv.org/abs/1702.08734) — The FAISS paper on exact and approximate nearest-neighbour search at scale.
-- Yury A. Malkov and Dmitry A. Yashunin, 2016. [Efficient and robust approximate nearest neighbor search using Hierarchical Navigable Small World graphs](https://arxiv.org/abs/1603.09320) — The HNSW graph index that most vector databases build on.
-- Ashish Vaswani et al., 2017. [Attention Is All You Need](https://arxiv.org/abs/1706.03762) — The transformer architecture that the NLP and LLM sections build on.
+- Patrick Lewis et al., 2020. [Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks](https://arxiv.org/abs/2005.11401) — The paper that introduced RAG; grounds generation in retrieved Wikipedia passages.
+- Nils Reimers and Iryna Gurevych, 2019. [Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks](https://arxiv.org/abs/1908.10084) — The bi-encoder recipe behind efficient semantic retrieval.
+- Yury A. Malkov and Dmitry A. Yashunin, 2016. [Efficient and robust approximate nearest neighbor search using Hierarchical Navigable Small World graphs](https://arxiv.org/abs/1603.09320) — The HNSW index used by most vector stores.
+- Jeff Johnson, Matthijs Douge, and Hervé Jégou, 2017. [Billion-scale similarity search with GPUs](https://arxiv.org/abs/1702.08734) — The FAISS paper on exact and approximate nearest-neighbour search.
+- Gordon Cormack, Charles Clarke, and Stefan Buettcher, 2009. [Reciprocal Rank Fusion outperforms Condorcet and individual Rank Learning Methods](https://dl.acm.org/doi/10.1145/1571941.1572114) — The source of the RRF formula and its `k = 60` convention.
+- Nelson F. Liu et al., 2023. [Lost in the Middle: How Language Models Use Long Contexts](https://arxiv.org/abs/2307.03172) — The empirical basis for keeping the retrieved context short and relevant.

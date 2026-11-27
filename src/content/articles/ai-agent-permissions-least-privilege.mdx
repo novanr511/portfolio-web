@@ -1,0 +1,85 @@
+---
+title: "AI Agent Permissions and Least Privilege"
+description: "An agent's tool access is a design decision about blast radius, not a setting inherited from a framework. Three local records show how that scope gets chosen."
+date: 2026-12-28
+updated: 2026-12-28
+tags:
+  - RAG
+  - Evaluation
+  - Machine Learning
+---
+
+An agent's permissions are a design decision about blast radius, not a property of the model. Anthropic's [tool use overview](https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview) puts execution of client tools in your application and makes `tool_choice: none` a way to prevent tool use altogether — the reachable action set is something a team constructs. Three local records show the same shape. The RAG research agent's `number_audit` ran 193 checks against retrieved artifacts (source-reported, read 18 November 2026); its reach was a local corpus, so the claim it could support stopped at consistency. The curation of 22 November 2026 reduced 1,004 templated articles to a curated set behind a reversible allowlist — default-deny before judgment. And the [BTC study](/projects/btc-monthly-ml) reported 92.5% accuracy for the model against 94.0% for a zero-parameter rule (source-reported, read 18 November 2026); an agent permitted to retrieve only the flattering figure would have told a different story.
+
+## What does least privilege mean for an agent?
+
+It means granting the minimum reach a task needs with the shortest useful lifetime and the grant recorded. NIST SP 800-53 Rev. 5 places least-privilege decisions in its Access Control family and describes a customizable control catalog; it supplies vocabulary, not a permission set for your system. The design work is deciding which actions an agent may even attempt.
+
+A useful way to frame that work is by consequence. Reading a local file, drafting a sentence, and issuing a refund sit at different distances from an irreversible outcome. Granting all three because one tool call is convenient collapses those distances, and the resulting agent is hard to reason about precisely because its permission set is larger than any single task requires.
+
+This is narrower than [AI Governance](/articles/ai-governance-managing-ai-responsibly-at-scale), which asks how an organisation manages AI risk overall. The question here is concrete: which call may this run make, on whose authority, and what happens if it is made twice. The [NIST AI RMF](https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.100-1.pdf) supplies the surrounding lifecycle; it does not choose the tool list. Source documents give the categories. The scope stays a local decision.
+
+## Why is tool access a permission decision, not a model decision?
+
+Because the model only proposes a call; your code decides whether it exists and what it may touch. Anthropic's overview states that client tools run in your application and that `tool_choice` can be `auto`, `any`, a named tool, or `none`. Granting a tool is policy. Fluency says nothing about whether that action should be reachable.
+
+The distinction shows up in failure modes. With `auto`, the model decides on each turn whether a tool fits the request, and the documentation notes that a missing required parameter can be inferred rather than asked for. That is a reason to constrain the tool surface, not to trust a better prompt. A short list of tightly described tools gives fewer opportunities for an inferred value to become an action.
+
+Anthropic's [define-tools page](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools) makes the levers explicit: a tool carries a name, description, and `input_schema`, with optional properties such as `allowed_callers` and `defer_loading`. Several of those govern reach rather than reasoning. The same page recommends consolidating related operations into fewer tools and namespacing tool names by service — advice about the size of the permission surface, not about model quality.
+
+In the RAG agent the generative step used an OpenAI-compatible model with an offline fallback. That fallback was a decision about reachability: retrieval and audit stayed testable without a key. Whether it changed answer quality was not measured. [Tool-calling reliability under retries](/articles/tool-calling-reliability-when-function-calls-fail-in-agent-systems) follows what happens when an action in that reachable set is replayed.
+
+## What is the difference between capability and authority?
+
+Capability is what a system could do if asked; authority is what it is permitted to do. Anthropic's define-tools page lists an optional `allowed_callers` property and a `defer_loading` option, which are levers on reach rather than on reasoning. A tool can be present and still be off-limits to a particular caller. Permission design lives in that gap.
+
+ASSUMED: a support agent may read a CRM record and draft a refund request, but may not write the refund. The model can describe the write operation fluently; the authority to perform it is withheld. Granting read access does not imply write access, and a tool list that bundles them makes the boundary invisible to a reviewer reading the logs.
+
+The practical test is whether a person can answer "who authorised this call?" from the tool definition alone. If the answer depends on a convention nobody wrote down, the permission is implicit. Implicit permissions expand quietly: a tool added for one workflow becomes reachable from every workflow that shares the list.
+
+Article scope matters here. [Agentic frameworks: what the team actually decides](/articles/agentic-frameworks-what-the-team-actually-decides) covers state ownership and halt placement at the framework level. This article stays with the narrower question of the permission scope itself — which actions exist for this run, and which do not.
+
+## What did the number_audit show about scoped access?
+
+It showed that narrow reach produces a narrow claim. The RAG agent checked every numeric claim in its memo against the context it had retrieved; its published run recorded 193 checks with zero failures (source-reported, [build log](/projects/rag-research-agent), read 18 November 2026). The audit proved the memo matched its artifacts. It could not test the artifacts themselves.
+
+The boundary was set by what the agent could reach. Lexical retrieval over one corpus — BM25 and TF-IDF merged by reciprocal rank fusion — supplied the only text the audit could compare against. A wrong figure inside that corpus would be reproduced faithfully and pass every check. Widening the claim would have required a different source, not a different prompt.
+
+The BTC study supplies the counterexample. At day 25 the model reached 92.5% accuracy while the zero-parameter rule reached 94.0%, both source-reported, with Holm-adjusted p-values of 1.0; the 92.5% is a description of information already visible in the month, not an executable edge. An agent permitted to retrieve only the model artifact could report the headline without the comparator. Permission scope decides which evidence enters the answer, and therefore which conclusions the answer can support.
+
+[Agent evaluation examples](/articles/agent-evaluation-examples) treat this as one trajectory signal among several. The audit is a provenance check with a defined reach; it is not a verdict on the method.
+
+## How does the curation allowlist embody default-deny?
+
+The curation recorded on 22 November 2026 made entry default-deny: 1,004 templated articles were cut to a curated, restorable set behind a reversible allowlist ([curation case study](/projects/seo-content-curation)). Permission was granted by name, not inferred from presence in a folder. No traffic outcome was measured there, and none is claimed here. The structure is what matters for an agent's tool list.
+
+Default-deny reverses the burden of proof. A tool that has not been granted cannot be called, even if the model can describe the call correctly. That is different from a permissive list with a few blocks, where every new tool is reachable until someone remembers to exclude it. The allowlist is recorded before the work is judged, which is why it can be reviewed later as a decision rather than reconstructed as a rationale.
+
+The writer–QA–orchestrator split applies the same pattern to people and files. A writer edits assigned article files, QA reviews and corrects within its batch, and the orchestrator promotes approved slugs without writing prose. Each role's reach is defined by the files it may touch. That is a protocol enforced by permissions, not three software agents holding a conversation, and its effect on article quality was not measured as an experiment.
+
+## Where should a human halt sit?
+
+At the step whose consequence cannot be undone. A pause before a send, a payment, or a record change lets a person approve, edit, or cancel, and the review log should record what changed. Anthropic's overview leaves tool execution to the application, which is where such a halt belongs. Whether approval improves outcomes needs measurement on your own cases.
+
+Placement follows reversibility, not model confidence. A confident wrong answer in a draft is cheap to correct; a hesitant wrong answer in a sent message is not. The halt therefore belongs at the boundary between an internal artefact and an external effect. Logging matters as much as the pause: a reviewer's edit is evidence about where the automated decision was unreliable, and a log that records only approval throws that evidence away.
+
+[Getting started with AI approval gates](/articles/getting-started-with-ai-approval-gates) treats the gate as a design object with an owner. This article asks only where the gate sits relative to the permission. A tool that cannot reach a payment needs no payment approval; a tool that can must stop there, even when the rest of the workflow is fully automated.
+
+## What decision test should a team run before granting a tool?
+
+List the actions the task might need, mark which are reversible, and grant only those the task cannot do without. Give each grant an owner and an expiry, log every call, and place a named halt before irreversible steps. Then try the same task with one fewer tool. If it still works, the removed tool was surplus permission.
+
+1. Enumerate every action the task could attempt, including reads.
+2. Mark each as reversible or irreversible, and name the halt for the latter.
+3. Grant the minimum set; record the owner and a review date for each grant.
+4. Log calls with the caller, arguments, and result, then read the log for unused tools.
+5. Re-run the task after each removal; keep the smallest set that completes it.
+
+Permissions are a decision that outlives the library choice. Frameworks change, models change, and the tool list stays as the record of what the system was allowed to do. Write it down, date it, and remove what the task does not need.
+
+## References & Further Reading
+
+- Anthropic, 2026. [Tool use with Claude](https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview) — client tools run in the application; `tool_choice` ranges from `auto` to `none`; missing parameters may be inferred.
+- Anthropic, 2026. [Define tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools) — tool definitions, optional `allowed_callers` and `defer_loading`, and guidance on consolidating the tool surface.
+- NIST, 2020. [SP 800-53 Rev. 5: Security and Privacy Controls for Information Systems and Organizations](https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final) — the Access Control family and a customizable control catalog; vocabulary for least-privilege decisions.
+- NIST. [AI Risk Management Framework 1.0](https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.100-1.pdf) — govern, map, measure, manage; the lifecycle around a local permission decision.

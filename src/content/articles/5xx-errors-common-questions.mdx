@@ -1,73 +1,71 @@
 ---
 title: "5xx Errors: Common Questions"
-description: "A 5xx means the server failed, not that a crawler is at fault. Read the common questions, a worked diagnosis, and why the status is a symptom."
+description: "What a 5xx means, how it differs from a crawler fault, when to use 503 with Retry-After, and what Google does with server errors."
 date: 2026-11-18
+updated: 2026-11-22
 tags:
-  - Web
-  - HTTP
-  - Reliability
-  - Engineering
+  - Technical SEO
+  - Crawlability
+  - Web Performance
 ---
 
-<Lead>
-A 5xx response tells a client that the server failed to complete a valid request. The status is useful because it is unambiguous about where the failure sits, and unhelpful because it does not say why, as RFC 9110 defines the class, as the HTTP-status article advises for diagnosis, as the SRE alerting workbook treats a surge of errors as a signal tied to an objective.
-</Lead>
+I build and maintain sites in Jakarta, and 5xx is the one class of error where the status line is genuinely informative: the server failed, and nothing the crawler did caused it. What the status does not do is explain itself. These are the questions I hear most often, answered from the HTTP specification and Google's documented crawler behaviour rather than from folklore.
 
-**Direct answer:** RFC 9110 defines the status class, and the SRE alerting workbook covers detection. The boundary: a correct diagnostic process does not guarantee a fix or a ranking, which the publication standard states for SEO, as [Site Reliability Engineering: SLOs, Error Budgets, and Incident Response](/articles/site-reliability-engineering-slos-error-budgets-and-incident-response) treats recovery as a process with <Mark>residual risk</Mark>, as the uptime article warns about the cost of repeated errors.
+## What does a 5xx response actually mean?
 
-<KeyPoint>
-Treat 5xx errors as a symptom to diagnose from logs, traces, and recent changes, with alerting tied to a service objective.
-</KeyPoint>
+A 5xx response means the server understood the request but failed to complete it. RFC 9110 defines the class as server-side failure, not a statement about content quality. It tells you where the failure sits, not why it happened or how long it will last.
 
-<Figure src="/images/articles/inline/5xx-errors-common-questions-1.png" alt="A flow: detect 5xx, read logs and traces, check recent changes, then tie alert to objective." caption="Conceptual: the status names where, not why. The server failed; the status does not say why." />
+The common members of the class each point to a layer. A `500` is a generic application fault. A `502 Bad Gateway` means one server, acting as a gateway or proxy, got an invalid response from an upstream. A `503 Service Unavailable` says the server is temporarily unable to handle the request. A `504 Gateway Timeout` means an upstream did not answer in time. The status is produced by your infrastructure before any HTML is parsed, so it says nothing about ranking. The full set of codes and how crawlers read them is covered in [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx).
 
-## Common questions
+## Is a 5xx a server failure or a crawler fault?
 
-**What does a 5xx mean?** The server failed to fulfil a valid request, which RFC 9110 defines for the 5xx class, as [HTTP Status Codes for SEO: Diagnose 200, Redirects, 404, and 5xx](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx) explains for diagnosis. It is not a client error, as the 4xx class covers those, as [HTTP Status Codes for SEO: Diagnose 200, Redirects, 404, and 5xx](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx) treats a missing resource as a different case.
+A 5xx is a server failure. The crawler sent a request the server accepted, and the server could not complete it. A 4xx instead signals that the request itself was wrong or the resource was absent. Blaming the crawler reverses the signal: Googlebot did not cause the upstream timeout.
 
-**Is one 5xx a problem?** A single failure is usually noise; <Mark>a sustained rate</Mark> is a signal, which the SRE alerting workbook treats as alerting over a window, as [Site Reliability Engineering: SLOs, Error Budgets, and Incident Response](/articles/site-reliability-engineering-slos-error-budgets-and-incident-response) explains, as the uptime article treats crawling reliability over time.
+There is a nuance worth keeping. A crawler can be the trigger that exposes a weakness — a burst of requests can exhaust a connection pool, and a heavy page can push an already slow dependency past its timeout. But the failure still lives on your side of the boundary. The useful question is not "why is Googlebot hitting this URL?" but "why did our server fail when it did?" Treat the two as separate facts and you avoid chasing a problem that does not exist.
 
-**What causes them?** Application faults, overloaded dependencies, timeouts, and bad deploys, which the incident article treats as a response problem, as the incident-response-at-scale article advises for containment, as the tracing article recommends for observing a system over time.
+## What does Google actually do with 5xx responses?
 
-**How do I find the cause?** From logs and traces, which the server-logs article describes for what was requested, as the tracing method advises for observing a system over time, as the SRE workbook advises for tying the signal to an objective.
+Google treats 5xx as a reason to slow crawling, not to remove a page immediately. Its documentation says 5xx responses reduce the crawl rate in proportion to the number of affected URLs. Already-indexed pages are generally kept for a while and dropped only after repeated failures, because the server is presumed to recover.
 
-Three consequences follow. The rate should be read against an objective, as the SRE workbook requires, as the SLO article advises. Recent changes should be checked, as the monitoring article treats a deploy as a review trigger, as the rollback article advises. And the result should be recorded, as the decision-memo article requires.
+That is a product behaviour, not a consequence of the RFC. The specification defines what your server said; Google's crawler docs define how one crawler is documented to react. A brief outage during which every URL returns 503 is a very different event from a week-long deployment that leaves a whole directory failing. In the first case the rate dips and recovers; in the second, pages that stop being fetched can eventually lose their place. The mechanism is about crawl scheduling and time, not about a penalty applied to a single request.
 
-## A worked diagnosis
+## When should I return 503 with a Retry-After header?
 
-The following is hypothetical and illustrative. A site reports a spike in 503 responses after a deploy.
+Use 503 when the failure is temporary and you expect recovery — planned maintenance, a restart, or a brief overload. Add `Retry-After` to tell crawlers when to come back. RFC 9110 defines 503 as temporary unavailability, and `Retry-After` carries either a date or a delay in seconds.
 
-Three checks decide the response. First, what does the status class mean, as RFC 9110 defines — a server-side failure, not a crawler fault, as [HTTP Status Codes for SEO: Diagnose 200, Redirects, 404, and 5xx](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx) advises? Second, is the rate above the objective and sustained, as the SRE alerting workbook requires, with evidence from logs, as the server-logs article describes? Third, did a deploy or dependency change precede the spike, as the monitoring article treats as a trigger, as the rollback article advises on reverting a bad change?
+```text
+HTTP/2 503 Service Unavailable
+Retry-After: 3600
+Content-Type: text/html; charset=utf-8
+```
 
-Three conclusions follow.
+The header matters because it converts an open-ended failure into a scheduled one. Without it, a crawler has to guess when to retry. Do not reach for 503 to hide a page you intend to remove permanently: that is a job for `404`, `410`, or a `noindex` directive once the page is crawlable again. Using a temporary status for a permanent decision leaves the URL in a state nobody intended.
 
-<PullQuote>
-The spike is a symptom, which <Mark>the status class</Mark> makes clear, as the diagnostic article advises.
-</PullQuote>
+## What causes a surge of 5xx errors?
 
-The cause is in the recent change or dependency, which the logs and traces reveal, as the tracing method recommends. And the response should be recorded with the evidence, as the decision-memo article requires.
+Common causes are application exceptions, exhausted connection pools, slow or failed upstream dependencies, timeouts, and bad deploys. A surge usually has a recent change behind it — a release, a configuration edit, or a traffic spike — rather than a spontaneous fault. The status tells you which layer failed, not which line of code did.
 
-## What 5xx diagnosis cannot do
+Group the causes by the code you see. A wave of `502` and `504` points at proxies, gateways, or upstream services, while `500` usually means the application itself threw. A single route failing often means a query or a dependency specific to that route; a site-wide failure suggests a shared service or a deployment. I have not measured a live 5xx rate on this site, so I am not attaching numbers to any of this — the categories come from the protocol and from how these systems fail, not from a made-up incident.
 
-It cannot guarantee a fix, which the incident article treats as a process, as the publication standard forbids guaranteed outcomes. It does not guarantee a ranking, which the status article treats a correct response as necessary but not sufficient, as the SEO standard states. And it cannot replace monitoring, which the SRE workbook treats as the signal, as the observability article advises for evidence from a system.
+## How do I find the cause of a 5xx spike?
 
-<Trap>
-The counterargument that a 5xx is a search-engine problem is wrong about where the failure sits, which RFC 9110 defines, as [HTTP Status Codes for SEO: Diagnose 200, Redirects, 404, and 5xx](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx) advises for diagnosis, as the worked diagnosis shows.
-</Trap>
+Start with the raw response, then logs and traces. Confirm the status and headers with `curl`, group errors by URL and time in your server logs, and follow one failing request through traces to the component that broke. Correlate with recent deploys and dependency changes rather than guessing from the status code alone.
 
-## A decision test
+```bash
+curl -sS -D - -o /dev/null https://example.com/suspect-route
+```
 
-1. Confirm the status class from RFC 9110, as [HTTP Status Codes for SEO: Diagnose 200, Redirects, 404, and 5xx](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx) advises.
-2. Check the rate against an objective, as the SRE alerting workbook requires.
-3. Inspect logs and traces, as the logs and tracing articles recommend.
-4. Check recent deploys and dependency changes, as the monitoring article advises.
-5. Contain the incident, as [Site Reliability Engineering: SLOs, Error Budgets, and Incident Response](/articles/site-reliability-engineering-slos-error-budgets-and-incident-response) requires.
-6. Verify recovery from signals, as the observability article advises.
-7. Record the decision and evidence, as the decision-memo article requires.
+The field you care about is the status line, and it should agree with what your logs record for the same request. From there, a trace answers the question the status cannot: which span added the latency or threw the exception. Alerting belongs at the level of a sustained rate against an objective, not a single failure, which is the approach described in [Site Reliability Engineering: SLOs](/articles/site-reliability-engineering-slos-error-budgets-and-incident-response). Alerting on one 5xx teaches a team to ignore alerts.
 
-For the status class, see [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx); for the response, see [Incident Response](/articles/site-reliability-engineering-slos-error-budgets-and-incident-response).
+## Does fixing 5xx guarantee a ranking recovery?
+
+No. Restoring 200 responses stops the crawl slowdown, but Google does not promise that rankings or traffic return on a schedule. Pages that stayed indexed usually recover as they are recrawled; pages dropped during a long outage may need to be rediscovered. Any claim of "recovery in N days" without measurements is a guess.
+
+The honest way to close an incident is to record what actually happened: the status counts by URL pattern, the date of the fix, and what Search Console reported afterward. Without those, "we fixed the 5xx" is a statement about an action, not an outcome. A clean status line is necessary for a healthy site and not sufficient for a ranking — the two are different claims, and conflating them is how a team ends up celebrating a fix that changed nothing visible.
 
 ## References & Further Reading
 
-- R. Fielding, M. Nottingham, and J. Reschke, 2022. [HTTP Semantics (RFC 9110)](https://www.rfc-editor.org/rfc/rfc9110) — The normative definition of HTTP methods, status codes, and headers.
-- Google, 2016. [Alerting on SLOs](https://sre.google/workbook/alerting-on-slos/) — How to alert on symptoms and burn rate rather than on causes.
+- IETF, [RFC 9110: HTTP Semantics](https://www.rfc-editor.org/rfc/rfc9110.html) — Normative definitions of the 5xx class, 503, and the `Retry-After` header.
+- Google Search Central, [What HTTP status codes and network errors mean for Google Search](https://developers.google.com/search/docs/crawling-indexing/http-network-errors) — How 5xx responses affect crawling and what happens to indexed URLs.
+- MDN Web Docs, [503 Service Unavailable](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503) — The response semantics and `Retry-After` usage.
+- Google, [Site Reliability Engineering Workbook: Alerting on SLOs](https://sre.google/workbook/alerting-on-slos/) — Alerting on error rates and burn rate rather than single events.

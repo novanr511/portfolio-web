@@ -1,73 +1,90 @@
 ---
 title: "How to Evaluate Robots.txt Parsing"
-description: "Robots.txt is a parsing specification, not a set of commands. Read how to test interpretation, a worked example, and why a validator can mislead."
-date: 2026-11-18
+description: "Using RFC 9309 and a live three-group robots.txt, this is a decision frame for testing crawler interpretation. No crawler parser was built here."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - SEO
-  - Technical
-  - Standards
-  - Web
+  - Technical SEO
+  - Crawlability
+  - AI Search
+  - Evaluation
 ---
 
-<Lead>
-A robots.txt file looks like a simple list of rules, which is why teams assume that <Mark>any validator can tell them whether it is correct</Mark>. The specification defines how a crawler parses the file — which groups apply, how wildcards match, how rules are combined — and the behaviour is subtler than the syntax suggests, as the robots.txt parsing article explains for the rules a crawler actually follows.
-</Lead>
+A robots.txt file is often treated as a checklist: add a rule, run a validator, move on. That skips the decision the file is meant to support. This article uses two first-hand artifacts, RFC 9309 and this site's live robots.txt, to show how to decide what a crawler will do with a URL. No crawler or parser was implemented; the worked URLs are illustrative, and no crawl outcome was measured.
 
-**Direct answer:** Evaluate robots.txt parsing by testing representative URLs against the rules a specific crawler applies, using server logs to confirm what was requested. RFC 9110 provides the HTTP context, and Search Console guidance covers diagnosis. The boundary: a file that parses correctly does not guarantee a page is indexed, which the robots-versus-noindex article distinguishes, and no technical setting guarantees a ranking, as the publication standard states.
+## What does evaluating robots.txt parsing actually mean?
 
-<Figure src="/images/articles/inline/how-to-evaluate-robots-txt-parsing-1.png" alt="A four-step flow: name the crawler, test sample URLs, check the logs, then find overbroad matches." caption="Conceptual: test URLs against the crawler's rules. A validator checks syntax, not behaviour, as the diagnostics article warns." />
+It means deciding what a specific crawler will do with a specific URL, given a particular file and HTTP outcome. The unit of evaluation is a decision, not a syntax score. RFC 9309 defines the parsing rules and the live file supplies the rules to test. This article implements no parser; it reads the artifacts and traces representative URLs.
 
-## What to test
+Three kinds of evidence do different work here. The specification is normative: it says what a conforming crawler must, should, or may do. The live file is the artifact under test. Server logs are observation: they record requests that happened. A syntactic validator belongs to none of these categories. It answers a narrower question about grammar, and a clean result says nothing about which rule will win for a given product token or URL. That gap is the reason to evaluate rather than merely validate.
 
-**Group matching.** A crawler chooses the most specific matching user-agent group, which the parsing specification defines, as the robots.txt article explains. A file that <Mark>looks correct to a human can be interpreted differently</Mark>, which is why testing against representative URLs matters, as [Server Logs for SEO: See What Googlebot Requests](/articles/server-logs-for-seo-see-what-googlebot-requests) recommends for observing actual requests.
+Write the decision down before touching a tool. Name the crawler token, the URL, and the HTTP condition, and state what answer would change your mind. Only then inspect the file. For the observational half, [Server Logs for SEO: See What Googlebot Requests](/articles/server-logs-for-seo-see-what-googlebot-requests) covers how to read what a crawler actually asked for; logs show requests, not indexing.
 
-**Path matching.** Wildcards and trailing slashes change what a rule covers, which the specification defines, as the URL-structure article advises for normalising paths. A rule intended for one directory may cover more, as the faceted-navigation article warns about parameter variations.
+## What does RFC 9309 define about group matching?
 
-**Order and specificity.** Multiple matching rules are combined by the parser, not simply applied in order, which the parsing article treats as a key distinction, as the technical-SEO-engineering article explains for the request path.
+RFC 9309 groups one or more user-agent lines with the rules that follow them. A crawler matches its product token case-insensitively, combines the rules of every matching group, and falls back to the wildcard group when no named group matches. An unmatched group with no rules implicitly allows everything. These are normative parsing facts, not observations about any one site.
 
-**Verification against logs.** The only reliable evidence of what a crawler did is the request itself, which the server-logs article describes, as the crawler-request article explains for the stages of access and crawling.
+A group is terminated by the next user-agent line or by end of file. Section 2.2.1 of the specification says that if more than one group matches the product token, the matching groups' rules must be combined into one group and parsed together. The wildcard is a fallback, not an extra set of rules: it applies only when no named group matched. If there is no matching group and no wildcard group, no rules apply at all.
 
-<KeyPoint>
-A validator checks syntax, not behaviour, as the diagnostics article warns about trusting a tool over evidence.
-</KeyPoint>
+The intuitive reading is often wrong. A reader may assume the last group overrides earlier ones, or that a wildcard always adds restrictions. The specification says neither: rules accumulate across matching groups, and the wildcard stays dormant while a named match exists. Record which group matched before looking at a path.
 
-Three consequences follow. The test set should include URLs that should be allowed and disallowed, which the crawl-budget article advises for a diagnostic. The results should be checked after a file change, as the monitoring article treats as a review trigger. And the distinction between access, crawling, and indexing should be kept, as the discovered-crawled-rendered article explains.
+## What does RFC 9309 define about path matching?
 
-## A worked example
+Path rules are matched against the URI octet by octet, starting at the first octet, and the match with the most octets wins. An allow and a disallow of equal length resolve to allow. No matching rule means allowed, and /robots.txt is implicitly allowed. Special characters are the wildcard, the end-of-pattern anchor, and the comment marker.
 
-The following is hypothetical and illustrative. A site adds a rule to disallow a staging directory but accidentally uses a wildcard that also matches a product path.
+Specificity, not file order, decides the outcome. Section 5.2 of RFC 9309 gives the canonical case: a group with `Allow: /example/page/` and `Disallow: /example/page/disallowed.gif` resolves the longer disallow for the matching URI. The matcher reaches the end of the longer pattern before a difference appears, so it wins. The same prefix principle means a rule such as `Disallow: /draft` also covers a path beginning `/draft-summary`, which a human might read as a different directory.
 
-Three checks decide the response. First, parse the file against representative URLs, including the product path, as the robots.txt article advises. Second, check server logs for what the crawler actually requested after the change, as [Server Logs for SEO: See What Googlebot Requests](/articles/server-logs-for-seo-see-what-googlebot-requests) recommends. Third, confirm whether the product page is still indexed, which the Search Console guide covers, as the robots-versus-noindex article distinguishes a crawl rule from an index directive.
+The specification also sets conditions around the match. Case-sensitive matching is recommended rather than required. Non-ASCII and reserved octets must be percent-encoded before comparison, and a percent-encoded ASCII octet is unencoded first. Rules before the first user-agent line are outside any group and should be ignored. A trace that skips these details can reach a confident but wrong verdict.
 
-Three conclusions follow. <Mark>The intent of the file and its effect differ</Mark>, which the parsing article explains.
+## What does this site's robots.txt actually say?
 
-<Trap>
-A syntax validator would not have caught the overbroad match, as the diagnostics article warns.
-</Trap>
+As of 22 November 2026, the live file defines three groups. Training crawlers (GPTBot, ClaudeBot, CCBot, Google-Extended, Applebot-Extended) are disallowed from the root. Answer-surface crawlers (OAI-SearchBot, ChatGPT-User, Claude-SearchBot, PerplexityBot) may crawl everywhere except /keystatic. The wildcard group mirrors that exclusion. This is a first-hand artifact, not a reported figure.
 
-And the change should be recorded with the URLs tested, as the decision-memo article requires.
+The file is generated from application code, and its comments state the policy plainly. Answer-surface crawlers can produce a citation; training and data-collection crawlers give no search or citation benefit, so they are blocked. The /keystatic path is the content management surface, excluded for every token. No parser was written; the served file was read directly.
 
-## What parsing evaluation cannot do
+That policy is a decision, not a universal rule; RFC 9309 does not rank such choices. The artifact establishes intent, encoded as groups and paths. The evaluation question is whether that encoding matches the intent and whether crawlers behave as predicted. The wider policy question is covered in [AI Crawlers Are Not Googlebot](/articles/ai-crawlers-are-not-googlebot-governing-crawlers-you-do-not-control).
 
-It cannot guarantee indexing, which the robots-versus-noindex article distinguishes, as the publication standard forbids ranking promises. It does not cover rendering or other crawl constraints, which the technical-SEO-engineering article treats as separate stages, as the crawl-budget article advises for capacity. And it cannot prove that every crawler interprets the file identically, which the parsing article treats as implementation-specific, as the browser-evolution article explains for differing behaviour.
+## How do you test an interpretation without building a parser?
 
-<PullQuote>
-The counterargument that a validator is sufficient is wrong about what it checks, which the worked example shows: syntax and effect are different, as the diagnostics article advises for verification.
-</PullQuote>
+Write down representative URLs and the crawler token, then apply RFC 9309's group and path rules by hand to each. Record which group matched and which rule won. Separately, read server logs to see what was actually requested. Hand-tracing and log evidence answer different questions: one is a prediction from the spec, the other an observation of behaviour.
 
-## A decision test
+An illustrative trace makes the method concrete. Suppose a group contains `Disallow: /draft` and a crawler requests `/draft-summary`. Under the octet-prefix rule the path matches, because the pattern reaches its end before a difference appears. Applying the same method to the real artifact: GPTBot has a named group disallowed at the root, so an article URL is disallowed for that token. OAI-SearchBot has `Allow: /` and `Disallow: /keystatic`, so an article URL is allowed while a path under /keystatic meets the longer disallow. An unlisted token falls to the wildcard group and receives the same /keystatic exclusion, because no named group matched it.
 
-1. Write representative URLs that should be allowed and disallowed.
-2. Test them against the parsed rules, as the robots.txt article advises.
-3. Check server logs for actual requests, as [Server Logs for SEO: See What Googlebot Requests](/articles/server-logs-for-seo-see-what-googlebot-requests) recommends.
-4. Confirm indexing state separately, as the Search Console guide covers.
-5. Review after any file change, as the monitoring article advises.
-6. Keep access, crawling, and indexing distinct, as the stages article requires.
-7. Record the result, as the decision-memo article requires.
+The log check is independent. A logged request shows the crawler attempted the URL; an absent request is consistent with a disallow but does not prove it, since discovery also affects requests. Record the prediction and the observation, and mark where they diverge. A divergence tells you which assumption to revise.
 
-For the mechanism, see [Robots.txt Is a Parsing Specification](/articles/robots-txt-is-a-parsing-specification-the-rules-your-crawler-follows); for the verification, see [Server Logs for SEO](/articles/server-logs-for-seo-see-what-googlebot-requests).
+## Where does a validator mislead?
+
+A validator checks whether lines conform to the grammar: user-agent lines, allow and disallow patterns, and file location. It does not decide which group wins for a product token, apply longest-match semantics, or tell you what a crawler actually requested. RFC 9309 also leaves some choices to the implementer, and Google notes that crawlers can interpret syntax differently.
+
+The specification uses varied requirement levels. Case-sensitive matching is a recommendation. Deduplicating rules is optional. Interpreting extra records such as a sitemap directive is optional, provided they do not terminate a group. A crawler may assume the file is unavailable after more than five redirects, and may cache a copy for up to twenty-four hours. Each is source-reported from RFC 9309, and each can change an outcome without changing the syntax.
+
+HTTP status handling is the clearest example. Under sections 2.3.1.3 and 2.3.1.4, a 4xx response means the file is unavailable and a crawler may access any resource, while a 5xx response means it is unreachable and a crawler must assume complete disallow. Both responses can come from a file whose syntax is perfectly valid. A validator that reports no errors has not told you which branch a crawler will take. Diagnosis has to include the HTTP condition, not just the text.
+
+## What can parsing evaluation not establish?
+
+It cannot establish that a page is indexed. RFC 9309 states the rules are not a form of access authorization, and Google documents that a disallowed URL can still appear in search results if other pages link to it. It cannot guarantee security, since listing a path makes it discoverable. Nor can it prove that two crawlers behave identically.
+
+Crawling and indexing are separate systems. A robots.txt rule governs whether a crawler fetches a URL; it is not an index directive. The distinction is set out in [Robots.txt, Noindex, and Sitemaps](/articles/robots-txt-vs-noindex-vs-sitemap). Treating a disallow as a de-indexing switch is the most common error this evaluation prevents.
+
+Security is the other hard limit. Section 3 of RFC 9309 says listing paths exposes them publicly and recommends real access control where secrecy matters. Nothing in a parsing evaluation changes that. The specification permits implementer discretion and Google warns that crawlers interpret syntax differently, so a result for one token is not a result for all. State the token in every conclusion.
+
+## What decision does this evidence support?
+
+Decide whether the file expresses the access policy you intend, for the crawlers you care about, under the HTTP conditions you can observe. Record the representative URLs, the matched group, the winning rule, and the log evidence. State what you did not measure. Re-check the decision after any file change, because the artifact and its caching window both move.
+
+1. Write the intended policy in one sentence, naming the crawler tokens and the paths that matter.
+2. Choose URLs that should be allowed and URLs that should be disallowed, including a prefix edge case.
+3. Trace each URL against the group rules, recording the matched group and the rule with the most octets.
+4. Check the HTTP response for the robots.txt file and apply the 4xx, 5xx, and caching rules.
+5. Read server logs for actual requests, keeping a request separate from an indexing outcome.
+6. Record what was assumed, what was observed, and what was not measured.
+7. Repeat after any file change, and date the snapshot so the result can be challenged later.
+
+The output is a narrower claim than a validator badge, and that is the point. A checkable statement lets someone else apply the same rules and disagree using the same evidence. The boundary-first habit, applied to a model, an archive, and a network failure, is collected in [How to Think Like an Engineer When Solving Business Problems](/articles/how-to-think-like-an-engineer-when-solving-business-problems).
 
 ## References & Further Reading
 
-- R. Fielding, M. Nottingham, and J. Reschke, 2022. [HTTP Semantics (RFC 9110)](https://www.rfc-editor.org/rfc/rfc9110) — The normative definition of HTTP methods, status codes, and headers.
-- Google, 2026. [SEO Starter Guide: The Basics](https://developers.google.com/search/docs/fundamentals/seo-starter-guide?hl=en) — The search engine's own description of what it needs from a site.
+- M. Koster, G. Illyes, H. Zeller, and L. Sassman, 2022. [RFC 9309: Robots Exclusion Protocol](https://www.rfc-editor.org/rfc/rfc9309) — Normative grammar, group matching, longest-match rule, and HTTP status handling.
+- R. Fielding, M. Nottingham, and J. Reschke, 2022. [HTTP Semantics (RFC 9110)](https://www.rfc-editor.org/rfc/rfc9110) — HTTP context and status-code interpretation.
+- Google, 2026. [Introduction to robots.txt](https://developers.google.com/search/docs/crawling-indexing/robots/intro) — Google's stated limits: not an indexing block, not enforced, interpreted differently by crawlers.
+- Rachmadwipa Novandri, 2026. [robots.txt served by this site](https://novandri.com/robots.txt) — First-hand artifact: three dated groups separating training from answer-surface crawlers, excluding /keystatic.

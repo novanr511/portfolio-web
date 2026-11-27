@@ -1,85 +1,83 @@
 ---
-title: "What Prompt Injection Defenses Actually Measures"
-description: "Injection defenses are sold as solved, but each blocks a slice of the attack surface. See what a defense measures, where it fails, and how to decide."
-date: 2026-11-18
+title: "What Prompt Injection Defenses Actually Measure"
+description: "An injection defense measures resistance to a defined suite under a defined setup. See what that number covers, what it misses, and how to decide with the evidence."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - AI Security
-  - Threat Modeling
-  - Prompt Injection
-  - Verified
+  - Evaluation
+  - Machine Learning
+  - RAG
 ---
 
-<Lead>
-A language model cannot inherently separate an instruction from the data it is asked to process, which is the root of prompt injection. The Wikipedia entry on prompt injection and the OWASP Gen AI risk archive describe the attack classes and the ranked risks, but a defense passing an internal check is often read as a general guarantee. The real problem is that a filtered test set tells you which attacks were tried, not which attacks are possible.
-</Lead>
+Prompt injection is easy to discuss in the abstract and hard to measure. The useful question is not whether a defense exists, but which inputs it was tested against, what an attacker gains when it fails, and who re-runs the check. This site has no prompt-injection test suite and no deployed model to defend, so the examples below are hypothetical and every figure is assumed. What it has are defense-adjacent artifacts: read-only checks, a dated baseline, a default-deny consent state, and human review. They support an honest decision about a defense claim, not validation.
 
-**Direct answer:**
+## What does a prompt injection defense actually measure?
 
-<KeyPoint>
-A prompt injection defense measures resistance to a defined set of crafted inputs under a defined setup.
-</KeyPoint>
+A prompt injection defense measures resistance to a defined set of inputs under a defined setup: a model version, a prompt, a tool scope, and a scoring rule. It reports how often that suite failed to override the intended behavior. It does not measure resistance to attacks outside the suite, and it cannot prove that no defeating input exists.
 
-It narrows one path, such as instruction hierarchy or tool scoping, rather than closing the trust boundary. The sources frame injection as a persistent risk with layered mitigations, not as a problem with a single fix.
+A defense is evaluated by running attack prompts and recording the share that changed the intended outcome. That share means something only with its denominator: the model and prompt version, the tool permissions in scope, and the run date. The number is a property of the suite as much as of the defense. A narrow suite of direct strings can look clean while embedded, multilingual, or encoded payloads remain untried. OWASP ranks injection as LLM01:2025 and frames it as a lifecycle risk, not a defect with one patch. The honest result is bounded: it describes the cases attempted under one setup on one date.
 
-**Delta:** This article adds a measurement framing beyond the sources: it maps each defense to the specific assurance it earns, with claim status explicit.
+## Where does untrusted text enter an LLM application?
 
-## The mechanism
+Untrusted text enters through every channel the model reads, not only the chat box. Direct instructions arrive from the user; indirect instructions arrive inside retrieved documents, web pages, emails, or tool output. A defense that filters one channel leaves the others open, so the trust boundary is the full input surface.
 
-The attack works because model input is a single stream of text. The Wikipedia entry distinguishes direct injection, where a user crafts the malicious instruction, from indirect injection, where the instruction arrives inside retrieved documents, web pages, or tool output. The practical consequence is that <Mark>the trust boundary extends to every source the model reads</Mark>.
+The indirect case breaks simple mental models. Research on compromising LLM-integrated applications showed that systems blending instructions with retrieved data can be steered by text planted in that data. A support agent with a knowledge base reads untrusted text on every retrieval, even when the user's message is harmless. Delimiters and instruction hierarchy help when the model honors them; input filters help when phrasing matches a known pattern; scoped permissions limit what an override can reach. These are complementary layers of friction, not substitutes, and each must be tested on its own channel.
 
-<Trap>
-Treating only the chat box as untrusted leaves the retrieval pipeline wide open, and an application that quotes external content is quoting a potential attacker.
-</Trap>
+## What do the official frameworks actually say?
 
-<Figure src="/images/articles/inline/what-prompt-injection-defenses-actually-measures-1.png" alt="A flow from direct and indirect untrusted inputs through layered defenses to an attack suite result and bounded assurance." caption="Conceptual: layered defenses narrow measured paths, not the whole trust boundary." />
+OWASP's LLM Top 10 ranks prompt injection as LLM01:2025 and treats it as a persistent risk managed across the application lifecycle, not a bug with one patch. NIST's AI Risk Management Framework asks for context-specific measurement and governance; its adversarial ML taxonomy names large-language-model attacks as a formal category. Neither offers a pass/fail certificate.
 
-Defenses sit at different layers. The source material and the OWASP Gen AI archive point to mitigations such as input filtering, delimiters and instruction hierarchy, output checks, and least-privilege tool access. Each addresses a route rather than the class as a whole. A delimiter helps when the model honors it, an input filter helps when the phrasing matches a known pattern, and scoped permissions help when a successful injection has few privileges to abuse. The practical consequence is that <Mark>defenses are complementary layers of friction, not interchangeable substitutes for one another</Mark>.
+The frameworks give structure rather than a number. NIST's AI RMF asks a team to characterize its context, measure what matters there, and govern the result; NIST AI 100-2 E2025 classifies adversarial attacks, including language-model abuse, so defenses can be named and compared. Read together they support a narrow claim: measure in context, record the limits, revisit. Neither sets an acceptable attack success rate, because that threshold depends on the tools an application can call and the harm a bypass would cause. The pre-deployment review in [AI Risk Assessment: A Pre-Deployment Checklist](/articles/ai-risk-assessment-a-pre-deployment-checklist) applies the same step of writing down what a check can establish.
 
-Measurement is where claims get stretched. A defense is typically evaluated by running a suite of attack prompts and recording the success rate, but the number is bounded by the coverage of that suite. The practical consequence is that a low success rate means the system resisted those specific cases under those conditions. It does not bound performance against novel phrasing, other languages, or encoded payloads. Three ingredients shape the result: the diversity of the test set, the privileges the model holds, and whether an attacker can inject through a secondary channel such as a document or a tool result.
+## What first-hand evidence does this site actually have?
 
-## A worked example
+This site has no prompt-injection test and no deployed model to attack. Its first-hand artifacts are two read-only checks in the repository, a legacy quality baseline of 191 files recorded on 22 November 2026, a Consent Mode default that denies storage before any tag runs, and a human QA pipeline that reviews every draft. None is an injection defense.
 
-The following is hypothetical and illustrative. A support agent can search a knowledge base and read customer tickets, and a malicious instruction is planted in a retrieved article. Three checks decide the reading. First, where does untrusted content enter, and does the model treat retrieved text as data or as a command? Second, what can a successful injection reach, given the tools and data the agent is allowed to use? Third, does the evaluation suite include indirect, embedded attacks, or only direct user prompts? The outcome is partial. An instruction-hierarchy prompt blocks simple direct attempts, but the embedded article still influences one response, and only limited tool permissions keep the damage contained.
+The two checks are concrete. `check-mdx.mjs` compiles every MDX file through the site's pipeline and collects all failures at once, where a normal build stops at the first. `check-articles.mjs` validates frontmatter, links, description length, and minimum length; its baseline lets 191 older files, as of 22 November 2026, carry known debt, and a file regresses only when it breaks a rule it was not already allowed to break. Both print a report and an exit code; neither changes production state. The consent default is a different control: storage purposes are denied before the tag manager processes the data layer, a state readable in the code. The QA pipeline separates drafting from verification and lets a reviewer reject a draft. These artifacts resemble injection mitigations — deterministic gates, least privilege by default, independent review — but they never exercise a language model, so no injection result follows from them. See [SEO Observability: Turn Logs and Checks into Useful Alerts](/articles/seo-observability-turn-logs-and-checks-into-useful-alerts) for the checks and [Consent Mode Trade-Offs](/articles/consent-mode-trade-offs) for the consent default.
 
-## Evidence status
+## How would you evaluate a defense without a real test suite?
 
-| Claim | Status | Source | Verified | Recheck when |
+Use a hypothetical walkthrough and label every figure as assumed. Define a model, a prompt, a tool scope, and a suite of inputs; run them; record which overrides succeeded; then state the denominator. With no test suite here, the example shows the shape of an honest evaluation, not a measured result about this site.
+
+Assume a support agent with read-only access to a knowledge base and ticket system. Assume a suite of 40 inputs, split between direct user instructions and instructions embedded in retrieved articles, with 3 overrides — a 7.5% success rate. All numbers are invented for illustration; none was observed. Three questions decide how much the figure means: which channels were tested, what a successful override could reach given the tool scope, and whether the result is tied to a model version and date. Had the suite contained only direct strings, the embedded article would never have been exercised, and the rate would describe a different problem. Keeping the denominator and channel mix beside the number prevents a partial result being quoted as a general one.
+
+## What does an evidence-status table record?
+
+An evidence-status table separates what a source states from what you infer, and attaches a recheck condition to each row. It records whether a claim is source-reported or derived, when it was checked, and what would change it. The table is the audit trail that stops a bounded result from being quoted as a guarantee.
+
+| Claim | Status | Source | Checked | Recheck when |
 | --- | --- | --- | --- | --- |
-| Injection is described as crafted input that overrides intended instructions, with direct and indirect forms | `source-reported` | Wikipedia: Prompt injection | 2026-11-18 | Attack taxonomy is updated |
-| OWASP lists prompt injection among its top risks for LLM applications | `source-reported` | OWASP GenAI | 2026-11-18 | A new Top 10 version is released |
-| No single defense covers every path, so assurance is bounded by test coverage and tool scope | `inferred` | Derived from the sources | 2026-11-18 | New attack classes or tools appear |
+| OWASP ranks injection as LLM01:2025 | `source-reported` | OWASP Gen AI LLM Top 10 | 2026-11-22 | A new Top 10 edition is released |
+| Indirect injection can arrive through retrieved data | `source-reported` | Greshake et al., 2023 | 2026-11-22 | Integration patterns change |
+| NIST classifies LLM attacks in an adversarial taxonomy | `source-reported` | NIST AI 100-2 E2025 | 2026-11-22 | The taxonomy is revised |
+| Assurance is bounded by suite coverage and tool scope | `derived` | Inferred from the sources above | 2026-11-22 | A new attack class or tool appears |
+| This site has no injection test or deployed model | `first-hand` | Repository inspection | 2026-11-22 | A model or test suite is added |
 
-The first two rows report statements the sources make directly, so they carry source-reported status and a dated verification. The third row follows from combining the attack taxonomy with the layered mitigations and stays inferred. Each row records a recheck condition, because a new attack class, a broader tool surface, or a revised risk ranking can change the conclusion without any change to the deployed prompt.
+The first three rows restate named sources. The fourth combines the taxonomy with layered mitigations; the fifth observes this repository, not LLM behavior. Each row carries a date and a recheck condition, because a revised ranking, a broader tool surface, or a deployment can change the conclusion without changing the prompt.
 
-## What it cannot do
+## Where does the claim break down?
 
-It cannot offer a guarantee. Model behavior is probabilistic, and a filter tuned on one phrasing can miss a paraphrase that carries the same intent. The Wikipedia treatment presents injection as a structural property of instruction-following systems rather than a single bug with a patch, and the OWASP archive treats it as a ranked risk to manage across the application lifecycle. The practical consequence is that the honest output of a defense program is a reduced likelihood along measured paths, not a certificate of safety. Any claim phrased as the system being immune to injection has already left what the evidence supports.
+A passing defense cannot show absence of a defeating input, and non-deterministic outputs make the same prompt behave differently across runs. It also hides a cost: layers add latency, false positives, and tuning work. Measuring resistance while ignoring tool permissions reports only a fraction of the exposure a successful injection would actually have.
 
-It hides a real cost. Every added layer can introduce latency, false positives that block legitimate requests, and maintenance work as phrasing and models change. Instruction hierarchy consumes context that could hold task information, input filters need constant tuning, and output checks can degrade helpful answers. A team that stacks mitigations without measuring the user impact may buy a small reduction in attack success at the price of a noticeably worse product. That trade-off is invisible if the only dashboard tracks blocked prompts, because successful blocks are easy to count while frustrated users and missed tasks are not.
+The epistemic limit matters most. An evaluation can show a defense worked on a sample, but cannot prove that no input defeats it, and a vendor score does not transfer to a different model or tool scope. The cost is easy to miss when the only dashboard counts blocked prompts: false positives and missed tasks are harder to count than successful blocks. The safety limit is privilege. An agent with database write access or messaging ability turns a compliance failure into an incident, so a score ignoring tool permissions is partial. Each limit argues for the same discipline: date the result, name the version and scope, keep the recheck condition with the number.
 
-The failure modes cluster around coverage and privilege. Indirect injection through retrieved content is routinely under-tested because it requires building realistic documents rather than a list of hostile strings. Multilingual and encoded payloads stretch filters trained on English examples. Most importantly, a successful injection is only as dangerous as the tools it can call, so an agent with write access to a database or the ability to send messages turns a harmless-looking compliance failure into a material incident. <Mark>Measuring prompt resistance while ignoring tool permissions reports a fraction of the actual exposure</Mark>.
+## How do you decide whether a defense is good enough?
 
-The boundary is epistemic. An evaluation can show that a defense worked on a sample, but it cannot prove the absence of an input that defeats it, and non-deterministic outputs make the same prompt behave differently across runs. Results must be dated, tied to a specific model version, and paired with the privileges that were in scope. A score copied from a blog post or a vendor deck is not transferable to a different system. Regular review is part of the control, because the model, the tools, and the attacker's playbook all move.
+Decide by matching the evidence to the exposure, not by chasing a clean score. Enumerate input channels, inventory reachable tools, match the suite to those channels, record the result with its model and date, reduce privileges so a bypass stays small, and watch false positives. If you cannot state the denominator, you do not have a decision.
 
-<PullQuote>
-Counterargument: the view that layered filtering and instruction hierarchy solve the practical problem is fair against unsophisticated direct prompts, and incomplete against indirect injection or agents with broad tool access.
-</PullQuote>
-
-## A decision test
-
-1. Enumerate every channel through which the model reads untrusted text.
-2. Inventory the tools and data a successful injection could reach.
+1. List every channel through which the application reads untrusted text.
+2. Inventory the tools and data a successful override could reach.
 3. Match the evaluation suite to those channels, including indirect content.
-4. Record the attack success rate with the exact model and tool scope.
-5. Reduce privileges so that a bypass has a small blast radius.
+4. Record the success rate with the exact model, tool scope, and date.
+5. Reduce privileges so that any bypass has a small blast radius.
 6. Track false positives and latency alongside blocked attacks.
-7. Re-run the tests after any model, prompt, or tool change.
+7. Re-run the suite after any model, prompt, or tool change.
 
-Injection defenses are measurable, but what they measure is narrower than what the marketing implies. The useful question is not whether a filter exists but which paths it covers, what an attacker gains on bypass, and how the result will be rechecked. Anchoring the claim to those three points keeps the assurance honest.
-
-For further reading, see [AI Risk Assessment](/articles/ai-risk-assessment-a-pre-deployment-checklist).
+Injection defenses are measurable, but what they measure is narrower than the marketing suggests. The useful question is not whether a filter exists but which paths it covers, what an attacker gains on bypass, and how the result will be rechecked. This site can offer read-only checks, a dated baseline, a default-deny consent state, and human review; it cannot offer an injection result, and says so. Anchoring a claim to coverage, blast radius, and recheck keeps the assurance honest. The [Generative AI Security Checklist](/articles/generative-ai-security-checklist) covers adjacent controls without treating any as a certificate.
 
 ## References & Further Reading
 
-- Wikipedia contributors, 2026. [Prompt injection - Wikipedia](https://en.wikipedia.org/wiki/Prompt_injection) — Attacks that hijack model instructions via input.
-- OWASP Gen AI Security Project, 2025. [LLMRisks Archive - OWASP Gen AI Security Project](https://genai.owasp.org/llm-top-10/) — The OWASP Top 10 for LLM Applications 2025, where prompt injection is ranked LLM01:2025.
+- OWASP Gen AI Security Project, 2025. [OWASP Top 10 for LLM Applications 2025](https://genai.owasp.org/llm-top-10/) — prompt injection ranked LLM01:2025 and treated as a lifecycle risk.
+- NIST, 2025. [AI 100-2 E2025: Adversarial Machine Learning — A Taxonomy and Terminology of Attacks and Mitigations](https://csrc.nist.gov/pubs/ai/100/2/e2025/final) — the formal category for language-model attacks.
+- NIST, 2023. [AI Risk Management Framework](https://www.nist.gov/itl/ai-risk-management-framework) — context-specific measurement and governance.
+- Greshake et al., 2023. [Not what you've signed up for: Compromising Real-World LLM-Integrated Applications with Indirect Prompt Injection](https://arxiv.org/abs/2302.12173) — how planted retrieved data steers an application.

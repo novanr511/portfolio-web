@@ -1,125 +1,91 @@
 ---
 title: "Why GPU Computing Is Becoming a Strategic Resource"
-description: "GPUs matter because ML workloads are parallel and memory-bound, not because they are faster in general. Read the benchmark discipline, a budget example, and the limits."
-date: 2026-11-16
+description: "GPUs fit parallel, memory-bound ML work, not all computing. Read the mechanism, source-reported benchmark discipline, an ASSUMED budget example, and the limits."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - GPU
-  - AI Infrastructure
-  - Performance
-  - Strategy
+  - Machine Learning
+  - Evaluation
 ---
 
-<Lead>
-GPU computing is often described as a hardware trend. The more useful description is a mismatch: the dominant workloads in machine learning do thousands of similar arithmetic operations at once, while a CPU is designed to handle diverse tasks with low latency. A GPU is not a universally faster processor; it is a processor whose design fits a particular shape of work, and that shape has become economically important.
-</Lead>
+GPU computing is often presented as a hardware trend. The more useful description is a mismatch: machine-learning workloads perform thousands of similar arithmetic operations at once, while a CPU is built for diverse tasks with low latency. This article reports no GPU cost measurement of my own. Every figure below is labelled source-reported, from a named paper or MLCommons, or ASSUMED, meaning a hypothetical input chosen to make the arithmetic visible.
 
-**Direct answer:**
+## Why does a GPU fit machine-learning work better than a CPU?
 
-<KeyPoint>
-GPUs became strategic because training and inference are dominated by parallel matrix operations and memory bandwidth, and because access to them now constrains what organisations can build.
-</KeyPoint>
+A GPU executes many similar arithmetic operations at once, which matches the matrix multiplication at the centre of training and inference. A CPU is built for branch-heavy, sequential work with low latency. The advantage is a fit between hardware and workload shape, not universal speed.
 
-MLCommons states that its benchmarks aim to "deliver a representative benchmark suite for AI/ML that fairly evaluates system performance", with goals including "enable fair comparison of competing systems" and keeping "benchmarking effort affordable so all can participate". The boundary: <Mark>a benchmark result is a measurement under a defined workload, not proof that your workload will behave the same way</Mark>.
+The parallel structure is the first half of the mechanism. Neural-network layers reduce to matrix operations whose elements can be computed independently, so thousands of simple cores can work on them simultaneously. A CPU uses fewer, more complex cores that handle branching and sequential logic well. Neither is universally better; each is shaped for a different distribution of work.
 
-<KeyFigures items={[
-  { value: "35x to 49x", label: "reduction in storage requirements without affecting accuracy on the models studied", source: "Song Han et al., 2015" },
-  { value: "9x to 13x", label: "reduction in the number of connections through pruning", source: "Song Han et al., 2015" },
-  { value: "from 32 to 5", label: "bits representing each connection after quantization", source: "Song Han et al., 2015" },
-]} />
+The second half is memory bandwidth. Moving weights and activations in and out of memory often takes more time than the arithmetic itself. A chip with high theoretical FLOPS can therefore disappoint when its memory system cannot feed the cores. This is a mechanism, not a benchmark result I produced: it explains why a workload can be compute-bound in one setting and memory-bound in another, and why adding faster compute to a memory-bound job achieves little. How those two effects balance for your model is a question for measurement.
 
-<Figure src="/images/articles/inline/why-gpu-computing-is-becoming-a-strategic-resource-1.png" alt="A four-step flow: match the workload, benchmark properly, budget memory, then separate training from serving." caption="Conceptual: parallel matrix operations and memory bandwidth. Buying for the training profile and paying for it on every inference request is the common error." />
+## What did MLCommons actually say about benchmarks?
 
-## What the hardware actually changes
+MLCommons describes benchmarks that fairly evaluate systems and enable fair comparison, with benchmarking effort kept affordable. That is a stated method, not a claim that any number transfers to your workload. The figures quoted below are source-reported; I did not run them.
 
-Three differences matter:
+The qualification about fair comparison is the useful part. A number without a workload definition cannot be compared, because the result is a measurement under a defined workload rather than a property of a chip. Three questions make a reported result interpretable: what was measured, since training and inference differ by model family and precision; what was held constant, since power, software versions and batch size move results; and what the metric was, since throughput serves training while latency and cost per request serve serving.
 
-**Parallelism.** A GPU has many cores designed to execute the same operation across many data elements. Matrix multiplication — the core of neural network training and inference — maps naturally onto this structure. A CPU with fewer, more complex cores handles branching and sequential logic better.
+The affordable-participation goal matters too. A benchmark only large laboratories can run produces a narrow evidence base, and a narrow evidence base is easier to over-read. Neither point establishes that any particular accelerator is the right purchase. They tell you what to ask before treating a published number as evidence about your own queue.
 
-**Memory bandwidth.** Moving weights and activations in and out of memory often costs more time than the arithmetic itself. A GPU's high-bandwidth memory is therefore as important as its compute throughput, which is why a chip with impressive theoretical FLOPS can disappoint in practice.
+## How does compression change the hardware requirement?
 
-**Cost and availability.** Accelerators are expensive, consume significant power, and are supplied by a concentrated market. Access becomes a planning constraint, not just a purchasing decision.
+Han and colleagues report 35–49× lower storage without affecting accuracy on the models they studied, with pruning cutting connections 9–13× and quantization reducing each connection from 32 to 5 bits. Every figure here is source-reported, not reproduced by me. These are results on specific models, not a forecast for yours.
 
-## Benchmarks are a method, not a score
+The pipeline combines pruning, trained quantization and Huffman coding. The stages are not interchangeable. Pruning removes low-contribution connections, but a sparse model runs faster only when the runtime and chip can skip the zeroed weights. Quantization reduces the bits per connection and is usually the larger memory gain. Huffman coding is lossless and changes no numerical behaviour. The authors retrain after the first two stages, so the reported figures describe a pipeline with training in the loop, not a file conversion applied once.
 
-MLCommons' framing is careful: benchmarks should "fairly evaluate" systems and "enable fair comparison". That qualification matters because a number without a workload definition is not comparable.
+Jacob and colleagues describe integer-only inference with scale and zero-point parameters, co-designed with training to preserve end-to-end accuracy. That result is also source-reported. It demonstrates the mechanism on the workloads in the paper; it does not predict behaviour on your hardware, and I did not run it. The caveat is the important part: accuracy preservation is bounded to the models and tasks the authors evaluated. Aggressive quantization can degrade accuracy elsewhere, and pruning changes a model in ways that may affect robustness. A smaller file that the hardware cannot exploit buys storage alone.
 
-Three questions make a benchmark result interpretable:
+Compression changes the hardware requirement rather than removing it. A model that fits in memory after quantization can run on cheaper hardware, which changes deployment economics, but the accuracy check has to travel with the compression step. The mechanisms and their trade-offs are set out in more detail in [Edge AI](/articles/edge-ai-model-compression-quantization-and-on-device-inference).
 
-1. **What workload was measured?** Training and inference differ, and so do model families and precision formats.
-2. **What was held constant?** Power, software versions, and batch size change results substantially.
-3. **What was the metric?** Throughput matters for training; latency and cost per request matter for serving.
+## What does an assumed training budget actually decide?
 
-<Mark>A result that omits these is marketing, not evidence.</Mark> The affordable-participation goal is also worth noting: a benchmark that only large labs can run produces a narrow evidence base.
+The budget below uses ASSUMED rates, not observed prices. An eight-GPU, ten-day run at three assumed cost units per GPU-hour comes to 5,760 units; a 20% faster, 50% costlier option comes to 6,912. I did not measure any GPU cost; these are illustrations.
 
-## Compression changes the requirement
+The inputs are ASSUMED: eight GPUs, 24 hours a day, ten days, and three cost units per GPU-hour. No currency, provider or discount is implied. The arithmetic is reproducible:
 
-Han et al.'s "Deep Compression" describes a three-stage pipeline — "pruning, trained quantization and Huffman coding" — that reduces storage requirements "by 35x to 49x without affecting their accuracy" on the models studied. Pruning reduces the number of connections by "9x to 13x", and quantization reduces the bits representing each connection from 32 to 5.
+```text
+ASSUMED: 8 GPUs × 24 h × 10 days × 3 units/GPU-hour = 5,760 units
+ASSUMED: 20% faster → 8 days; 50% higher rate → 4.5 units/GPU-hour
+         8 GPUs × 24 h × 8 days × 4.5 = 6,912 units
+ASSUMED: 70% of the data, proportional time → 7 days
+         8 GPUs × 24 h × 7 days × 3 = 4,032 units
+```
 
-The related integer-arithmetic quantization work addresses efficient inference with integer operations. Together, these results show that <Mark>the hardware requirement is partly a function of how the model is represented</Mark>, not only of its architecture. A model that fits in memory after quantization can run on cheaper hardware, which changes the economics of deployment.
+Every number in that block is a chosen input, not a quote or a bill. The faster option costs more overall despite finishing sooner. The reduced-data option costs least, but the model may be worse, and the exercise supplies no accuracy figure with which to decide that. Two checks carry the decision. First, is the job compute-bound or memory-bound? If the model does not fit in memory, faster compute changes nothing; the team needs more memory or a smaller model. Second, what is the cost of delay? If finishing two days earlier lets a feature ship inside a window that matters, the premium may be justified — a business judgement, not a hardware property.
 
-The important caveat is that these figures are results on specific models and tasks. They demonstrate the mechanism — compression reduces memory and compute needs — rather than guaranteeing a 35× reduction for your model.
+Utilisation is the third consideration. A GPU billed by the hour but idle for part of the day because of data-loading bottlenecks wastes that part of the budget; the fraction here is another ASSUMED illustration, not an observation. Profiling the pipeline before buying more accelerators is often the higher-return step. For the serving-side cost model, see [Batch Inference Economics](/articles/batch-inference-economics-throughput-vs-latency).
 
-## A worked example of a training budget
+## Why do training and inference have different constraints?
 
-The following numbers are hypothetical and illustrative.
+Training is bound by throughput and memory capacity across repeated epochs; inference is bound by latency and cost per request on individual calls. The same accelerator can suit one and be wasteful for the other, so an accelerator plan is not a single number.
 
-A team wants to train a model for 10 days on 8 GPUs. Cloud GPU rental is 3 per hour per GPU.
+Training processes large batches over many epochs. Throughput dominates, memory capacity sets the largest model or batch that fits, and a run can be scheduled around availability; interruptions are costly but often recoverable from checkpoints. Inference answers individual requests under tight latency expectations. The relevant measures become time to first token, requests per second and cost per million tokens, and a smaller model may fit on cheaper hardware. Compression matters more at the serving end because it reduces memory bandwidth and can move deployment to smaller devices.
 
-- Cost: 8 GPUs × 24 hours × 10 days × 3 = **5,760**.
-- If a better-connected instance is 20% faster per GPU but costs 50% more, the run takes 8 days: 8 × 24 × 8 × 4.5 = **6,912**. The faster option costs more overall despite finishing sooner.
-- If the team reduces the dataset to 70% and observes proportional training time, the first option becomes 7 days at **4,032** — but the model may be worse.
+Conflating the two produces a familiar error: buying for the training profile and then paying for it on every inference request. An organisation may need high-memory accelerators for training and a different, cheaper profile for serving, or it may compress a model enough to serve on CPUs. The deployment mechanisms are covered in [Serving Frameworks](/articles/serving-frameworks-what-vllm-style-batching-changes); the economics are in [Cloud Cost Optimization](/articles/cloud-cost-optimization-finops-right-sizing-and-reserved-instances).
 
-Two checks decide the choice:
+## What does the strategic framing miss?
 
-1. **Is the job compute-bound or memory-bound?** If the model does not fit in GPU memory, adding faster compute does nothing; the team needs more memory or a smaller model, which is where compression becomes relevant.
-2. **What is the cost of delay?** If a two-day earlier result lets the team ship a feature in a critical window, the faster option may be worth the premium. That is a business decision, not a hardware decision.
+Several qualifications narrow the claim: a benchmark is not your workload; supply and lock-in constraints change quickly; compression preserves accuracy only on the models studied. Each turns a broad statement about GPUs into a question about your evidence. None of them came from a measurement I ran.
 
-A third consideration is utilisation. GPUs billed by the hour but idle for half the day because of data-loading bottlenecks waste half the budget. Profiling the pipeline before buying more accelerators is usually the highest-return step.
+A model with unusual sparsity, long sequences or heavy preprocessing may rank differently from a benchmark leaderboard, so the only useful benchmark is one run on the workload you intend to ship. Access constraints and vendor ecosystems shape decisions, but the specific constraints move quickly; any availability claim needs a date, and an architecture that assumes a single supplier carries a risk that no benchmark measures. Compression results are demonstrations on particular models, not universal properties.
 
-## Training and inference have different constraints
+The counterargument that better algorithms remove the need for more hardware is partly right: algorithmic improvements have historically reduced the compute needed for a given capability. The evidence assembled here does not establish that demand outpaced those savings, so I do not present that as a measured result. What the sources do establish is narrower — a hardware/workload fit, a benchmark method with stated conditions, and a compression mechanism with bounded accuracy claims. Strategic conclusions beyond that point need their own evidence.
 
-The word "GPU workload" hides two very different problems.
+## How do you decide with this evidence?
 
-**Training** processes large batches repeatedly over many epochs. Throughput dominates, memory capacity determines the largest model or batch that fits, and a run can be scheduled around availability. Interruptions are costly but often recoverable from checkpoints.
+Profile the workload before choosing hardware, require workload and precision with every performance claim, measure utilisation, and evaluate compression with an accuracy check. The order matters, because a profile decides which benchmark is relevant. Treat every cost figure as assumed until a bill or a written quote replaces it.
 
-**Inference** serves individual requests with tight latency expectations. A model may be small enough to fit on cheaper hardware, and the relevant metrics become time to first token, requests per second, and cost per million tokens. Compression techniques such as pruning and quantization matter more here, because they reduce memory bandwidth and allow deployment on smaller devices.
+1. Profile first: compute-bound or memory-bound?
+2. Report benchmark context with every claim — workload, precision, software versions and power.
+3. Measure utilisation as well as throughput, so idle spend becomes visible.
+4. Evaluate compression as a change to the hardware requirement, with an accuracy check attached.
+5. Compute total cost from explicitly labelled assumptions, including rental, power and engineering time.
+6. Price the cost of delay separately from the cost of compute.
+7. Avoid single-supplier assumptions in long-lived architecture.
 
-The implication is that an organisation's accelerator strategy cannot be a single number. A team may need high-memory accelerators for training and a different, cheaper profile for serving — or it may compress a model enough to serve on CPUs, which is where the Deep Compression results become commercially meaningful.
-
-<Trap>
-Treating both as "AI compute" leads to the common error of buying for the training profile and paying for it on every inference request.
-</Trap>
-
-## What the strategic framing misses
-
-Three qualifications matter.
-
-**A benchmark is not your workload.** A model with unusual sparsity, long sequences, or heavy preprocessing may rank differently from the benchmark leaderboard. Measure your own workload.
-
-**Supply and lock-in are real but variable.** Access constraints and vendor ecosystems shape decisions, but the specific constraints change quickly. A claim about current availability should be dated, and an architecture that assumes a single supplier creates risk.
-
-**Compression has limits.** Aggressive quantization can degrade accuracy on some tasks, and pruning changes the model in ways that may affect fairness or robustness. The compression papers report accuracy preservation on their evaluated models; that is a result, not a universal property.
-
-The counterargument to buying into accelerators — that better algorithms reduce the need — is partly right. Algorithmic improvements have historically reduced compute requirements for a given capability.
-
-<PullQuote>
-But demand has grown faster than those savings, which is why the resource remains strategic.
-</PullQuote>
-
-## A decision test
-
-1. **Profile the workload** before choosing hardware: compute-bound or memory-bound?
-2. **Report benchmark context** — workload, precision, software versions, power — with every performance claim.
-3. **Measure utilisation**, not just throughput, to find idle spend.
-4. **Evaluate compression** as a way to change the hardware requirement, with accuracy checks.
-5. **Compute total cost** including rental, power, and engineering time, as in the worked example.
-6. **Price the cost of delay** separately from the cost of compute.
-7. **Avoid single-supplier assumptions** in long-lived architecture.
-
-For the deployment side, see [Edge AI](/articles/edge-ai-model-compression-quantization-and-on-device-inference); for the economics, see [Cloud Cost Optimization](/articles/cloud-cost-optimization-finops-right-sizing-and-reserved-instances).
+The outcome this article can support is a decision procedure, not a forecast of your bill or your benchmark position. The source-reported ratios are comparisons from other people's workloads; the budget figures are ASSUMED inputs; and no GPU cost was measured for this article. Substitute your own numbers, then check what each one was supposed to prove.
 
 ## References & Further Reading
 
-- MLCommons, 2026. [Benchmark work | Benchmarks - MLCommons](https://mlcommons.org/benchmarks/) — Open, comparable hardware and software performance measurements.
-- Song Han et al., 2015. [Deep Compression: Compressing Deep Neural Networks with Pruning, Trained Quantization and Huffman Coding](https://arxiv.org/abs/1510.00149) — The pruning-and-quantisation pipeline behind most on-device compression.
-- Jacob et al., 2018. [Quantization and Training of Neural Networks for Efficient Integer-Arithmetic-Only Inference](https://arxiv.org/abs/1712.05877) — Integer-only inference and why it needs a quantisation-aware training procedure.
+- MLCommons. [Benchmark work | Benchmarks - MLCommons](https://mlcommons.org/benchmarks/) — the benchmark framing quoted above: fair comparison, defined workloads and affordable participation.
+- Song Han, Huizi Mao and William J. Dally, 2015. [Deep Compression: Compressing Deep Neural Networks with Pruning, Trained Quantization and Huffman Coding](https://arxiv.org/abs/1510.00149) — source of the 35–49×, 9–13× and 32-to-5-bit figures and their stated accuracy qualification.
+- Benoit Jacob et al., 2018. [Quantization and Training of Neural Networks for Efficient Integer-Arithmetic-Only Inference](https://arxiv.org/abs/1712.05877) — integer-only inference and the co-designed training procedure.

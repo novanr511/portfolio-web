@@ -1,217 +1,79 @@
 ---
 title: "Web Server vs Application Server: Where SEO Errors Begin"
-description: "Isolate whether SEO errors begin at the reverse proxy or application runtime: diagnosing 502s, 504 timeouts, buffer overflows, and header triage with Nginx."
-date: 2026-11-13
+description: "Use curl captures, status codes and platform headers to decide which layer answered a crawl request — and where the evidence stops."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
   - Technical SEO
-  - Web Infrastructure
-  - Nginx
-  - Server Architecture
+  - Crawlability
+  - Web Performance
 ---
 
-<Lead>
-When a search engine crawler reports a crawl failure—such as a `502 Bad Gateway` or a `504 Gateway Timeout`—engineering and SEO teams often waste hours inspecting application code before realizing the failure occurred at the reverse proxy. Conversely, teams often tweak web server timeouts when an unhandled database lock is crashing application worker threads.
-</Lead>
+When a crawler reports a failure, the usual diagram has two boxes: a web server that terminates connections and serves static files, and an application server that runs code and queries a database. The status-code table that follows says a 502 is a gateway fault and a 500 is an application fault. That model is a useful starting hypothesis, but on a managed platform it is not the map. This article works through the decision using response captures from this site. It reports no measured latency, TTFB or server timing, and no crawl or ranking outcome — those measurements were not taken.
 
-**Direct Answer:** A web server (e.g., Nginx, Apache, Caddy) handles network socket connections, TLS termination, static asset delivery, and reverse proxy routing. An application server (e.g., Node.js, Gunicorn, PHP-FPM) executes business logic, queries databases, and compiles dynamic HTML. Isolating SEO errors requires identifying <Mark>the fault boundary</Mark>: `502 Bad Gateway` indicates the application runtime crashed or was unreachable; `504 Gateway Timeout` indicates the application took too long to respond; and truncated responses often stem from <Mark>proxy buffer exhaustion</Mark>.
+## Which layer actually answered the request?
 
-<KeyPoint>
-Understanding how requests traverse the boundary between the web server and the application server is essential for pinpointing the root cause of crawl failures.
-</KeyPoint>
+A web server terminates the socket and serves static assets; an application runtime executes code and builds dynamic responses. This site has a third layer in front of both: Vercel's edge, which can answer without contacting either. The `server`, `x-vercel-cache` and `x-matched-path` headers tell you which layer replied, so read them before blaming application code.
+
+The two-box model comes from self-hosted deployments where Nginx or Apache sits on one machine and a Node, Python or PHP process sits behind it. In that world, the box that wrote the status line is often the box you can inspect directly. A managed platform changes the topology without changing the vocabulary. Requests terminate at an edge network, may be answered from a cache, and only sometimes reach a function that runs application code. The status line still means what RFC 9110 defines, but the mapping from status to the file you should edit is no longer one step. So the first decision is not "which status is this?" but "who answered?" — a question the response headers can settle.
+
+## What do this site's curl captures actually show?
+
+On 22 November 2026, robots.txt returned HTTP/2 200 with cache-control, an etag, age: 433, server: Vercel and x-vercel-cache: HIT. A nonexistent URL returned HTTP/2 404 with x-matched-path: /404, and a de-listed article path returned 308. These are point-in-time wire observations, not uptime, latency or crawl statistics.
+
+A read-only header request is enough to reproduce the shape. The etag value below is abbreviated because what matters here is its presence and role, not the opaque string:
 
 ```text
-Googlebot Request
-       │
-       ▼
-[Edge / Firewall]
-       │
-       ▼
-[Web Server / Reverse Proxy (Nginx)]
-  ├── Static Assets (.css, .js, images) ──► Served from Disk / Cache (Fast 200 OK)
-  └── Dynamic HTML Requests (/articles/slug)
-       │
-       ▼ (Reverse Proxy via Unix Socket or HTTP: 127.0.0.1:3000)
-[Application Runtime (Node.js / Python / PHP)]
-  ├── Worker Pool / Event Loop
-  └── Database Queries (Postgres / Redis)
-       │
-       ├── Crash / Refused Socket? ──► Nginx emits 502 Bad Gateway
-       ├── Upstream Query > 60s?   ──► Nginx emits 504 Gateway Timeout
-       └── Unhandled Exception?    ──► App emits 500 Internal Server Error
+$ curl -sS -D - -o /dev/null https://novandri.com/robots.txt
+HTTP/2 200
+cache-control: public, max-age=0, must-revalidate
+etag: "<opaque validator>"
+age: 433
+server: Vercel
+x-vercel-cache: HIT
+
+$ curl -sS -D - -o /dev/null https://novandri.com/does-not-exist
+HTTP/2 404
+x-matched-path: /404
+x-vercel-cache: HIT
 ```
 
----
+Read each field for what it is. The 200 means a body was delivered; the 404 means the error layout carries a real error status rather than a friendly page wearing a 200. The cache-control value and etag describe revalidation, so a client can ask whether its copy still holds. The `age` value measures time in the edge cache, not time in a crawler queue. `x-vercel-cache: HIT` names the platform layer that answered, and `x-matched-path: /404` names the route that was matched. A follow-up request carrying the etag returned 304 with no body, the expected shape of conditional revalidation. None of this measures how long any stage took.
 
-<Figure src="/images/articles/inline/web-server-vs-application-server-where-seo-errors-begin-1.png" alt="A four-step flow: trace the request path, check the proxy, check the runtime, then triage logs." caption="Conceptual: isolate the fault domain first. Understanding how requests cross the boundary pinpoints the root cause." />
+## Why does the www failure happen before any HTTP layer exists?
 
-## 1. Architectural Roles: Reverse Proxy vs Application Runtime
+A certificate name mismatch ends the connection with curl (60) before a status line exists. No web server or application runtime emitted a response, and no 200, 308 or 500 was observed. The fix was a certificate reissue first and a redirect rule second, because a redirect cannot be validated on a socket that never opened.
 
-To diagnose crawl failures effectively, engineers must maintain a strict separation of concerns between the two server tiers:
+On 22 November 2026, `curl -I https://www.novandri.com/` stopped with curl (60), reporting that no alternative certificate subject name matched the target host. The certificate named the apex only. `www` had not been added to the Vercel project, so the issued certificate did not carry that name in its SAN. Adding the hostname caused a new certificate to be issued, and a repeat request returned HTTP/2 200. Only then was a middleware rule added to redirect `www` to the apex with a 308. Diagnosing the first symptom as a rewrite rule would have been careful work on the wrong layer. The full sequence is recorded in [HTTPS, TLS, and SEO: Diagnose Certificates and Redirects](/articles/https-tls-and-seo-diagnose-certificates-and-redirects). TLS is a gate in front of HTTP; a failure there produces a transport error, not a status to classify.
 
-### The Web Server (Reverse Proxy)
-Software like **Nginx**, **Caddy**, or **Envoy** operates as the front-facing gateway. It is optimized for high-concurrency, asynchronous I/O.
-* **Responsibilities:** Listening on ports 80/443, terminating TLS, serving static files directly from the filesystem, compressing response payloads (`gzip`/`brotli`), and buffering incoming crawler requests before passing them to application backends.
-* **Failure Modes:** Connection saturation (running out of file descriptors or worker connections), buffer overflow errors when upstream headers exceed memory limits, and proxy timeout limits.
+## What can a 502 or 504 tell you about the fault boundary?
 
-### The Application Server (Runtime)
-Runtimes like **Node.js**, **Python (Gunicorn/Uvicorn)**, or **PHP-FPM** execute code.
-* **Responsibilities:** Parsing application routing, verifying session state, querying databases or headless CMS backends, and compiling dynamic HTML templates or JSON payloads.
-* **Failure Modes:** Memory leaks, unhandled Promise rejections, synchronous event-loop blocking, database connection pool exhaustion, and CPU starvation under high load.
+A 502 means a gateway could not obtain a valid response from an upstream; a 504 means the upstream took too long. Those are protocol classifications from RFC 9110, not measurements from this site. No gateway error was captured here, so any back-off percentage or fixed timeout window would be invented rather than observed.
 
----
+The coarse split is still worth keeping. A 500 points to application logic on the URL that produced it. A 502 or 504 points to a gateway or upstream boundary. A 503 says the condition is temporary. That split describes where a failure sits, not what a search engine will do next. The references here define status semantics and describe crawling in general terms; none publishes a table mapping an error-rate percentage to a crawl drop, and none supplies a universal timeout in seconds. If a decision needs such a threshold, it is one you choose, not one you retrieved. A gateway in front of the edge can emit a 502 before an origin is involved, so even "the gateway emitted it" does not identify a machine. For the wider classification, see [Website Uptime, 5xx Errors, and Crawl Reliability](/articles/website-uptime-5xx-errors-and-crawl-reliability) and [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx).
 
-## 2. Diagnosing Where SEO Errors Originate
+## How do the 308 redirects identify a layer?
 
-Search engine crawlers do not see your internal architecture; they only receive the final HTTP status code. Misinterpreting these status codes delays incident resolution.
+Archived article URLs redirect to /articles with a permanent 308 generated in build configuration; www redirects to the apex with a 308 in middleware. Both are decided before application rendering. The wire evidence is the status line and Location header, not an assumption about how a search engine weighs a permanent redirect.
 
-```text
-Status Code  │ Originating Tier            │ Underlying Engineering Defect
-─────────────┼─────────────────────────────┼───────────────────────────────────────────
-500          │ Application Server          │ Uncaught code exception or database crash
-502          │ Web Server (Reverse Proxy)  │ Upstream app offline, crashed, or refused
-504          │ Web Server (Reverse Proxy)  │ Upstream app exceeded proxy_read_timeout
-499 / 408    │ Client / Web Server         │ Crawler closed socket before response sent
-```
+These are controls, not faults. De-listed article paths are removed from the curated set but remain on disk; the build emits a permanent redirect for each so old links keep a destination instead of becoming soft 404s. A separate middleware rule handles the canonical hostname. The two 308s therefore come from different files and answer different questions — one about which pages are published, one about which host is canonical. In both cases `curl -I` shows the status and `location` without following the hop; `curl -I -L` follows it, which is how you check that the destination is healthy. A 308 preserves the request method, but the observable fact here is the status and header pair. See [SEO URL Structure: Normalize Hostnames, Paths, Parameters](/articles/seo-url-structure-normalize-hostnames-paths-parameters) for the host-normalisation side of that decision.
 
-### 1. 502 Bad Gateway: The Upstream Crash
-A `502 Bad Gateway` status is emitted by the **web server**, not the application server. It means Nginx attempted to pass the request to the upstream application (e.g., `http://127.0.0.1:3000`), but the upstream socket refused the connection or closed abruptly.
+## Where does the two-tier model break down?
 
-* **Typical Causes:** The Node.js process ran out of memory (OOM) and was killed by the OS; PHP-FPM workers crashed; or the application is restarting during a deployment without zero-downtime clustering.
-* **Crawler Impact:** Crawlers treat 502s as transient server instability. If 502s occur across more than 5% of requests, Googlebot enters an <Mark>exponential backoff state</Mark>, reducing crawl velocity host-wide.
+The clean split between web server and application server ignores the edge cache and the TLS layer in front of both. An edge can serve a 200 without touching either tier; a handshake can fail before HTTP exists. Keep the two tiers as a starting hypothesis, then let the captured headers decide which layer to investigate.
 
-### 2. 504 Gateway Timeout: The Bottleneck Delay
-A `504 Gateway Timeout` is also emitted by the **web server**. It means Nginx successfully connected to the application server, but the application failed to return data within the configured timeout window (e.g., `proxy_read_timeout 60s;`).
+A `x-vercel-cache: HIT` on a 200 is a direct statement that the edge answered from a stored response. No application runtime needed to run for that request, so an application log will show nothing to explain it. Vercel's caching documentation describes cacheable statuses, `Cache-Control` directives and the `x-vercel-cache` header as the way to determine whether a response came from cache. The practical order of investigation follows the order of the connection: TLS first, then the edge and its cache, then any web server or framework boundary, then application code. Skipping to application code is how a team spends an afternoon profiling a function that never executed. The same caution applies to a CDN emitting a gateway error on behalf of an origin; [CDN Caching and Googlebot](/articles/cdn-caching-and-googlebot-avoid-origin-overload) covers the edge-caching side of that boundary.
 
-* **Typical Causes:** An unindexed database query locking table rows; an unresponsive third-party API that your SSR template depends on; or an application worker pool completely saturated with concurrent requests.
-* **Crawler Impact:** Crawlers allocate a finite socket wait time. A 504 error forces the crawler to terminate the connection, resulting in a crawl timeout error in Google Search Console.
+## What can you decide, and what can't you claim?
 
-### 3. 500 Internal Server Error: Application-Level Logic Faults
-A `500 Internal Server Error` is generated directly by the **application server** and passed through the proxy.
-* **Typical Causes:** A template referencing `undefined` properties, a broken CMS GraphQL query, or an unhandled null exception for a specific article slug.
-* **Crawler Impact:** Googlebot flags the page as an internal server error. Unlike 502/504 errors which often indicate host-wide capacity issues, a 500 error restricted to a single route signals a software regression on that specific URL.
+You can decide which layer answered, whether a status was real, and whether a route was cached at the edge. You cannot claim measured latency, TTFB, server timing, a crawl-rate change or a ranking movement — none was captured. A decision grounded in the headers you actually have beats one reconstructed from a remembered status table.
 
----
-
-## 3. Buffer Exhaustion: The Silent Truncation Trap
-
-One of the most insidious technical SEO bugs occurs when a page returns an HTTP `200 OK` or `502 Bad Gateway` only when specific headers or payloads exceed web server buffer sizes.
-
-### Upstream Buffer Size (`proxy_buffer_size`)
-When Nginx proxies a request to an application server, it stores the response headers in memory buffers before streaming them to the client. Modern web frameworks often emit large response headers containing session tokens, tracking cookies, and extensive Link headers:
-
-```text
-[App Server] Emits 12KB of HTTP Headers ──► [Nginx proxy_buffer_size: 4KB] ──► Buffer Overflow!
-```
-
-If the upstream headers exceed the `proxy_buffer_size`, Nginx logs an error and terminates the connection:
-
-```text
-[error] 1234#0: *567 upstream sent too big header while reading response header from upstream
-```
-
-To the crawler, this manifests as an intermittent `502 Bad Gateway` on pages with heavy metadata, while lighter pages on the same domain load perfectly.
-
-**Remedy in Nginx Configuration:**
-```nginx
-location / {
-    proxy_pass http://127.0.0.1:3000;
-    proxy_buffer_size 16k;
-    proxy_buffers 4 32k;
-    proxy_busy_buffers_size 64k;
-}
-```
-
----
-
-## 4. Log Triage: Isolating Fault Domains via Command Line
-
-When crawlers experience elevated error rates, inspect web server and application logs in parallel to determine the fault domain.
-
-### Step 1: Inspect the Web Server Error Log
-In Nginx, the error log explicitly identifies whether the problem is upstream:
-
-```bash
-tail -n 20 /var/log/nginx/error.log
-```
-
-#### Diagnostic Patterns:
-* **Connection Refused:**
-  ```text
-  [error] connect() failed (111: Connection refused) while connecting to upstream
-  ```
-  *Fault Domain:* The application server is down or crashed. Nginx is healthy.
-* **Upstream Timeout:**
-  ```text
-  [error] upstream timed out (110: Connection timed out) while reading response header from upstream
-  ```
-  *Fault Domain:* The application server is hanging or database queries are stalled.
-* **Permission Denied on Socket:**
-  ```text
-  [error] connect() to unix:/run/app.sock failed (13: Permission denied)
-  ```
-  *Fault Domain:* User/group file permission mismatch on the inter-process socket.
-
-### Step 2: Correlate with Application Server Logs
-If Nginx reports an upstream timeout or connection failure, inspect the application runtime process manager (e.g., `systemd`, `pm2`, or Docker):
-
-```bash
-# For PM2 managed Node.js applications
-pm2 logs --err --lines 20
-
-# For systemd managed services
-journalctl -u my-app.service -n 20 --no-pager
-```
-
-Look for `FATAL ERROR: Ineffective mark-compacts near heap limit Allocation failed - JavaScript heap out of memory` or unhandled database connection pool errors that coincide with the exact timestamp recorded in the Nginx access log.
-
----
-
-## 5. Architectural Hardening for Crawler Reliability
-
-To ensure resilience during high-throughput search engine crawls:
-
-1. **Implement Keep-Alive on Upstream Connections:** By default, Nginx opens a new TCP connection to the upstream application for every incoming request. Enabling HTTP/1.1 keep-alive between Nginx and your application pool dramatically reduces socket churn and local port exhaustion.
-2. **Configure Upstream Circuit Breakers:** If an application instance fails, Nginx should automatically fail over to a healthy secondary worker instance:
-   ```nginx
-   upstream app_backend {
-       server 127.0.0.1:3000 max_fails=3 fail_timeout=10s;
-       server 127.0.0.1:3001 backup;
-       keepalive 32;
-   }
-   ```
-3. **Set Realistic Proxy Timeouts:** Do not set `proxy_read_timeout` to 300 seconds. If an application page cannot compile within 15 to 30 seconds, crawlers will abort the connection anyway. Fail fast, log the slow route, and optimize backend queries.
-
----
-
-## Summary & Next Steps
-
-Search engine crawlers operate at the mercy of your server stack. By understanding the architectural divide between web servers and application runtimes, engineering teams can immediately categorize whether a crawl failure is a network infrastructure issue (502/504 at the proxy) or an application code defect (500 in the runtime).
-
-Continue through the Technical SEO infrastructure series:
-* **[CDN Caching and Googlebot: Avoid Origin Overload](/articles/cdn-caching-and-googlebot-avoid-origin-overload)** — Shielding web servers and application runtimes with edge caching.
-* **[HTTP Status Codes for SEO: Diagnose 200, Redirects, 404, and 5xx](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx)** — Detailed semantics of HTTP status codes and soft 404s.
-* **[What Happens When a Crawler Requests a URL?](/articles/what-happens-when-a-crawler-requests-a-url)** — Tracing the full lifecycle of a web request.
-
-## A worked example
-
-The following is hypothetical and illustrative. Suppose a crawler reports intermittent 502 Bad Gateway responses on a site's most metadata-heavy pages while light pages return 200.
-
-<Trap>
-The team initially suspects application code.
-</Trap>
-
-The first check is the fault boundary: the status catalog assigns a 502 to the reverse proxy, not the runtime, whereas a 500 would point into application logic, so the investigation stays at the web server. The second check is the Nginx error log, which shows "upstream sent too big header while reading response header from upstream" on exactly those heavy pages - the signature of proxy_buffer_size exhaustion described in the buffer-trap section. The third check is the comparison case: lighter pages on the same host still return 200, ruling out a host-wide upstream crash or a saturated worker pool. The outcome is bounded: the team raises proxy_buffer_size to 16k, the 502s disappear on the heavy templates, and the application code is left unchanged.
-
-## A counterargument
-
-The two-tier model is tidy, but a reasonable critic would note that the article's own diagram includes an edge and firewall layer that its status-code catalog then ignores: a CDN or load balancer can emit a 502 or 504 before any request reaches Nginx, so the 'web server emitted the 502' rule can send an engineer to the wrong box. The cited RFC 9112 and RFC 9293 define HTTP and TCP syntax and transport, not crawler policy, so the asserted thresholds (a 5% error rate triggering backoff, a 60s proxy timeout) are operational heuristics the references do not establish.
-
-<PullQuote>
-The framework is a useful starting hypothesis, not the deterministic map the status table implies.
-</PullQuote>
+The repeatable habit is small. Request the affected URL with a header dump and read the status line first. Repeat for robots.txt and a representative template, then check that a nonexistent URL still returns a genuine 404 with a matched path. Record the observation and the interpretation in separate columns: "returned 404 with x-matched-path /404" is an observation; "the crawler de-indexed the page" is a claim that needs crawl and index data you did not gather. Keep a baseline from before a change if you want to demonstrate recovery afterwards. On this site the captures show healthy delivery at one moment — a cacheable 200, a real 404, a redirect to a canonical host — and nothing about how often any of those held over a day. That limit is the decision: act on the layer the wire identifies, and refuse to promote one response into a story about traffic or rankings.
 
 ## References & Further Reading
 
-- R. Fielding, editor, 2022. [RFC 9112: HTTP/1.1](https://www.rfc-editor.org/rfc/rfc9112) — The HTTP/1.1 messaging syntax and connection management.
-- J. Postel, 2022. [TCP Specification (RFC 9293)](https://www.rfc-editor.org/rfc/rfc9293) — The transport behaviour underneath HTTP/1.1 and HTTP/2.
-- Chrome DevTools, 2026. [Inspect network activity | Chrome DevTools](https://developer.chrome.com/docs/devtools/network?hl=en) — The reference for the panel most of the diagnostic recipes use.
+- R. Fielding, M. Nottingham, and J. Reschke, editors, 2022. [RFC 9110: HTTP Semantics](https://www.rfc-editor.org/rfc/rfc9110). Normative definitions of status codes, including 308, 500, 502, 503 and 504.
+- R. Fielding, M. Nottingham, and J. Reschke, editors, 2022. [RFC 9111: HTTP Caching](https://www.rfc-editor.org/rfc/rfc9111). Freshness, validators and the meaning of conditional revalidation.
+- Google Search Central, [How HTTP status codes, and network errors affect Google Search](https://developers.google.com/search/docs/crawling-indexing/http-network-errors). Documented crawler behaviour without numeric back-off guarantees.
+- Vercel, [CDN cache](https://vercel.com/docs/caching/cdn-cache). Cacheable statuses, `Cache-Control` directives and the `x-vercel-cache` response header.
+- Next.js, [redirects in next.config.js](https://nextjs.org/docs/app/api-reference/config/next-config-js/redirects). Why `permanent: true` produces a 308 and preserves the request method.

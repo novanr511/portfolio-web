@@ -1,185 +1,80 @@
 ---
 title: "Technical SEO Engineering: From Web Request to Search Index"
-description: "An engineering blueprint connecting web requests to search indexing: DNS, TLS, edge caching, rendering pipelines, crawl mechanics, and observability."
-date: 2026-11-13
+description: "How this site's sitemap, 308 redirects and www TLS fix work as request-to-index engineering — with a dated 22 Nov 2026 snapshot and no measured traffic outcome."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
   - Technical SEO
-  - Web Infrastructure
-  - Architecture
-  - Search Engines
+  - Crawlability
+  - Web Performance
 ---
 
-<Lead>
-Search engines are distributed data ingestion engines operating at planet scale. When a web crawler encounters your website, it does not evaluate your content through the lens of marketing metrics. It evaluates your site as a set of network endpoints governed by protocols, socket connections, server runtimes, rendering queues, and data extraction pipelines.
-</Lead>
+When search visibility drops, the instinct is to edit meta tags. That skips the layers a crawler has to pass through first. This site gives me a small but checkable set of artifacts: a sitemap generated from a curated allowlist, archived URLs returned as permanent redirects, and a `www` host whose certificate mismatch was diagnosed with `curl` and fixed. I report the dated states and command output, not a traffic outcome, because I measured none.
 
-**Direct Answer:** Technical SEO as web infrastructure engineering views visibility not as an afterthought, but as <Mark>an emergent property of website reliability, architectural correctness, and protocol compliance</Mark>. If DNS fails, crawling halts. If the reverse proxy misconfigures headers, canonical signals fracture. If client-side JavaScript execution times out in the rendering service, indexation fails. Understanding the journey of a URL from initial lookup to document indexation provides the foundation for <Mark>systematic, root-cause diagnosis</Mark>.
+## Why diagnose from the request up rather than the copy down?
 
-This knowledge hub serves as the architectural blueprint for the 32-chapter technical series, mapping each layer of web infrastructure to its direct search engine impact.
+A crawler is a network client before it is a reader. DNS, TLS, the HTTP status, and the rendered DOM all decide whether content is ever seen, so the efficient order is to check the lowest failing layer first. Text changes cannot repair a connection or a status code that never delivered the page.
 
-```text
-[Layer 1: Network & Security]
-  DNS Resolution ──► TCP Handshake ──► TLS 1.3 Termination
-        │
-[Layer 2: Delivery & Compute]
-  CDN Edge Cache ──► Reverse Proxy (Nginx) ──► Application Runtime (Node/Go/PHP)
-        │
-[Layer 3: Protocol & Response]
-  HTTP Status (200/3xx/4xx/5xx) ──► Response Headers (Content-Type, X-Robots-Tag)
-        │
-[Layer 4: Rendering & Parsing]
-  Initial Raw HTML ──► Chromium Web Rendering Service (WRS) ──► Rendered DOM
-        │
-[Layer 5: Ingestion & Understanding]
-  Link Extraction ──► Canonical Consolidation ──► Structured Data & Indexing
-```
+The request path has five useful layers. Network and security cover DNS resolution, TCP and TLS. Delivery and compute cover the edge cache and the reverse proxy. Protocol semantics cover the status line and response headers. Rendering covers the gap between raw HTML and the executed DOM. Ingestion covers link extraction, canonical consolidation and indexing. Google's crawler overview describes discovery, crawling, rendering and indexing as stages, which is close to this ordering.
 
----
+RFC 9110 defines the status codes and headers the protocol layer relies on. A `200 OK` says the request was fulfilled, `404` and `410` signal absence, and `3xx` responses relocate a resource. Those are protocol facts. They do not by themselves say what a search engine did with the page.
 
-<Figure src="/images/articles/inline/technical-seo-engineering-from-web-request-to-search-index-1.png" alt="A four-layer stack: DNS and TLS, HTTP and edge, rendering, then extraction and index." caption="Conceptual: diagnose from the request up. Avoid guessing or changing meta tags at random when search visibility drops." />
+The hierarchy is a teaching device, not a perfect model. Crawl capacity responds to server health and URL inventory freshness, which is a feedback loop rather than a one-way stack; rendering and indexing decisions can change what gets fetched next. I use the layers as a checklist, not as a claim that every failure maps to exactly one of them.
 
-## The 5 Layers of the Request-to-Index Hierarchy
+## How does this site's sitemap actually get built?
 
-Every interaction between a search crawler (like Googlebot) and your site traverses five distinct layers.
+The sitemap is derived from the curated allowlist, not maintained by hand. `src/app/sitemap.ts` calls `getSortedArticles()` and maps the returned articles into URLs, so an article appears only if it is in the allowlist that feeds the content loader. Adding or removing a slug changes the sitemap on the next build without editing the sitemap file.
 
-<KeyPoint>
-A failure at any lower layer invalidates all optimizations made at the layers above it.
-</KeyPoint>
+That single source of truth is the mechanism. Archived articles remain on disk but are absent from the allowlist, so they do not enter `getSortedArticles()` and never reach the sitemap. The same data feeds the homepage, `/articles`, the RSS feed and the LLM text endpoints. There is no separate URL inventory to drift out of sync, which is the usual failure mode in hand-maintained sitemaps.
 
-### Layer 1: Network & Security (DNS, TCP, TLS)
-Before an HTTP request can be initiated, the crawler must discover and connect to your host.
-* **DNS Resolution:** Nameserver health and TTL configurations dictate whether crawlers can resolve your domain. DNS timeouts immediately trigger crawler back-off.
-* **TCP & TLS:** Cryptographic handshakes, SNI routing, and modern protocol support (TLS 1.3, HTTP/2, HTTP/3) govern connection latency and socket reliability.
+As of 22 November 2026, the curated allowlist held 34 article slugs and the generated sitemap carried 34 article URLs among 43 total URLs — DERIVED from the dated build note, not a live count. Later promotions changed the inventory again, so the count is a property of that date rather than a number to reuse.
 
-### Layer 2: Edge Delivery & Compute Infrastructure
-Once the socket connection is established, the request enters your hosting architecture.
-* **Content Delivery Networks (CDNs):** Edge caching shields your origin server from high-velocity crawler spikes. However, improper cache keys or overly aggressive bot mitigation rules (WAFs) can inadvertently return 403 Forbidden responses to verified search bots.
-* **Web Server & Reverse Proxy:** Proxies like Nginx or Envoy route traffic to backend runtimes. Gateway timeouts (504) or bad gateways (502) occur here when application worker pools saturate.
+The sitemap protocol treats the file as a discovery hint. Google's sitemap documentation is explicit that submitting one does not guarantee crawling or indexing, and sitemaps.org describes the format rather than a contract. A clean sitemap narrows the candidate set; it does not make the crawler fetch anything.
 
-### Layer 3: Protocol Semantics & Header Negotiation
-Crawlers evaluate the HTTP response headers before parsing any HTML body.
-* **HTTP Status Codes:** A status code communicates resource state. A `200 OK` indicates document presence, `301`/`308` consolidate canonical equity, `404`/`410` signal removal, and `429`/`5xx` force request throttling.
-* **Directives:** HTTP headers such as `X-Robots-Tag` and `Content-Type` set non-negotiable processing instructions for both HTML pages and binary files.
+## What does a 308 redirect settle on this site?
 
-### Layer 4: Document Parsing & Rendering Architecture
-Once payload bytes are received, the search engine decides how to parse the document.
-* **Two-Wave Indexing:** Search crawlers parse raw HTML immediately to extract discovered links. If the document relies on client-side JavaScript, rendering is deferred to a secondary queue powered by headless Chromium instances.
-* **DOM Integrity:** If critical text, navigation links, or canonical tags exist only after complex JavaScript execution, they risk being missed if client scripts crash, time out, or hit execution resource caps.
+A 308 is a permanent redirect that preserves the request method and body, unlike a 302. This site uses it in two places: archived URLs point to `/articles`, and the `www` host points to the apex. Both uses make the status do the work that a soft 404 or a duplicate host would otherwise leave ambiguous.
 
-### Layer 5: Crawl Scheduling, Semantics & Indexation
-The final stage is document comprehension and integration into the inverted search index.
-* **Crawl Capacity vs Demand:** Crawlers dynamically budget crawl requests based on server health, URL inventory freshness, and search demand.
-* **Signals & Entities:** Canonical tags, structured JSON-LD schemas, and internal link graphs help search engines disambiguate duplicate versions and construct semantic entity models.
+The archived-URL case is the larger one. A migration left roughly 972 de-listed articles on disk. They are not in the allowlist, so a visitor reaching one gets a 308 to `/articles` from the route configuration rather than a `200` page with no real content. DERIVED from the 22 November build note, that is 972 URLs with one destination. A held-back draft behaves the same way: it compiles and passes checks but returns 308 until it earns an allowlist entry.
 
----
+Google's duplicate-URL guidance lists redirects, canonical tags and internal links as consolidation signals of different strength. A permanent redirect is the strongest of them because it states a relocation rather than suggesting one. The choice here was to make non-curated URLs unambiguous instead of leaving them as thin pages that might be read as scaled content.
 
-## Systematic Diagnostic Path: From Symptom to Root Cause
+No crawl consolidation was measured. I did not compare fetch counts before and after the migration, and no ranking change is attributed to the 308s. For the status-code mechanics and the `curl -I -L` recipe, see [HTTP status codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx).
 
-<Trap>
-When a search visibility problem arises—such as a critical section dropping from search results—avoid guessing or modifying meta tags at random.
-</Trap>
+## What did the www TLS fix involve?
 
-Follow the request hierarchy from bottom to top:
+The `www` failure was a certificate-name mismatch, not a rank problem. `curl -I https://www.novandri.com/` returned curl error 60, which reports that the certificate does not match the host. The apex answered normally; only the `www` variant failed. The failure happened before any page content was considered.
 
-```text
-Symptom: URLs dropped from index or not appearing in search
+The cause was in domain configuration. `www.novandri.com` was not registered on the Vercel project, so the Let's Encrypt certificate covered only `DNS:novandri.com` in its subject alternative names. A host that is not covered by the SAN cannot complete the TLS handshake with that certificate, regardless of what the page would have served. The fix was to add the `www` domain to the project, verify it, and let a new certificate include `DNS:www.novandri.com`.
 
-1. Network Layer: Did DNS resolve? Run `dig +trace example.com`
-   └── Fail? Fix authoritative nameservers.
-   └── Pass? Proceed to Connection.
+After deployment, `src/middleware.ts` redirects `www` to the apex with a 308, so the two hosts cannot both serve the same pages. The 22 November post-deploy check recorded `https://www.novandri.com/` returning 308 to `https://novandri.com/` and the apex returning 200. That is a protocol-layer result observed in command output, not a visibility outcome. The DNS and certificate diagnostic steps are written up in [DNS for SEO](/articles/dns-for-seo-how-domain-resolution-works) and [HTTPS, TLS and SEO](/articles/https-tls-and-seo-diagnose-certificates-and-redirects).
 
-2. Connection Layer: Did TLS handshake succeed? Run `curl -Iv https://example.com`
-   └── Fail? Fix certificate chains or SNI.
-   └── Pass? Proceed to HTTP.
+## What did the 22 November snapshot not measure?
 
-3. Protocol Layer: What HTTP status was returned? Inspect response headers.
-   └── 4xx/5xx? Fix route handlers, proxy timeouts, or WAF rules.
-   └── 200 OK? Check for Soft 404s or X-Robots-Tag: noindex.
+It did not measure traffic, rankings, impressions, or crawl rate before or after any of these changes. The records are structural states — a sitemap URL count, a redirect status, a certificate SAN — captured on 22 November 2026. None of them is a search outcome.
 
-4. Rendering Layer: Does the initial HTML match the rendered DOM?
-   └── Mismatch? Client-side rendering dependency or API failure.
-   └── Parity? Proceed to Indexing.
+That gap matters because a correct protocol response is easy to mistake for a result. A 200 from the apex says the server answered; it says nothing about whether the page was indexed. A 308 says a relocation was declared; it says nothing about how quickly a crawler consolidated the URLs. The build note even records a plan to request re-crawling and to expect impressions to fall first. A plan and an expectation are not measurements, and I do not present them as one.
 
-5. Indexing Layer: Are canonical signals conflicting? Check Search Console Page Indexing.
-   └── Inspect canonical headers, redirect targets, and sitemap entries.
-```
+Where a number would help without being a measurement, I label it. An ASSUMED illustration: if 972 legacy URLs had been left as `200` soft-404 pages instead of 308s, a crawler could spend requests confirming near-empty pages; the size of that effect would depend on a fetch rate nobody counted here. The 972 is DERIVED from the dated note; the soft-404 cost is ASSUMED. Reporting the second as observed would be the exact error this boundary is meant to prevent.
 
----
+## What decision test follows from the artifacts?
 
-## Series Directory & Architectural Chapters
+Verify the chain in order and leave the outcome column empty until you actually measure it. The tests below are the ones the artifacts support, not a promise about search behaviour. Each step checks a different layer — connection, status, inventory, redirect, rendering — so a failure can be localized before anything changes. None substitutes for before-and-after search data.
 
-This knowledge hub connects 32 dedicated technical chapters across seven structural clusters. Each chapter addresses one specific engineering problem with reproducible tests and diagnostic workflows.
+1. Check DNS resolution and the TLS handshake with a verbose request; a name mismatch is a certificate problem, not a content problem.
+2. Inspect the status line with `curl -I`; treat 200, 308, 404 and 5xx as different diagnoses.
+3. Confirm the sitemap is generated from the same allowlist that drives the public pages.
+4. Compare the sitemap URL count against that allowlist at a stated date, and refuse to treat the count as live.
+5. Check that non-curated and held-back URLs return a permanent redirect rather than an empty 200.
+6. Compare raw HTML with the rendered DOM if links or canonical tags depend on client scripts.
+7. Record no traffic claim until before-and-after search data exists; if it does not, say so.
 
-### Part I: Web Infrastructure Fundamentals
-* **[01. What Happens When a Crawler Requests a URL?](/articles/what-happens-when-a-crawler-requests-a-url)** — The end-to-end request lifecycle from DNS lookup to deferred rendering.
-* **02. DNS for SEO: How Domain Resolution Works and How to Debug It** — Resolver hierarchies, TTL cutovers, and diagnostic workflows with `dig`.
-* **03. HTTPS, TLS, and SEO: Diagnose Certificates and Redirects** — Handshake performance, SNI configuration, certificate chains, and mixed-content triage.
-
-### Part II: Server, Hosting, and Content Delivery
-* **04. Web Server vs Application Server: Where SEO Errors Begin** — Isolating faults between Nginx reverse proxies, Node runtimes, and upstream services.
-* **05. CDN Caching and Googlebot: Avoid Origin Overload** — Cache keys, edge hit ratios, origin shielding, and cold-cache cutover risks.
-* **06. Website Uptime, 5xx Errors, and Crawl Reliability** — The mathematical relationship between server error rates and search engine crawl throttling.
-
-### Part III: HTTP, Document, and Rendering
-* **[07. HTTP Status Codes for SEO: Diagnose 200, Redirects, 404, and 5xx](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx)** — Exact semantics of status codes, soft 404 traps, and `curl` diagnostic recipes.
-* **[08. JavaScript SEO: SSR, CSR, SSG, and ISR Explained](/articles/javascript-seo-ssr-csr-ssg-isr)** — Architectural rendering models and navigating Googlebot's Web Rendering Service.
-* **09. Raw HTML vs Rendered DOM: What Can a Crawler Read?** — Inspecting hydration gaps, `<a href>` crawler discoverability, and script execution failures.
-
-### Part IV: URL Architecture and Crawling
-* **10. SEO URL Structure: Normalize Hostnames, Paths, and Parameters** — Designing deterministic, collision-free URL routing architectures.
-* **11. How Googlebot Discovers and Crawls Pages** — Crawl frontiers, link graph traversal, and the function of XML sitemaps.
-* **12. Robots.txt vs Noindex vs Sitemap: What Each One Does** — Clean separation of crawl permissions, indexation eligibility, and discovery hints.
-* **13. Crawl Budget: When It Matters and How to Diagnose It** — Managing crawl demand and host capacity on high-inventory web systems.
-
-### Part V: Indexing and Search Engine Understanding
-* **14. Discovered, Crawled, Rendered, Indexed: Why the Stages Differ** — Triaging Search Console Page Indexing status backlogs.
-* **15. Canonical Tags and Duplicate URLs: Signals, Not Commands** — Resolving signal conflicts across redirects, canonical tags, and internal link structures.
-* **16. Hreflang for International SEO: Build Valid Language Clusters** — Bi-directional cluster validation and multi-regional routing patterns.
-* **17. Structured Data and Schema.org: What It Can—and Cannot—Do** — Entity representation via JSON-LD and realistic boundaries for rich results.
-
-### Part VI: Performance and Observability
-* **18. Web Performance from DNS to Browser: Find the Slow Layer** — Network waterfall decomposition from TTFB to browser paint.
-* **19. Core Web Vitals: Diagnose LCP, INP, and CLS** — Technical breakdown of modern user experience metrics and their field data (CrUX) sources.
-* **20. Mobile-First Indexing: Check Content and Rendering Parity** — Auditing resource parity and viewport differences on mobile crawl agents.
-* **21. Server Logs for SEO: See What Googlebot Requests** — Ingesting web access logs, verifying bot IP authenticity, and monitoring crawl frequencies.
-* **22. Google Search Console for Technical SEO: A Diagnostic Workflow** — Navigating Search Console reports to pinpoint infrastructure defects.
-* **23. SEO Observability: Turn Logs and Checks into Useful Alerts** — Constructing automated regression alerts before search traffic is impacted.
-
-### Part VII: Platform Implementations and SEO Operations
-* **24. WordPress Technical SEO: From Permalink to HTML Response** — Execution profiling through the PHP-WordPress-MySQL stack.
-* **25. Technical SEO for Next.js and Headless CMS** — Next.js App Router metadata, static routing, and Keystatic CMS integration.
-* **26. E-commerce Technical SEO: Product URLs and Faceted Navigation** — Taming combinatorial URL explosions in multi-filter catalogs.
-* **27. Website Migration SEO: Infrastructure Checklist Before and After Launch** — Technical runbook for zero-downtime domain, platform, and URL migrations.
-* **28. SEO Regression Tests in CI/CD: Catch Errors Before Release** — Automated testing suites inside deployment pipelines to prevent silent SEO breaks.
-* **29. A Technical SEO Audit That Follows the Request Path** — A methodical, risk-weighted site audit framework based on the 5-layer hierarchy.
-* **30. Three Technical SEO Bugs Diagnosed from Symptom to Root Cause** — Case study post-mortems: edge WAF bans, hydration drop-offs, and canonical redirect loops.
-* **31. Technical SEO at Scale: URL Inventory, Capacity, and Observability** — Architecting systems handling millions of dynamic URLs.
-* **32. AI Search and Technical SEO: What Website Owners Should Actually Do** — Analyzing Google AI Overviews and grounding technical strategy in facts rather than hype.
-
----
-
-## How to Use This Knowledge Hub
-
-Treat this hub as an engineering reference manual. When facing an issue:
-1. Identify which layer of the request hierarchy the symptom originates from.
-2. Jump directly to the relevant chapter for that layer's diagnostic steps and CLI recipes.
-3. Validate fixes using reproducible network and server tests before monitoring search engine re-crawling.
-
-## A worked example
-
-The following is hypothetical and illustrative. A site's documentation section drops out of search results and the team starts at the bottom of the request hierarchy instead of guessing at meta tags. Check one verifies the network and connection layers: a trace confirms DNS resolves and a verbose request shows the TLS handshake succeeds and the certificate chain is intact, consistent with the TCP and HTTP specifications cited. Check two inspects protocol semantics on a representative URL, confirming a 200 status rather than a 5xx from a saturated worker pool and checking that no X-Robots-Tag noindex directive is set at the edge. Check three compares raw HTML with the rendered DOM, because links, canonical tags, and key text that appear only after client-side JavaScript may be missed in deferred rendering, then checks that canonical signals agree across redirects and sitemap entries. The outcome is bounded: if all lower layers pass and the gap is in rendered content parity, the fix belongs in the rendering path rather than in DNS or proxy configuration, and re-crawling is monitored after the change.
-
-## A counterargument
-
-A critic would object that the five-layer hierarchy is cleaner than the system it describes. The article's own layer 5 says crawl capacity responds to server health and URL inventory freshness, which is a feedback loop, not the one-way stack the diagram implies; rendering and indexing decisions can change what gets fetched next. The cited RFCs (9110, 9114, 9293) define protocol behaviour but say nothing about how a search engine processes a document, and the Google crawler overview supports a staged description without guaranteeing that every failure maps to a single layer. The hierarchy is a useful teaching device, <Mark>not an accurate model of a distributed ingestion pipeline</Mark>.
-
-<PullQuote>
-The claim that a failure at any lower layer invalidates all work above it is therefore too strong: content and information-architecture defects can persist independently of protocol correctness.
-</PullQuote>
+The transferable idea is that visibility is an emergent property of a working request path, not a tag to be tuned in isolation. For the wider lifecycle, see [what happens when a crawler requests a URL](/articles/what-happens-when-a-crawler-requests-a-url). For a rendering-specific follow-up, see [JavaScript SEO: SSR, CSR, SSG and ISR](/articles/javascript-seo-ssr-csr-ssg-isr).
 
 ## References & Further Reading
 
-- R. Fielding, M. Nottingham, and J. Reschke, 2022. [HTTP Semantics (RFC 9110)](https://www.rfc-editor.org/rfc/rfc9110) — The normative definition of HTTP methods, status codes, and headers.
-- M. Bishop, 2022. [HTTP/3 (RFC 9114)](https://www.rfc-editor.org/rfc/rfc9114) — HTTP semantics mapped onto QUIC.
-- J. Postel, 2022. [TCP Specification (RFC 9293)](https://www.rfc-editor.org/rfc/rfc9293) — The transport behaviour underneath HTTP/1.1 and HTTP/2.
-- Google, 2026. [Google Crawler (User Agent) Overview](https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers?hl=en) — How Google discovers, crawls, renders, and indexes pages.
+- R. Fielding, M. Nottingham and J. Reschke, 2022. [HTTP Semantics (RFC 9110)](https://www.rfc-editor.org/rfc/rfc9110) — the normative status codes and headers used in the diagnostic steps.
+- Google. [Google Crawler (User Agent) Overview](https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers?hl=en) — discovery, crawling, rendering and indexing as stages.
+- Google. [Create and submit a sitemap](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap?hl=en) — sitemap format and the limit of what submission guarantees.
+- Google. [How to Specify a Canonical with rel="canonical" and Other Methods](https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls?hl=en) — redirects, canonicals and duplicate handling.
+- sitemaps.org. [Sitemaps.org protocol](https://www.sitemaps.org/protocol.html) — the sitemap format as a discovery hint.

@@ -1,77 +1,61 @@
 ---
 title: "Message Queues Explained"
-description: "A queue decouples the system that produces work from the one that consumes it. Read the mechanism, a worked example, and the traps."
-date: 2026-11-17
+description: "How a queue decouples producers from consumers, what at-least-once delivery promises, and why ordering and duplicates need design. Includes a worked example."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Engineering
-  - Architecture
-  - Distributed Systems
-  - Infrastructure
+  - Evaluation
+  - Data Engineering
 ---
 
-<Lead>
-A message queue is a buffer between a producer and a consumer. It lets one system hand off work without waiting for the other to finish, which changes both <Mark>the reliability and the failure modes of an architecture</Mark>. The concept is simple; the operational consequences are not.
-</Lead>
+A queue is often introduced as a buffer, which is true but incomplete. The interesting part is what the buffer does to guarantees: a producer can hand off work and continue, while the consumer decides when to pick it up. Delivery semantics become a configuration with costs attached. The author does not operate production queues, so every semantic claim below is attributed to official documentation and the worked numbers are ASSUMED rather than observed.
 
-<KeyPoint>
-A queue stores messages until a consumer processes them, which decouples the producer from the consumer in time.
-</KeyPoint>
+## What does a message queue actually do?
 
-**Direct answer:** The message-queue overview provides the general mechanism, and AMQP is a standard protocol for interoperable messaging. The boundary: a queue does not guarantee that work is processed correctly — it guarantees delivery semantics defined by its configuration, and duplicates and ordering need explicit handling, as the tool-calling article explains for at-least-once actions.
+A message queue is a buffer between a producer and a consumer. The producer hands off work and continues; the consumer takes messages later, at its own pace. That separates the two in time and absorbs rate differences up to the queue's capacity. It changes when failures appear, not whether they can occur.
 
-<Figure src="/images/articles/inline/message-queues-explained-1.png" alt="A four-step flow: produce a message, choose delivery guarantee, handle duplicates, then handle ordering." caption="Conceptual: delivery semantics are a configuration. A queue does not guarantee work is processed correctly, only the semantics configured." />
+The general definition is asynchronous communication that decouples producers from consumers. AWS describes the concrete loop: producers send messages to a queue, and a consumer receives each message, processes it and deletes it. The documented use cases are distributing tasks across a fleet of workers, buffering requests so a downstream service absorbs spikes, and handing off background jobs. Two separate operations matter. ReceiveMessage returns a message but leaves it in the queue; DeleteMessage acknowledges that processing is finished. If the consumer never deletes it, the message is delivered again. That is why "accepted by the queue" is a weaker statement than "work completed", and why an application that reports success on send may be reporting something different from fulfilment. [Microservices Architecture: Service Mesh, Event-Driven and Saga Pattern](/articles/microservices-architecture-service-mesh-event-driven-and-saga-pattern) places this hand-off in a wider architecture.
 
-## Choosing the right delivery guarantee
+## What does at-least-once delivery promise?
 
-Queues differ in what they promise about a message after it is accepted. At-most-once delivery avoids duplicates but can lose work; at-least-once delivery avoids loss but can deliver the same message twice; exactly-once is a strong claim that usually requires coordination with the consumer's own state, as the message-queue overview explains for different semantics. The choice is not a technical preference but <Mark>a business decision about what a lost order or a duplicate charge costs</Mark>, which the risk-assessment article frames as impact and likelihood.
+At-least-once delivery promises that each accepted message is delivered one or more times; it does not promise exactly one delivery. AWS states this for standard queues and notes that duplicates can occur. The guarantee concerns delivery attempts, not correct processing, so the consumer must tolerate repeats.
 
-This is why idempotency at the consumer is the practical defence, as the tool-calling article explains for retried actions. A consumer that can recognise a repeated message and return the original result makes at-least-once delivery safe, which is why most systems choose it and invest in deduplication.
+The wording is worth reading closely. AWS says standard queues provide at-least-once delivery, meaning each message is delivered at least once, and that a consumer may occasionally receive a duplicate copy. Its FAQ instructs users of standard queues to design applications to be idempotent, so processing the same message twice does not cause harm. The mechanism is the visibility timeout: while a message is in flight it is hidden from other consumers, and if it is not deleted in time it becomes visible again. A consumer that crashes midway will therefore see the message again. AWS also notes that under rare circumstances a deleted message can be received a second time on a standard queue. At-least-once is a promise about not losing work silently, paid for by the possibility of repeats.
 
-<Trap>
-A queue that promises more than the consumer can honour is a configuration that transfers risk back to the application, as the saga pattern in the microservices article shows for compensating actions.
-</Trap>
+## Why does idempotency matter at the consumer?
 
-Monitoring should follow the guarantee. A queue that grows without a bound is a visible symptom, as [Observability: Logging, Metrics, Tracing, Alerting](/articles/observability-logging-metrics-tracing-alerting) argues for alerts on meaningful signals, but so is a high rate of redelivery, which indicates that consumers are failing after accepting work. Both need owners, as the governance checklist requires for any maintained control.
+Idempotency makes a repeated message harmless. A consumer that recognises a retry and returns the original result turns at-least-once delivery into safe processing. Stripe documents the mechanism: a client-generated key, up to 255 characters, lets the server return the saved response for a retry instead of repeating the operation.
 
-## What the queue changes
+Stripe's documentation is specific about what the key does. For API v1, the server saves the status code and body of the first request once endpoint execution begins; a retry with the same key returns that saved response, including a saved 500 error. Keys can be removed automatically once they are at least 24 hours old, after which a reused key produces a new request. The idempotency layer compares incoming parameters with the original and errors if they differ, and the same source notes that keys should not contain sensitive data. AWS supplies a partial analogue on FIFO queues, where duplicates introduced by a producer are removed within a five-minute deduplication interval. The obligation still lands on the application: the producer must generate a stable key and the consumer must store the result long enough for the retry window. Neither queue nor protocol supplies that state for free.
 
-**Decoupling in time.** A producer can continue accepting work while a consumer is slow or temporarily unavailable, which the microservices article treats as a reason to use event-driven communication. The queue absorbs the difference in rate, up to its capacity.
+## When is ordering actually guaranteed?
 
-**Backpressure.** When consumers cannot keep up, the queue grows, which is a visible signal of overload, as [Observability: Logging, Metrics, Tracing, Alerting](/articles/observability-logging-metrics-tracing-alerting) recommends for alerts on queue depth rather than resource utilisation.
+Ordering is a queue configuration, not a default. AWS says standard queues only attempt loose FIFO and do not guarantee exact order because they are built on a distributed architecture. FIFO queues preserve the order in which messages are sent and received within a message group; different groups may be processed out of order relative to one another.
 
-**Failure isolation.** A failing consumer does not stop the producer, which the site-reliability article treats as containment. The work remains in the queue and can be retried, as the saga pattern handles compensating actions.
+The unit of order is the message group, not the queue. AWS states that messages sharing a group ID are sent and received in strict order, while messages with different group IDs may be sent and received out of order. A FIFO queue does not serve messages from the same group to more than one consumer at a time, so a single ordered group is a serial bottleneck; multiple groups buy parallelism at the cost of global order. Multiple producers that send in parallel without waiting for a success response may also fail to preserve their intended order, because the sequence is fixed when the service accepts each send. AWS documents a default FIFO throughput quota of 3,000 messages per second with batching and 300 without, with a high-throughput mode available. Ordering is purchased with concurrency limits and, on some services, throughput limits.
 
-Three consequences follow. <Mark>The producer no longer knows when the work completed</Mark>, which changes how the application reports success to users. The queue itself becomes infrastructure that must be monitored, as the data-pipeline article explains for orchestration dependencies. And messages can be delivered more than once, which requires idempotency at the consumer, as the idempotency article covers for retried API calls.
+## What changes when work moves into a queue?
 
-## A worked example
+The producer stops waiting, and success becomes a weaker statement. A queued order is accepted, not fulfilled. The queue becomes infrastructure that needs an owner and monitoring: depth, age of the oldest message and the redelivery rate. Failure isolation improves, but completion is no longer visible to the request that created the work.
 
-The following is hypothetical and illustrative. An application accepts orders and sends them to a queue for a fulfilment service. At peak, it receives 100 orders per second while the service processes 80.
+The shifts are concrete. Backpressure becomes observable as depth that grows when consumers fall behind, rather than as a failure at the point of submission. A failing consumer no longer stops the producer, so the work survives and can be retried; the cost is that the failure surfaces later and in a different place. Because the queue now holds state, its retention limit and capacity are part of the design, not implementation details. [Observability: Logging, Metrics, Tracing, Alerting](/articles/observability-logging-metrics-tracing-alerting) covers the case for alerting on a meaningful symptom such as queue depth instead of on resource utilisation. The practical change is ownership: a backlog needs a named owner and a threshold that triggers action, or it becomes a silent delay that no single request reports.
 
-The queue grows by 20 messages per second, so a backlog of 7,200 builds in an hour. Three checks decide what happens. First, what is the queue's capacity and retention, as the message-queue overview explains for storage semantics? If messages expire before processing, orders are lost. Second, is the consumer the bottleneck or is a downstream dependency, which the observability article treats as a diagnostic question? A faster consumer that waits on an external API will not help. Third, what does the system tell the user, as the SLO article requires for honest status? A queued order is accepted but not fulfilled, which is a different promise from completed.
+## What does the worked example show?
 
-Three conclusions follow. The queue prevented immediate failure but hid a growing delay, which the batching-economics article treats as queueing that no local speed removes. Duplicates require idempotent handling, as the tool-calling article explains for retried actions. And the backlog needs an owner and an alert, as the governance checklist requires for a maintained control.
+The workload is hypothetical. ASSUMED: an application accepts 100 orders per second and the fulfilment service processes 80. DERIVED: the backlog grows by 20 per second, or 7,200 in an hour. AWS documents a default message retention of four days and a maximum of fourteen. Those documented limits are source-reported; the workload is invented.
 
-## What queues cannot do
+Every number in the example is labelled. The arrival and service rates are ASSUMED, the backlog arithmetic is DERIVED, and neither is a measurement of any system. The AWS retention figures come from the vendor's FAQ and describe a configurable limit, not a prediction about this queue. Three checks decide what happens next. First, compare the derived backlog with configured retention: if messages expire before processing, orders are lost. Second, diagnose the bottleneck before scaling the consumer, since a faster consumer that waits on an external service will not help. Third, state what the user is told: an accepted order in a queue is not a fulfilled order. The example's contribution is the sequence of checks, not the invented rate.
 
-They cannot create capacity; they defer work, which the batching article explains for queueing. They do not guarantee ordering across all consumers, as the message-queue overview describes for different delivery semantics, which matters when a later message depends on an earlier one. And they cannot fix a slow downstream service, which the microservices article treats as a dependency problem.
+## What can a queue not do?
 
-<PullQuote>
-The counterargument that synchronous calls are simpler is fair for small systems, which the microservices article concedes, and misses the point that a queue changes when failure occurs, not whether it can.
-</PullQuote>
+A queue cannot create capacity; it defers work into a backlog. It cannot make a slow downstream service fast, and it cannot guarantee global order unless the design pays for FIFO groups. It also cannot tell a user that work completed. Synchronous calls are simpler for small systems, but a queue changes when failure appears, not whether it can appear.
 
-## A decision test
-
-1. Identify what work can be decoupled from the request path.
-2. Define delivery semantics and duplicate handling at the consumer, as the tool-calling article requires.
-3. Monitor queue depth and age of oldest message, as [Observability: Logging, Metrics, Tracing, Alerting](/articles/observability-logging-metrics-tracing-alerting) advises.
-4. Check capacity and retention against peak load.
-5. Diagnose the consumer's bottleneck before adding consumers.
-6. Tell users honestly what a queued state means, as the SLO article requires.
-7. Review the design when load or dependencies change, as the monitoring article advises.
-
-For the architecture, see [Microservices Architecture](/articles/microservices-architecture-service-mesh-event-driven-and-saga-pattern); for the observability, see [Observability](/articles/observability-logging-metrics-tracing-alerting).
+The counterargument is fair and incomplete at once. For a small system with a fast dependency, a direct call is easier to reason about and easier to explain. Once load is uneven or a dependency fails, the queue converts an immediate error into a visible delay, which is a different problem with a different owner. No local optimisation removes queueing if arrival rate exceeds service rate for sustained periods; capacity has to come from elsewhere. The design should be revisited when load or dependencies change, because a guarantee chosen for one workload can be the wrong one for the next. For the surrounding patterns, see [Microservices Architecture: Service Mesh, Event-Driven and Saga Pattern](/articles/microservices-architecture-service-mesh-event-driven-and-saga-pattern); for the signals that reveal a growing backlog, see [Observability: Logging, Metrics, Tracing, Alerting](/articles/observability-logging-metrics-tracing-alerting).
 
 ## References & Further Reading
 
-- Wikipedia contributors, 2026. [Message queue - Wikipedia](https://en.wikipedia.org/wiki/Message_queue) — How message queues decouple producers and consumers and provide asynchronous communication.
-- OASIS, 2012. [Advanced Message Queuing Protocol (AMQP) v1.0 - OASIS Open](https://www.oasis-open.org/standard/amqp) — The message-protocol standard behind most enterprise brokers.
+- Wikipedia contributors, 2026. [Message queue - Wikipedia](https://en.wikipedia.org/wiki/Message_queue) — how queues decouple producers and consumers and provide asynchronous communication.
+- OASIS, 2012. [Advanced Message Queuing Protocol (AMQP) v1.0 - OASIS Open](https://www.oasis-open.org/standard/amqp) — the interoperable messaging protocol standard behind many brokers.
+- Amazon Web Services. [Amazon SQS FAQs](https://aws.amazon.com/sqs/faqs/) — official statements on at-least-once delivery, duplicates, idempotency, message groups and retention limits.
+- Amazon Web Services. [Amazon SQS FIFO queues](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-fifo-queues.html) — strict ordering within a message group, exactly-once processing and throughput caveats.
+- Stripe. [Idempotent requests](https://docs.stripe.com/api/idempotent_requests) — first-party documentation of idempotency-key semantics and retry behaviour.

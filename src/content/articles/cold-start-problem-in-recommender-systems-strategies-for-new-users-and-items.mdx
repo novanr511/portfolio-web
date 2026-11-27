@@ -1,92 +1,70 @@
 ---
 title: "Cold Start Problem in Recommender Systems: Strategies for New Users and Items"
-description: "Collaborative filtering cannot recommend what it has never seen. Read the three cold starts and the strategies that actually address each."
-date: 2026-11-16
+description: "Decide under missing interaction data: named cold-start research, two-tower and embedding signals, plus what I can and cannot claim without a recommender experiment."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Recommender Systems
-  - Cold Start
   - Machine Learning
-  - Personalization
+  - Evaluation
+  - Data Engineering
 ---
 
-<Lead>
-Every recommender works by learning from past behaviour, and every system meets a moment when there is no past behaviour to learn from. A new user has no history; a new item has no interactions; a new platform has neither. The cold start is not an edge case in a catalogue that grows — it is the permanent condition at the boundary of the system.
-</Lead>
+Cold start is the condition of having to recommend before there is enough interaction history to recommend from. A new user, a new item, and a new platform present the same decision in different costumes: what should the system do with the evidence it actually has?
 
-**Direct answer:** There are three distinct cold starts — user, item, and system — and they require different responses. User cold start needs information about the person beyond their behaviour; item cold start needs information about the item beyond its interactions; system cold start needs a strategy that does not depend on personalisation at all. Content-based signals, side information, and a deliberate onboarding moment are the standard instruments, and each trades precision for coverage.
+I should be precise about my own evidence. I have never run a recommender-system experiment. No click-through lift, no exposure test, and no new-item latency measurement from my own work appears in this article. What I do have is a named literature and two first-hand artifacts from other domains — a [RAG agent build log](/projects/rag-research-agent) with an offline fallback, and a [forecasting study](/projects/btc-monthly-ml) with a frozen final holdout. I use them as analogies for availability and evaluation discipline, not as recommender measurements. Every figure below is either source-reported from a named paper or explicitly ASSUMED for illustration.
 
-<Figure src="/images/articles/inline/cold-start-problem-in-recommender-systems-strategies-for-new-users-and-items-1.png" alt="A four-step flow: handle user cold start with preferences, item cold start with content, system cold start without personalisation, then keep it permanent." caption="Conceptual: user, item and system each need a different response. Cold-start handling has to be a permanent part of the architecture." />
+## What is the decision hidden inside cold start?
 
-## The three cases
+Cold start is not one problem but three missing-information states. A new user has no behaviour to condition on, a new item has no interactions to be conditioned by, and a new system has neither. Each state removes a different input, so each needs a different fallback and a different measurement before anyone can claim personalisation works.
 
-**New user.** Collaborative filtering cannot place a user in the interaction structure because there are no interactions. The typical response is to ask for something — explicit preferences, a few selections, or an implicit signal from the first session — and to use demographic or contextual information where it is available and acceptable.
+Notice the asymmetry. An item with no interactions is invisible to a collaborative ranker however good it is, so a growing catalogue quietly over-recommends its own past. That is a distribution problem, not a modelling one, and no amount of model depth creates the missing interactions.
 
-**New item.** A product with no interactions cannot appear in a collaborative recommendation, no matter how good it is. This is the quieter and often more damaging case, because it means a catalogue's newest additions are systematically invisible, and the system becomes biased toward its own past.
+The literature names the same constraint from the content side. Wang and colleagues, in their 2024 paper on cold-start items, describe content-based and hybrid recommenders as relying on item metadata to determine similarity, and note that structured, informative metadata may not always be available. That is the honest starting point: the bridge out of cold start is only as strong as the information the catalogue actually carries. A decision to ship personalisation on day one is therefore a claim about data, not about architecture.
 
-**New system.** A brand-new platform has neither users nor interactions, and no amount of clever modelling creates them. The answer is editorial curation, popularity, and human-designed defaults until enough behaviour exists.
+## Which signals exist before a user or item has interactions?
 
-## Content is the bridge
+Before any interaction exists, the usable signals are the ones an entity carries about itself: stated preferences, onboarding choices, category, price, text, image, and context. Some are supplied by the user, some by the catalogue. The decision is which of those signals can be collected reliably, and which failure mode you accept when one is absent.
 
-The most general answer to both user and item cold start is <Mark>side information</Mark> — anything known about the entity that does not depend on interactions with it.
+One first-hand analogy shapes how I think about this. The RAG research agent I built uses an OpenAI-compatible model with an offline fallback so it keeps running without an API key, and so its retrieval-and-audit behaviour stays testable independently of whichever model is wired in. That is an availability decision: define the path that works when the primary dependency is missing, and keep it inspectable. It says nothing about recommendation quality, and I do not use it that way.
 
-For items, that means the product description, category, price, image, text, or the structured attributes a catalogue already carries. A content-based model can recommend items similar to what the user liked even if nobody else has interacted with them, which is exactly what a collaborative model cannot do.
+Applied to cold start, the analogue is a deliberately designed degraded path. If onboarding is skipped, what serves the user? If an item has no description, does it get exposure anyway? Those are product questions with observable failure modes, which is why they belong in a decision record rather than a model card.
 
-For users, it means the preferences they state, the context they arrive in, or a small set of choices they make at onboarding. The key is that the signal is collected *before* the system has to make a decision, which is why onboarding is a product decision rather than a formality.
+## How does a two-tower model use content for a new item?
 
-The trade-off is that content-based methods are limited by the richness of the metadata. A sparse catalogue with generic descriptions produces generic recommendations, and they suffer from the "more of the same" problem — showing a user only variations of what they already consumed. Hybrid systems combine content and collaborative signals, and DeepFM's work on feature interactions is relevant to the ranking side: it is built to model "both low- and high-order feature interactions" from user behaviour and item attributes, which is one way of letting content signal into a ranking model.
+A two-tower model learns a query representation and a candidate representation and scores a pair by their affinity. The candidate tower can be built from attributes instead of interactions, which gives a new item a vector before anyone has clicked it. That is a mechanism for participation, not a guarantee of relevance.
 
-## Embeddings help when content is unstructured
+The official TensorFlow Recommenders retrieval tutorial defines the shape: a query model and a candidate model produce equal-sized embeddings that are multiplied to give an affinity score, and the tutorial notes that a simple tower corresponds to classic matrix factorisation. It also lists using movie metadata to build a more complex model as a way to alleviate cold start, and exports an approximate-nearest-neighbour index for serving. Those are documented mechanics, not results from my own system.
 
-When the side information is text or images, pretrained embeddings turn it into a representation a model can use. Sentence-BERT produces sentence embeddings that "can be compared using cosine-similarity", which is the basis for recommending items by the semantic similarity of their descriptions. Word2vec-style embeddings do the same for shorter text and for sequences of behaviour.
+Wang, Yessenalina and Roshan-Ghias took that shape into a cold-start setting, using one tower for watch history and a second for title metadata, including categorical features, descriptions and cover art. They report offline experiments on cold-start titles and improved warm- and cold-start results on proprietary Amazon data. Those outcomes are source-reported from the paper; I did not reproduce them, and the paper's own framing is a feasibility study rather than a deployment guarantee.
 
-This is not a cure.
+## When do pretrained embeddings help, and when do they mislead?
 
-<Trap>
-A pretrained embedding brings the model's own training distribution and biases into your catalogue, and a domain with specialised vocabulary will be represented poorly.
-</Trap>
+Pretrained embeddings turn text or images into vectors that a ranker can compare, which is useful when the catalogue carries descriptions but little behaviour. They also import the training distribution of the model that produced them. The decision is whether semantic similarity is the right notion of sameness for your catalogue, not whether embeddings are fashionable.
 
-The embeddings are a bridge over the cold start, not a source of truth about the item.
+Sentence-BERT derives sentence embeddings that can be compared using cosine similarity, and Mikolov and colleagues introduced the word-vector objective that made such representations cheap to train. Both are representations of language, not statements about your products. A specialised vocabulary is represented poorly, and a domain shift can move similarity in ways an offline number will not show. Write down which neighbouring items would be a good recommendation and which are merely textually similar before choosing a vector space; that list is the test the representation must pass, and it puts the notion of sameness on the record.
 
-## Why the problem never goes away
+The RAG agent makes the trade concrete in reverse. Its retrieval is lexical — BM25 and TF-IDF merged by reciprocal rank fusion — because the artifacts it must find are literals such as identifiers and file paths, where semantic approximation is actively unhelpful. I chose the representation to match the evidence. A recommender catalogue with rich prose may want the opposite; the decision has to be argued from the material, not copied from another system.
 
-A catalogue is a stream. New items arrive continuously, new users arrive continuously, and the system's cold-start population is therefore a steady-state property, not a phase it passes through.
+## How should a new item earn its way out of the cold start?
 
-Two consequences follow.
+A new item needs exposure before it can be recommended, and exposure has to be allocated deliberately and measured. Seal the evaluation set before you choose the exposure rule, record how long each new entity takes to accumulate usable signal, and treat exposure as a policy with a cost rather than a modelling detail.
 
-<KeyPoint>
-First, cold-start handling has to be a permanent part of the architecture rather than a launch-time workaround.
-</KeyPoint>
+The second first-hand analogy is a discipline, not a recommender result. In a monthly forecasting study I ran, the last twelve months were held back from model selection, threshold choice and configuration, then opened once at the end. The point was that a threshold chosen on the reported score would bake the answer into the evaluation. No recommender was involved, and I am not transferring the accuracy figures here — only the ordering: decide the rule, then read the sealed evidence once.
 
-Second, the system needs a way to move entities *out* of the cold start — an exposure policy that gives new items a controlled chance to accumulate interactions, and a measurement of whether that exposure produced useful signal.
+Applied to exposure, that means writing the new-item policy before looking at the outcome, and keeping a slice of traffic whose ranking never benefits from the policy so the comparison is honest. Here is an ASSUMED illustration, with no measurement behind it: if a team reserved a five-percent exposure slice and new items took an assumed two weeks to reach the main ranker, the decision would turn on whether two weeks of invisibility is acceptable for that catalogue. Those numbers are scaffolding for the question, not findings.
 
-A catalogue that never exposes new items will <Mark>converge on its past favourites</Mark>, and the recommendation quality will appear excellent while the catalogue quietly becomes a museum. This is a distribution problem as much as a modelling one: without a deliberate route to exposure, new items have no chance to become recommendable.
+## What can I honestly claim when the system launches?
 
-## A strategy for each case
+Claim the mechanism, the evidence and the boundary separately. You can say which signals the system uses and what was source-reported about them; you cannot claim personalisation quality before new users and items have been measured. A launch claim is honest when it names what would change the decision and what remains untested.
 
-1. **User cold start:** collect a minimal, explicit signal at onboarding; use content-based recommendations until behaviour exists; measure how quickly a new user reaches useful recommendations.
-2. **Item cold start:** ensure the catalogue carries descriptive metadata; use content-based similarity; reserve a small, measured share of exposure for new items.
-3. **System cold start:** use editorial curation and popularity, and instrument the behaviour that will later feed the model.
-4. **All three:** build a hybrid ranker that can combine content and collaborative signals, and validate it on the segments where one signal is absent.
-5. **Measure the transition:** track how long it takes a new user or item to acquire enough signal to be served by the main model. That time is <Mark>the real measure of your cold-start handling</Mark>.
+For my part, the boundary is simple: I ran no recommender experiment, so there is no lift, latency or transition-time number here that I produced. The offline fallback and the frozen holdout belong to a RAG agent and a forecasting study; they are first-hand examples of how to keep a degraded path honest and how to keep an evaluation sealed, not evidence that a cold-start strategy works.
 
-For the modelling side, see [Recommender Systems](/articles/recommender-systems-collaborative-filtering-content-based-and-hybrid-approaches); for the experimentation constraints, see [A/B Testing Recommendation Systems](/articles/a-b-testing-recommendation-systems-measuring-lift-without-bias).
-
-## A worked example
-
-The following is hypothetical and illustrative. A new catalogue platform is launching with no interactions and expects its collaborative ranker to work from day one. Three checks follow the strategy for each case. First, user cold start: the onboarding flow must collect a minimal explicit signal before any recommendation is made, and content-based items fill the gap until behaviour exists; if users skip onboarding, the promised personalisation has no input. Second, item cold start: each new product must carry descriptive attributes, since a content-based model can only use metadata that exists, and a small, measured share of exposure must be reserved so new items can accumulate interactions rather than stay invisible. Third, system cold start: until behaviour arrives, editorial curation and popularity stand in, and the behaviour that will later feed a hybrid ranker, such as one using feature interactions, is instrumented from the start. The bounded outcome is a launch with curated defaults and a measured exposure slice; the team records how long new entities take to become recommendable, and does not claim personalisation before that transition.
-
-## A counterargument
-
-A reasonable critic would question the confidence placed in side information as the bridge. The cited work is largely about representation: DeepFM models feature interactions and Sentence-BERT produces embeddings whose similarity is "comparable using cosine-similarity", and neither addresses what happens when the metadata itself is thin, noisy, or biased. The article concedes that pretrained embeddings import their training distribution and that content-based methods produce "more of the same", yet the strategy section still treats an explicit onboarding signal and content similarity as largely additive fixes.
-
-<PullQuote>
-If users skip onboarding or the catalogue's attributes are generic, the recommended instruments reproduce the invisibility they are meant to solve.
-</PullQuote>
-
-The exposure question, which the article itself calls a distribution problem, is exactly where the cited modelling literature is silent.
+A critic can reasonably press further. The papers cited above are largely about representation and reported performance; they do not establish that your catalogue carries the metadata, or that an exposure policy will be accepted by the people who own the slots. That gap is exactly where the decision lives. The controlled-comparison design for these questions is covered in [A/B Testing Recommendation Systems](/articles/a-b-testing-recommendation-systems-measuring-lift-without-bias), and the model families in [Recommender Systems](/articles/recommender-systems-collaborative-filtering-content-based-and-hybrid-approaches).
 
 ## References & Further Reading
 
-- Steffen Rendle et al., 2012. [Neural Graph Collaborative Filtering](https://arxiv.org/abs/1905.08108) — Graph collaborative filtering that propagates over the user-item graph.
-- Ruibin Gai et al., 2017. [DeepFM: A Factorization-Machine based Neural Network for CTR Prediction](https://arxiv.org/abs/1703.04247) — Feature interactions in click-through-rate models, the shared core of search and recommendation ranking.
-- Nils Reimers and Iryna Gurevych, 2019. [Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks](https://arxiv.org/abs/1908.10084) — The bi-encoder recipe behind modern semantic search and RAG retrieval.
+- Shiyu Wang, Hao Ding, Yupeng Gu, Sergul Aydore, Kousha Kalantari & Branislav Kveton, 2024. [Language-Model Prior Overcomes Cold-Start Items](https://arxiv.org/abs/2411.09065) — content and hybrid methods rely on metadata that may be thin; a language-model prior supplies item similarity.
+- Jianling Wang, Ainur Yessenalina & Alireza Roshan-Ghias, 2021. [Exploring Heterogeneous Metadata for Video Recommendation with Two-tower Model](https://arxiv.org/abs/2109.11059) — a metadata tower for cold-start titles; source-reported offline and proprietary-data results.
+- Nils Reimers & Iryna Gurevych, 2019. [Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks](https://arxiv.org/abs/1908.10084) — embeddings that can be compared using cosine similarity.
+- Tomas Mikolov et al., 2013. [Efficient Estimation of Word Representations in Vector Space](https://arxiv.org/abs/1301.3781) — the word-vector objective behind lightweight content representations.
+- TensorFlow Recommenders, [Basic retrieval: building a two-tower model](https://www.tensorflow.org/recommenders/examples/basic_retrieval) — official docs on query and candidate towers, ANN serving, and metadata for cold start.

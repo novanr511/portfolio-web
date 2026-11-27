@@ -1,89 +1,100 @@
 ---
 title: "Site Reliability Engineering: SLOs, Error Budgets, and Incident Response"
-description: "SRE replaced vague reliability goals with measured objectives and a budget for failure. Read how the mechanism actually works."
-date: 2026-11-16
+description: "Decide how much unreliability to permit using the Google SRE book's method — stated as published practice, not as measurement from this static site."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - SRE
-  - Reliability
-  - Operations
-  - DevOps
+  - Web Performance
+  - Evaluation
 ---
 
-<Lead>
-Most organisations say they want high availability, and almost none can say what that means in a number, over what window, measured how. Site reliability engineering starts by making that sentence precise, and the precision changes the conversation — because once reliability has a number, the organisation can decide how much unreliability it can afford.
-</Lead>
+Most organisations say they want high availability and cannot say what that means as a number, over what window, measured how. Site reliability engineering makes that sentence precise, and the precision changes the decision: once reliability has a number, the team can decide how much unreliability to afford. This article presents that method from the Google SRE book and SRE Workbook, not from the author's operations. This site is a static Next.js application on Vercel with no SLO dashboard, no incident log, and no measured uptime, error rate, or latency. Its only first-hand artifacts are wire-level curl captures — a 404, a 200 with cache headers, a 304, and a held draft's 308 — confirming particular responses. No reliability result is reported.
 
-**Direct answer:** An SLO is a target for a service level indicator — the Google SRE book defines an SLI as "a carefully defined quantitative measure of some aspect of the level of service that is provided" — and an error budget is <Mark>the amount of failure the SLO permits</Mark>. When the budget is intact, the team can ship; when it is exhausted, reliability work takes priority until it recovers. That is the mechanism that stops reliability and velocity from being opposing slogans.
+## What does an SLO actually measure?
 
-<KeyPoint>
-The budget is not a ceiling to hide under; it is a currency that funds change.
-</KeyPoint>
+An SLO is a target for an SLI — the SRE book calls an SLI "a carefully defined quantitative measure of some aspect of the level of service that is provided." An SLA adds consequences for missing that target. The three terms do different work, and conflating them is how a team ends up defending a number nobody chose.
 
-<Figure src="/images/articles/inline/site-reliability-engineering-slos-error-budgets-and-incident-response-1.png" alt="A four-step flow: define the SLI, set the SLO, spend the budget, then alert on burn rate." caption="Conceptual: reliability becomes a number. The budget is not a ceiling to hide under; it is a currency that funds change." />
+The book notes that "the term SLA is overloaded and has taken on a number of meanings depending on context," so the vocabulary has to be fixed first. Its test: with no explicit consequence for a missed objective, you are looking at an SLO.
 
-## The terms do real work
+Choosing the indicator is the first substantive decision. The book advises starting with what users care about rather than what is convenient to instrument: "Start by thinking about (or finding out!) what your users care about, not what you can measure." CPU load is not an availability signal, and a healthy-endpoint probe is not a completed purchase. The definition is a product decision.
 
-The SRE book is unusually careful about language, and the distinction matters. An **SLI** is a measurement — availability, latency, error rate, whatever can be quantified from the system's behaviour. An **SLO** is the target for that measurement. An **SLA** is an agreement with consequences, usually external.
+On this site no SLI, target, or window is tracked; that absence is stated rather than filled with an invented percentage.
 
-The book notes that "the term SLA is overloaded and has taken on a number of meanings depending on context", which is why the vocabulary has to be fixed before a team can reason about it. Saying "we have a 99.9% SLA" when what exists is an internal target with no contractual consequence confuses the three, and the confusion shows up in incident discussions.
+## Why is the error budget the real invention?
 
-Choosing an SLI is the first substantive decision. It has to measure what users experience, not what is convenient to instrument: a server's CPU load is not an availability signal, and a synthetic check that polls a healthy endpoint is not the same as a user completing a purchase. The book's guidance is to use "intuition, experience, and an understanding of what users want" — which is a reminder that the definition is a product decision, not a monitoring default.
+An error budget is the rate at which an SLO may be missed, not a target to hide under. A 99.9% target permits 0.1% failure — about 43 minutes at a 100% outage rate, a figure the SRE Workbook tabulates. The invention is the decision rule it creates: spend freely while budget remains, stop shipping features when it is gone.
 
-## The error budget is the actual invention
+The budget allocates failure instead of recording it. The book calls it "a rate at which the SLOs can be missed" and recommends tracking it daily or weekly. A team with little budget used can take risks — deploy more often, accept that a change might cause a short incident. A team that has exhausted it stops feature work until reliability recovers. That is a pre-agreed policy, removing the argument about whether "now" is a good time to be careful.
 
-An SLO of 99.9% over a month permits roughly 43 minutes of unavailability. That number is an error budget, and its value is not that it measures failure but that it allocates it.
+It also makes an uncomfortable question answerable: is 99.9% right? A budget never spent suggests the target is too loose; one permanently exhausted suggests the design cannot meet it, so the answer is engineering work or renegotiation, not heroics. The book warns against targets copied from current performance.
 
-The allocation works in both directions. A team that has used little of its budget can take risks — deploy more often, run experiments, accept that a change might cause a short incident. A team that has exhausted it stops feature work and spends the next period on reliability, because another incident would breach the objective. This is <Mark>a pre-agreed decision rule</Mark>, and it removes the argument about whether "now" is a good time to be careful.
+The 43 minutes is arithmetic from a target over a 30-day window, tabulated by the Workbook — not an observation of this site.
 
-The budget also makes a uncomfortable question answerable: is 99.9% the right target? If the team never spends the budget, the objective is too loose and users are getting less reliability than they could. If it is permanently exhausted, the objective is too strict for the system's current design, and the answer is engineering work or a renegotiation — not a heroic effort to avoid incidents.
+## How should a team alert before the budget is gone?
 
-## Alerting on symptoms and burn rate
+Alert on the rate at which budget is consumed, not on a fixed error threshold. The SRE Workbook defines burn rate as "how fast, relative to the SLO, the service consumes the error budget." A burn rate of 1 exhausts the budget exactly at the window's end; higher rates page earlier. The goal is precision and detection time at once.
 
-A budget that is reviewed monthly is too slow to prevent a breach. The SRE Workbook's chapter on alerting introduces burn rate: "Burn rate is how fast, relative to the SLO, the service consumes the error budget." A burn rate of 1 exhausts the budget exactly at the end of the window; a burn rate of 10 exhausts it in a tenth of the time.
+A threshold on the current error rate has poor precision: at 99.9% over 30 days, a ten-minute window can fire repeatedly while consuming almost none of the budget. The Workbook's preferred answer is multiwindow, multi-burn-rate alerting — page when a 14.4× burn persists over one hour and five minutes, or a 6× burn over six hours and thirty minutes; ticket a 1× burn over three days. The short window shortens reset time.
 
-The point is behavioural. A slow, low-level failure should not page anyone — it will show up in the monthly review. A fast failure should page immediately, because at that rate the budget will be gone in hours. Alerting on burn rate rather than on a fixed error threshold gives detection time and precision at the same time, which is the stated goal of the approach.
+Alert on symptoms users experience, not causes. Cause-based alerts fire on harmless fluctuations and teach the team to ignore them. The Workbook flags the low-traffic trap: at ten requests per hour, one failure is a 1,000× burn for a 99.9% SLO. Its remedies include synthetic traffic, grouping services, or a lower target.
 
-<Trap>
-It also discourages the common failure of alert fatigue: dozens of cause-based alerts that fire on harmless fluctuations and teach the team to ignore them.
-</Trap>
+This site has no SLO, alert rules, or dashboard; these thresholds are published guidance, not a described configuration. The statistical idea behind alert quality is explored in [Model Monitoring: Detecting Drift, Bias and Performance Degradation](/articles/model-monitoring-detecting-drift-bias-and-performance-degradation).
 
-The principle is to <Mark>alert on symptoms</Mark> — what users experience — and on the rate at which the agreed budget is being spent.
+## What changes when an incident actually triggers a page?
 
-## Chaos engineering tests the assumption
+A page starts a response governed by the policy agreed before the incident, not by improvisation. The SRE book treats incident management as a distinct discipline with roles and a written state record; the postmortem feeds evidence back into the SLI and the target. On this site no incident log exists, so none of that is described as practice.
 
-An SLO describes what should happen; chaos engineering tests what actually happens when something fails. The Principles of Chaos Engineering describe the discipline as experimenting "to uncover systemic weaknesses", and list failure modes that include "retry storms from improperly tuned timeouts" and "cascading failures when a single point of failure crashes".
+The book's incident-management chapter emphasises a clear command structure and a shared written record of what is known, so decisions do not depend on who happened to be on the call.
 
-The method starts by defining "steady state as some measurable output of a system that indicates normal behavior", then introduces a real failure and checks whether steady state holds. That is an experiment with a hypothesis and an observable result, not a game day with a script.
+Afterwards the postmortem corrects the mechanism. If the signal stayed green while users were affected, the SLI is wrong, and no budget discipline fixes that. The finding should change the indicator or target, not be filed as a lesson — the learning loop developed in [Postmortems without the Hype](/articles/postmortems-without-the-hype).
 
-The relevance to SLOs is direct: a chaos experiment tells you whether your measured SLI actually captures the failure mode you care about, and whether the fallback you assumed works under realistic conditions.
+No incident history exists here to report.
 
-<PullQuote>
-Many organisations discover that their availability metric stayed green during a test while users could not complete a transaction — which means the SLI was wrong, not the system.
-</PullQuote>
+## What does chaos engineering test that an SLO cannot?
 
-## A sequence that works
+An SLO describes the target; a chaos experiment tests whether the system and the metric hold under failure. The Principles of Chaos Engineering frame it as experimentation to "uncover systemic weaknesses," with steady state defined as a measurable output of normal behaviour. The result is evidence about the assumption, not a reliability score.
+
+Define steady state as a measurable output indicating normal behavior, introduce a real failure, and check whether it holds. The principles list concrete modes — "retry storms from improperly tuned timeouts" and "cascading failures when a single point of failure crashes" — concrete hypothesis material.
+
+The relevance to SLOs is direct: does the chosen SLI capture the failure mode you care about, and does the assumed fallback work? A metric can stay green during a test while users cannot complete a transaction, which means the indicator was wrong, not the system. Finding that before a real incident is the point.
+
+No experiment was run here, and a static site has no fallback path to inject against.
+
+## What could this site honestly measure today?
+
+On 22 November 2026, curl showed real responses: 200 on robots.txt with cache directives, 404 with a matched path on a missing URL, 304 on etag revalidation, and 308 on a held draft. These confirm specific responses at a moment. There is no SLO dashboard, no incident log, and no measured uptime, so no reliability percentage can be stated.
+
+The robots.txt response carried `cache-control: public, max-age=0, must-revalidate` and `x-vercel-cache: HIT`; the missing URL returned a genuine 404 with `x-matched-path: /404`, not an error page wearing a 200; the etag revalidation returned 304 with no body. Each is a fact about one response, not a time series.
+
+An SLO would first need a user journey worth measuring — a document fetched and read — then good and bad events recorded for that journey across a window. Only then would a target, budget, and alert rule mean anything. Presenting a reliability number now would be theatre.
+
+The evidence supports a decision about response correctness, not a claim about availability — the boundary drawn in [Website Uptime, 5xx Errors, and Crawl Reliability](/articles/website-uptime-5xx-errors-and-crawl-reliability).
+
+## Where does the SRE mechanism stop being true?
+
+The precision is borrowed, not inherent. The SRE book says SLIs are chosen with "intuition, experience, and an understanding of what users want," so the number inherits whatever a team measured. The budget rule assumes an organisation able to halt feature work, and burn-rate alerting needs enough signal to compute a rate. None is guaranteed by the sources.
+
+A metric that stays green while users cannot transact is the obvious failure: the target is met and the purpose is not. The book warns that poorly chosen SLOs waste work, and that "user delight" is hard to specify. The budget policy also presumes governance — an organisation able to stop shipping and whose reliability work will recover the budget. The sources describe the mechanism; they do not guarantee the authority.
+
+The method inherits the quality of its measurement and its organisation. No measurement exists here to test any of it.
+
+## What decision sequence does this support?
+
+Define one SLI per user journey, choose a target and window, derive the budget, agree the spending policy in advance, alert on multiwindow burn rate rather than causes, test the assumptions with failure injection, and revise the target from evidence. On this site, stop at the first step: no SLI is collected, so the rest would be theatre.
 
 1. **Choose one SLI per user journey** that can be measured from real requests.
 2. **Set an SLO over a defined window**, and write down why that target.
 3. **Derive the error budget** and make it visible to the whole team.
-4. **Agree the policy in advance**: what the team may do while budget remains, and what it must do when the budget is gone.
-5. **Alert on burn rate**, with a short-window alert for fast failures and a long-window one for slow ones.
-6. **Run chaos experiments** against the assumptions behind the SLI and the fallback paths.
+4. **Agree the policy in advance**: what the team may do while budget remains, and what it must do when it is gone.
+5. **Alert on multiwindow burn rate**, with a short-window check for fast failures and a longer ticket window for slow ones.
+6. **Run failure-injection experiments** against the assumptions behind the SLI and the fallback paths.
 7. **Review the target periodically.** A budget that is never spent is a target that should be tighter; one that is always spent is a design problem.
 
-For the automation side, see [DevOps](/articles/devops-bridging-development-and-operations); for the statistical idea of alerting quality, see [Model Monitoring](/articles/model-monitoring-detecting-drift-bias-and-performance-degradation).
-
-## A worked example
-
-The following is hypothetical and illustrative. A team runs a checkout service with a stated availability target of 99.9 percent over a month, roughly 43 minutes of permitted unavailability. Check one tests whether the SLI measures the user journey: a purchase completing, not CPU load on the application servers or a synthetic probe of a healthy endpoint, since the SRE book calls the indicator a quantitative measure of service and leaves its choice to intuition and experience. Check two examines burn rate rather than a fixed error threshold: a fast failure that would spend the whole budget in hours pages immediately, while a slow one is left to the monthly review, following the Workbook's alerting guidance. Check three runs a chaos experiment around the assumed fallback, injecting a failure of a single dependency and checking whether the measured steady state holds while a transaction can still complete. The outcome is bounded: if the indicator stayed green during the test while purchases failed, the metric is wrong rather than the system, so the team revises the SLI before judging the budget.
-
-## A counterargument
-
-A critic would argue that the precision is borrowed, not inherent. The SRE book calls the definition of an SLI a matter of "intuition, experience, and an understanding of what users want," and warns that "SLA" is overloaded - so the number inherits whatever a team chose to measure, including a metric that stays green while users cannot complete a transaction, as the article itself notes. The error-budget rule also presumes an organisation that can halt feature work and whose reliability work will recover the budget; the cited SRE material describes the mechanism but does not guarantee that governance. Burn-rate alerting from the Workbook still needs enough signal to compute a rate, and a budget never spent may reflect a coarse SLI rather than a tight target.
+That sequence is a way to decide honestly, not a promise of reliability. Its output is a set of choices — what to measure, how much failure to allow, who gets woken — revisable with evidence. For this site the evidence is dated response captures and the explicit absence of uptime, incident, and SLO data. Saying so is the decision this article supports.
 
 ## References & Further Reading
 
-- Betsy Beyer et al., 2016. [Google SRE - Site Reliability Engineering book Google Index](https://sre.google/sre-book/table-of-contents/) — The book that defined SRE practice, including SLOs and error budgets.
-- Google, 2016. [Google SRE - Defining SLO: Service Level Objective Meaning](https://sre.google/sre-book/service-level-objectives/) — How to define SLIs and SLOs that are actually useful.
-- Principles of Chaos Engineering, 2026. [Principles of Chaos Engineering](https://principlesofchaos.org/) — The formalised practice of testing resilience by injecting failure.
-- Google, 2016. [Alerting on SLOs](https://sre.google/workbook/alerting-on-slos/) — How to alert on symptoms and burn rate rather than on causes.
+- Betsy Beyer, Chris Jones, Jennifer Petoff and Niall Murphy, 2016. [Service Level Objectives, Site Reliability Engineering (Ch. 4)](https://sre.google/sre-book/service-level-objectives/) — SLI/SLO/SLA definitions, target selection and error budgets.
+- Google, 2018. [Alerting on SLOs, SRE Workbook (Ch. 5)](https://sre.google/workbook/alerting-on-slos/) — burn rate, the 43-minute exhaustion table, multiwindow alerts and the low-traffic caveat.
+- Google, 2016. [Managing Incidents, Site Reliability Engineering (Ch. 14)](https://sre.google/sre-book/managing-incidents/) — incident command structure and written state records.
+- Principles of Chaos Engineering, 2026. [Principles of Chaos Engineering](https://principlesofchaos.org/) — steady state, hypothesis-driven failure injection and systemic weaknesses.

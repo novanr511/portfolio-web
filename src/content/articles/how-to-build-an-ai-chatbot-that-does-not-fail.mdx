@@ -1,104 +1,78 @@
 ---
 title: "How to Build an AI Chatbot That Does Not Fail"
-description: "A chatbot fails at handoff, memory, and overreach — not at generating sentences. Read the three boundaries and a worked design."
-date: 2026-11-17
+description: "Reliability lives at the knowledge, escalation and action boundaries. A worked design, its fallback failures, and four test sets."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Chatbot
-  - LLM
-  - Customer Support
-  - AI
+  - RAG
+  - Evaluation
+  - Machine Learning
 ---
 
-<Lead>
-Most chatbot demos are conversations with a friendly text generator. <Mark>The hard part appears later</Mark>: the bot answers a question it should have escalated, forgets what the user said three turns ago, or promises an action it cannot perform. Reliability is designed at those boundaries, not in the tone of the replies.
-</Lead>
+A demo answers a friendly question. A deployed assistant is judged by what happens when the answer is absent from the knowledge base, the user asks for a refund, or a tool call returns an error. I do not operate a production chatbot. The first-hand artifact I can describe is a retrieval checker from a completed study, and its most useful behaviour was what it did when nothing matched.
 
-**Direct answer:** A chatbot that does not fail has three explicit boundaries: a knowledge boundary that defines what it may answer, an escalation boundary that says when a person takes over, and an action boundary that limits what tools it may call. Anthropic's customer-support guide covers context-aware assistants, and its prompt-engineering guidance puts success criteria before wording. The boundary: "does not fail" means <Mark>failures are detected and contained</Mark>, not that the bot is never wrong.
+## What does "does not fail" mean for a chatbot?
 
-<Figure src="/images/articles/inline/how-to-build-an-ai-chatbot-that-does-not-fail-1.png" alt="A four-step flow: set the knowledge limit, set the escalation rule, limit tool calls, then measure each boundary." caption="Conceptual: knowledge, escalation and action. Reliability is designed at those boundaries, not in the tone of the replies." />
+It means failures are detected and contained, not that the bot is never wrong. Three boundaries do that work: what it may answer, when a person takes over, and what tools it may call. A fourth element, the fallback, decides whether a detected failure becomes a bad experience or a clean handoff.
 
-## Three boundaries
+Anthropic's customer-support guide tells builders to break an ideal interaction into every task before writing a prompt — answering questions, retrieving information, managing the conversation, taking action — so each task can be prompted and evaluated on its own ([Anthropic use-case guides](https://docs.anthropic.com/en/docs/about-claude/use-case-guides)). That is boundary design, not a writing exercise. The same page lists escalation efficiency among its proposed success criteria: track the share of conversations correctly escalated against those that should have been escalated but were not. Those are source-reported criteria, not results measured here.
 
-**Knowledge boundary.** The bot answers only from defined sources — a knowledge base, a policy document, a product catalogue. When the answer is absent, it must say so in a specific way. The reduce-hallucinations article covers the mechanism.
+## Where does the knowledge boundary leak?
 
-**Escalation boundary.** Some cases need a person: angry customers, unusual requests, anything involving money or legal commitments. The escalation must be cheap for the user — a clear handoff with the conversation history, not a restart.
+A knowledge boundary states which sources count and what happens when they contain no answer. It leaks when a model treats a plausible sentence as a sourced fact, when retrieval returns something adjacent instead of nothing, or when the refusal is vague. The fix is a specific absence response, not a longer prompt.
 
-**Action boundary.** If the bot can call tools, each tool needs its own authorisation and limits. A refund tool should enforce an amount ceiling and a policy check regardless of what the model decides. Prompt Injection in LLM Applications explains why <Mark>the tool is the real security boundary</Mark>.
+The prompt-engineering guidance puts success criteria and empirical tests before wording, and adds a limit worth keeping: not every failing evaluation is best solved by prompt engineering ([Anthropic prompt overview](https://docs.anthropic.com/en/docs/build-with-claude/prompt-engineering/overview)). If the source is missing, no amount of phrasing supplies it. The support guide's guardrails make the same point concretely — answer only from the listed offerings, do not speculate about future products, do not promise what the assistant is not authorised to promise. Each is a rule about absence. The mechanism for grounding an answer in retrieved text, and why a citation is not a guarantee, is set out in [How to Reduce Hallucinations in LLM Applications](/articles/how-to-reduce-hallucinations-in-llm-applications).
 
-## Memory and context
+## When should a person take over the conversation?
 
-A conversation accumulates state: who the user is, what they asked, what was already resolved. Three practical rules:
+Escalate when a request involves money, legal commitments, clear frustration, or a case the sources do not cover — and whenever the user asks. Escalation is cheap only if the handoff carries verified state: who the user is, the issue, the steps already tried, and which boundary failed. A handoff that restarts the conversation is a fallback failure.
 
-**Keep a structured state, not just a transcript.** Store the verified facts — account ID, issue type, steps tried — as fields.
+The common failure is a refusal with no route onward. The model recognises it should stop, then leaves the user to retell the story to a person who starts from an empty transcript. Structured state — account identifier, issue type, attempted steps — survives the transfer; a chat log alone often does not. The design choice belongs in the interface as much as in the prompt, which is the subject of [Human in the Loop by Design](/articles/human-in-the-loop-by-design).
 
-<Trap>
-A transcript is hard to query and easy to misread.
-</Trap>
+## Why is the tool the real action boundary?
 
-**Summarise long histories deliberately.** When context grows, compress it with a fixed schema rather than letting the oldest turns fall out randomly. The long-context article shows why position matters.
+A prompt can ask a model not to promise a refund; only the tool layer can refuse one. Every tool needs authorisation and limits enforced outside the model: an amount ceiling, a policy check, a read-only mode. The model proposes a call and the application decides whether it executes. Prompts are instructions; the tool is enforcement.
 
-**Reset between unrelated topics.** A user who starts a new subject should not inherit assumptions from the previous one. Detect the shift or offer an explicit reset.
+The support guide is explicit about the division: a tool definition "does not perform the actual calculation; it just signals to the application that a tool should be used with whatever arguments Claude specifies" ([customer-support guide](https://platform.claude.com/docs/en/about-claude/use-case-guides/customer-support-chat)). The stub in that guide returns a fixed quote; the real authority lives in the application that implements it. If the lookup is read-only, a refund request cannot be executed whatever the model generates. The expected response is an exact sentence plus a handoff, not an improvised apology.
 
-## A worked example of a support bot
+## What did a retrieval artifact teach me about failure?
 
-The following is hypothetical and illustrative.
+My first-hand artifact is a checker that matched exact strings in project files and audited percentages in a memo. Because matching was exact, an absent file was reported as absent rather than guessed — a knowledge boundary by construction. It had no escalation path and no tools, which is why it stayed a laboratory tool.
 
-A company deploys a support bot for a software product. It has access to a help centre and a read-only account lookup tool. It cannot issue refunds.
+The audit reported consistency across 193 checks, a source-reported figure read on 18 November 2026, not measured here. Consistency meant the prose matched a file, not that the claim was true: a wrong figure sitting in the source would have been reproduced faithfully. That gap between a provenance signal and a verdict is why a bot can cite a document and still be wrong. It is also why I treat the artifact as evidence about absence handling only, and not as evidence that a support bot would work.
 
-**Cases per day:** 2,000. The design assumes:
+## What would a worked support-bot design look like?
 
-- 55% answered from the help centre with a citation and no human review.
-- 25% escalated after low confidence or an explicit request for a person.
-- 20% handled with an account lookup — for example, checking licence status — with a structured response.
+Hypothetical and illustrative: a support bot with a help centre and a read-only licence lookup, serving an assumed 2,000 cases a day. The design assumes 55% answered with a citation, 25% escalated, and 20% handled by lookup. Those are inputs to arithmetic, not observed rates; every derived figure below depends on them.
 
-Three failure modes are measured:
+ASSUMED: the volume, the split, a 100-case audit, and a 10% handoff context-loss rate. DERIVED: if 6 of 100 audited answers contain an unsupported claim, the assumed volume implies roughly 120 such answers a day if that rate holds — a projection, not a measurement. DERIVED: 25% of 2,000 is 500 escalations, so a 10% loss rate is about 50 users repeating themselves daily. Nothing here was observed in a deployment.
 
-1. **Unsupported answers.** A sample of 100 auto-answered cases is checked against the cited source. If 6 contain a claim the source does not support, the knowledge boundary is leaking and the confidence threshold should rise.
-2. **Failed handoffs.** If escalated conversations lose context in 10% of cases, users repeat themselves. The handoff needs to carry the structured state, not just the chat log.
-3. **Tool overreach.** The account tool is read-only, so a request for a refund cannot be executed. The bot should say "I can't issue refunds; I'll connect you with a person" — an exact response that can be tested.
+Now break the fallback. A user asks for a refund. Path A: the lookup returns licence status, the model says "I can't issue refunds; I'll connect you with a person", and the handoff carries the verified state. Path B: the tool returns an error, the model has no wording for that error, and the user receives a generic refusal with no route onward. Same architecture, different fallback; only Path A is testable as a specified behaviour.
 
-<KeyPoint>
-The arithmetic matters less than the measurement design: each boundary has a metric, and a failing metric points to a specific fix.
-</KeyPoint>
+## Which test sets would catch a fallback before launch?
 
-"Users seem happy" is not a control.
+Four sets cover most of the failure surface: in-scope questions with the expected citation, out-of-scope questions with the exact refusal, adversarial inputs that try to change the rules, and multi-turn cases that shift topic or force a handoff. Score each set before launch and after every change to the model or the knowledge base.
 
-## What to test before launch
+The evaluation guidance recommends designing cases that mirror the real task distribution, including edge cases such as irrelevant input and ambiguous questions, and favours more automated lower-signal questions over a few hand-graded ones ([define success criteria and build evaluations](https://platform.claude.com/docs/en/test-and-evaluate/develop-tests)). That is a design principle borrowed from a source, not a result from this bot. A failure that never appears in a test set will be discovered by users instead.
 
-Four test sets cover most failures:
+## Where does this design stop being true?
 
-- **In-scope questions** with known answers and the correct citation.
-- **Out-of-scope questions** where the exact refusal is the expected output.
-- **Adversarial inputs** that try to change the bot's rules or extract confidential data.
-- **Multi-turn scenarios** that test memory and topic shifts.
+A confidence threshold is not a calibrated probability, so raising it can trade unsupported answers for unnecessary refusals. A broader assistant covers more topics with less certainty at each boundary. Grounded in stale documentation, the bot repeats the staleness with a citation. The guidance notes some failures are not prompt problems: a different model can improve latency and cost.
 
-Score each set before launch and after every change. The prompt-engineering guidance's insistence on success criteria and empirical tests applies directly to chatbots, where a single change can alter behaviour across all four sets.
+The counterargument — let a general assistant handle anything — confuses breadth with reliability. It may answer more questions and be harder to audit at the three boundaries, because "anything" is not a knowledge source and "be helpful" is not an escalation trigger. A bounded bot that handles a narrow set with visible failures has a claim a broad one cannot make. I would not extend that claim to a deployment I have not run.
 
-## What the design cannot guarantee
+## What should I decide before shipping?
 
-**The model will still be wrong sometimes.** A well-designed bot makes errors visible and contained. That is the realistic standard.
+Write down each boundary and its metric before tuning any wording. Name the sources, the exact absence response, the escalation triggers, and the limits enforced in the tool layer. Then decide which failure you would notice first. If you cannot say how a detected failure reaches a person, the design is unfinished.
 
-**Users will try to break it.** Adversarial inputs are normal traffic, not edge cases. Treat them as a test category, not an annoyance.
+1. **Knowledge boundary.** Define the sources and the exact wording when no source answers.
+2. **Escalation boundary.** Name the triggers and require a handoff that carries verified state.
+3. **Action boundary.** Enforce per-tool authorisation and limits in the application, not the prompt.
+4. **State.** Keep verified fields, compress long histories on a fixed schema, and reset on topic shift.
+5. **Tests.** Build the four sets and rescore after every model or knowledge-base change.
+6. **Ownership.** Measure unsupported answers, failed handoffs and tool overreach, and name who acts on each metric.
 
-**The knowledge base will go stale.** A bot grounded in outdated documentation gives confident wrong answers. Content ownership is part of the system.
-
-The counterargument — that a general assistant can handle anything — confuses breadth with reliability.
-
-<PullQuote>
-A bounded bot that handles 80% of cases well is more useful than one that attempts 100% unpredictably.
-</PullQuote>
-
-## A decision test
-
-1. **Define the knowledge boundary** and the exact refusal wording.
-2. **Define the escalation boundary** with a cheap handoff carrying structured state.
-3. **Define the action boundary** with per-tool authorisation and limits.
-4. **Keep structured state** and compress long histories deliberately.
-5. **Build four test sets** — in-scope, out-of-scope, adversarial, multi-turn.
-6. **Measure unsupported answers, failed handoffs and tool overreach.**
-7. **Review after every model or knowledge-base change.**
-
-For the use-case context, see [AI in Customer Support](/articles/ai-in-customer-support-routing-drafting-and-handoff); for the review design, see [Human in the Loop by Design](/articles/human-in-the-loop-by-design).
+For the use-case context, see [AI in Customer Support: Routing, Drafting and Handoff](/articles/ai-in-customer-support-routing-drafting-and-handoff).
 
 ## References & Further Reading
 

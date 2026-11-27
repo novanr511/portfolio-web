@@ -1,90 +1,73 @@
 ---
 title: "Model Explainability: SHAP, LIME, and Interpreting Black Boxes"
-description: "Post-hoc explanation is not explanation, and the strongest critique is mathematical. Read what SHAP and LIME actually compute and when to trust them."
-date: 2026-11-16
+description: "SHAP and LIME estimate how features drove one prediction, under assumptions rarely stated. Read what they compute, what they cannot claim, and when to trust them."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Model Explainability
-  - SHAP
-  - LIME
   - Machine Learning
+  - Evaluation
 ---
 
-<Lead>
-"Explainable AI" became a category when practitioners discovered that a black box's output could not be defended to a customer, a regulator, or a colleague. The category filled with methods that produce <Mark>a plausible-looking attribution for any prediction</Mark>. The interesting question is not which method is best but what any of them can legitimately claim — and the answer is narrower than the marketing.
-</Lead>
+Post-hoc explanation methods estimate how features contributed to a particular prediction, under assumptions that are rarely stated and rarely hold. This article reports no SHAP or LIME computation of my own — no explainability tool was run here. The methods come from named papers. The one first-hand example is a feature ablation from an unrelated tabular classifier, used to show how to read which inputs carry signal, and labelled explicitly as not a SHAP or LIME attribution. The decision this article supports is narrow: what you may legitimately conclude from an attribution before you act on it.
 
-**Direct answer:** Post-hoc explanation methods such as LIME and SHAP estimate how features contributed to a *particular* prediction, under assumptions that are rarely stated and rarely hold. SHAP derives its values from Shapley values, which gives it a principled definition of feature contribution and a well-specified set of conditions under which that definition is the right one. LIME fits a local surrogate, which is fast and flexible but approximate in a way that is easy to under-estimate. And the strongest argument in the literature is not that these methods are unusable — it is that in high-stakes settings, designing an interpretable model should be preferred over explaining an opaque one.
+## What does a post-hoc explanation actually claim?
 
-<KeyPoint>
-Post-hoc explanation methods such as LIME and SHAP estimate how features contributed to a *particular* prediction, under assumptions that are rarely stated and rarely hold.
-</KeyPoint>
+A post-hoc explanation describes how a fitted model behaved on inputs you can observe; it does not explain why the world produced the outcome. SHAP and LIME both produce feature attributions for a single prediction. The claim is about the model's computation, not about the data-generating process that produced the label.
 
-<Figure src="/images/articles/inline/model-explainability-shap-lime-and-interpreting-black-boxes-1.png" alt="A four-step flow: pick a prediction, choose the method, state assumptions, then report the approximation." caption="Conceptual: an attribution for one prediction, under assumptions. Every SHAP number is an approximation whose quality is rarely reported." />
+That distinction is easy to lose in a report. An attribution tells you which inputs the model leaned on when it emitted a score. It does not tell you that those inputs caused the real-world event, that they would be available at the moment you need a decision, or that changing them would move the outcome. Lundberg and Lee frame the motivation honestly: understanding why a model makes a prediction can be as important as the prediction's accuracy, while the most accurate models for large datasets are often the ones experts struggle to interpret. The category exists because that tension is real.
 
-## The tension the framework names
+The honest framing is about the scope of the statement. A number that says "this feature pushed the score up for this row" is a fact about a function evaluated at a point. Turn it into "this feature drives the outcome" and you have crossed to a different claim that needs different evidence. For the surrounding question of what machines can and cannot establish, see [The Limits of AI](/articles/the-limits-of-ai-what-machines-cannot-do).
 
-Lundberg and Lee open with the problem statement. "Understanding why a model makes a certain prediction can be as crucial as the prediction's accuracy in many applications." But they note that "the highest accuracy for large modern datasets is often achieved by complex models that even experts struggle to interpret, such as ensemble or deep learning models, creating a tension between accuracy and interpretability."
+## What do SHAP values compute?
 
-Their contribution is to make the field less ad hoc. The stated problem is that "various methods have recently been proposed to help users interpret the predictions of complex models, but it is often unclear how these methods are related and when one method is preferable over another". SHAP's answer is a unified framework: it "assigns each feature an importance value for a particular prediction", with "the identification of a new class of additive feature importance measures" and a theoretical grounding.
+SHAP assigns each feature an importance value for a particular prediction, derived from Shapley values in cooperative game theory. A feature's contribution is its average marginal effect across all orderings of the features. That definition is principled, but exact computation is exponential, so production implementations approximate it — and rarely report how closely.
 
-The Shapley connection is the substantive part, and it is worth understanding what it buys. Shapley values come from cooperative game theory: a prediction is treated as a value produced by a set of features, and each feature's contribution is the average marginal effect of including it across all possible orderings of the coalition. That definition has properties — consistency, missingness, local accuracy — that most ad-hoc attributions do not, and the SHAP paper's contribution is showing that a specific class of additive feature-importance measures can satisfy all of them simultaneously.
+Shapley values come from cooperative game theory: a prediction is treated as the value produced by a coalition of features, and each feature is credited with its average marginal contribution over every possible ordering in which it could join. That definition carries properties — local accuracy, consistency, and treatment of missingness — that many ad-hoc attributions do not. Lundberg and Lee's contribution is to identify a class of additive feature-importance measures that satisfy those properties together, and to connect existing methods to that class.
 
-That is a real theoretical advance, and it is also exactly where the limitations live: the definition is sound, but computing it is exponential in the number of features. The practical implementations approximate.
+The limitation lives in the same place as the strength. Computing an exact Shapley value requires evaluating the model on every subset of features, which grows exponentially. Implementations use approximations — sampling coalitions, assuming feature independence, or using model-specific shortcuts such as TreeSHAP. Each approximation buys tractability at the cost of fidelity to the definition. A SHAP number in a production dashboard is an estimate of a well-specified quantity, and the size of that estimate's error is usually the least reported thing about it.
 
-<Trap>
-Every SHAP number you see in production is an approximation of a well-defined quantity, and the approximation quality is not reported in most outputs.
-</Trap>
+## How does LIME differ, and what does its speed cost?
 
-## What LIME actually does, and why it is fast
+LIME fits a local interpretable surrogate to the black box's outputs near one prediction, weighting nearby points more heavily. It needs no model internals and works with any classifier. The cost is that a local linear fit is an approximation whose quality depends on a neighbourhood and sampling procedure that are usually unvalidated defaults.
 
-LIME takes the opposite approach. Ribeiro, Singh and Guestrin describe the problem it solves: to explain a single prediction, "fit a local interpretable model (surrogate) approximating the black-box model's behavior *locally*". The surrogate is weighted so that the points near the prediction of interest dominate, and it is fitted to the model's outputs rather than to the labels.
+Ribeiro, Singh, and Guestrin built LIME around a practical need: explain a single prediction of any classifier without touching its internals. The method perturbs the input around the point of interest, collects the black box's predictions on those perturbed samples, and fits a simple, interpretable model weighted so that nearby points dominate. Because it only queries outputs, it works on models you cannot modify or inspect.
 
-The advantage is speed and flexibility: LIME works with any black-box model, including ones with no internal structure, and it needs no retraining. The disadvantage is inherent to the approach — <Mark>a local linear approximation is an approximation</Mark>, and the quality of the explanation depends on a neighbourhood choice and a sampling procedure that are usually hyperparameters with defaults nobody validated for their data.
+That flexibility is also the source of its weakness. A local linear model is faithful only within the neighbourhood where it was fitted, and the result depends on how that neighbourhood was defined — the perturbation distribution, the kernel width, the number of samples. These are hyperparameters with defaults, not facts about your data. A defensible comparison is not "SHAP is principled, so use SHAP". It is that SHAP's target quantity is defined and its approximation error can in principle be measured, while LIME's surrogate error is harder to bound. Which matters depends on whether you need a number you can defend or an explanation for a model you cannot change.
 
-The honest way to compare the two is not "SHAP is more principled so use SHAP". It is: SHAP's quantity is defined and the approximation error can be measured; LIME's surrogate is local and the error is harder to bound. If you need a defensible number, that asymmetry matters. If you need an explanation for a model you cannot modify, LIME's flexibility may still win.
+## What is the strongest critique of explaining black boxes?
 
-## The critique that should change your design decisions
+The strongest objection is not that any single method fails, but that post-hoc explanation can perpetuate bad practice in high-stakes decisions. Rudin argues for interpretable models in their place, and a causal objection adds that observational attributions answer which features co-varied with a prediction, not which features caused it — the distinction matters when you intend to act.
 
-Rudin makes the strongest case in the literature, and it is not a critique of any particular method. She argues that "trying to explain black box models, rather than creating models that are interpretable in the first place, is likely to perpetuate bad practices and can potentially cause catastrophic harm to society". Her paper "clarifies the chasm between explaining black boxes and using inherently interpretable models, outlines several key reasons why explainable black boxes should be avoided in high-stakes decisions, identifies challenges to interpretable machine learning, and provides several example applications where interpretable models could potentially replace black box models in criminal justice, healthcare, and computer vision".
+Rudin's case is not that interpretable models always match the accuracy of complex ones. It is that the gap is often smaller than assumed, and that where it is not, the trade-off should be made explicitly rather than by default. Her examples come from specific domains — criminal justice, healthcare, computer vision — which is a fair reason to read the claim as a strong argument rather than a general proof. It should still change the order of operations: ask whether an interpretable model can do the task before reaching for an explanation of an opaque one.
 
-The argument's force is in the last clause. She is not saying interpretable models are always as accurate. She is saying that the accuracy gap is frequently smaller than assumed, and that where it is not, the decision should be made explicitly rather than by default.
+A second objection is about causality. Parafita and Vitrià argue that explanations computed from purely observational data cannot reliably estimate what would happen if a feature were altered, because they cannot account for how the other factors would respond. An attribution answers "what co-varied with this output in this dataset". If your plan is to change the feature and expect the outcome to move, that is a different question requiring interventional evidence. The gap between correlation and intervention is developed in [Causal Inference: Counterfactuals, DAGs, and do-Calculus](/articles/causal-inference-counterfactuals-dags-and-do-calculus).
 
-There is also a mathematical objection that has become standard. Zhang et al. observe that "model explanations based on pure observational data cannot compute the effects of features reliably, due to their inability to estimate how each factor alteration could affect the rest". A feature attribution computed from a static dataset answers "which features co-varyred with this prediction", which is not the same question as "which features caused this prediction". For a decision where you intend to *act* on the explanation — change the feature and expect the outcome to change — the distinction is not academic.
+## What did one first-hand ablation say about which features carry signal?
 
-## Choosing an explanation method, and choosing a model
+A public monthly-forecasting study removed its month-to-date feature block and saw accuracy fall from 92.48% to 87.22% — a loss of 5.26 percentage points. Removing 71 hand-curated event features raised it to 93.99%. The signal lived in one input block, and the elaborate additions slightly hurt.
 
-A workable decision order:
+This is a feature ablation in a tabular classifier, not a SHAP or LIME attribution: no Shapley values were computed and no local surrogate was fitted. It is cited here for one reason — it shows, with first-hand numbers, how to ask which inputs actually carry signal. An ablation answers a counterfactual an attribution cannot: what happens to the output if this block is removed entirely? The result was uncomfortable, because the block that carried the forecast was available without any learned model, and it was published anyway.
 
-1. **Can you use an interpretable model at all?** If the task permits it — and for many tabular tasks it does — that dominates any explanation technique. Start there and measure the accuracy you give up.
-2. **If not, decide whether you need a local or a global explanation.** A local explanation answers "why this prediction"; a global one answers "what does this model use". These need different methods, and a SHAP summary plot is not a global explanation.
-3. **If you need local attributions, use a method with a defined target quantity,** and check the approximation. SHAP gives you Shapley values under stated assumptions; LIME gives you a local fit. Know which one you are quoting.
-4. **State the assumptions when you report.** The most common misuse is reporting a number with no statement of what it approximates and how well.
-5. **Test the explanation against something you can check.** Where possible, perturb the input in the way the explanation says matters and confirm the model's output moves as predicted. An explanation you cannot test is a story.
-6. **For high-stakes decisions, treat the black box itself as the finding.** If the explanation cannot support a defensible decision, the answer is a different model, not a better attribution.
+For a decision-maker the lesson is about how to read importance claims. A feature-importance chart ranks inputs by their association with a model's output; an ablation removes one and measures the consequence. The ablation's advantage is that it is falsifiable: if the number does not move when the block is removed, the claim that the block mattered is wrong. Its limit is that it tests one block at a time and says nothing about the internal pathway by which the input affected the output. The full protocol, outputs, and reproduction package are in the public repository, and the comparison framing is set out in [Classification Metrics Beyond Accuracy](/articles/classification-metrics-beyond-accuracy).
 
-One practical warning about any of these tools: explanations are computed on the data you have, so they inherit its pathologies, and a model that learned a spurious correlation will produce a confident explanation pointing at the spurious feature. <Mark>An explanation is not a validation.</Mark>
+## Can an explanation support a decision under uncertainty?
 
-## What to do with the explanation
+Only when you can match the evidence to the claim. Name the prediction, state what the method approximates, check the approximation or fit, and test the attribution against something you can perturb. If those checks cannot distinguish a real driver from a co-varying artefact, withhold the claim — an explanation you cannot test is a story, not evidence.
 
-The most valuable use of a local explanation is not the report; it is the debugging. An attribution that says a prediction was driven by a token that turned out to be a formatting artefact, a postcode, or a null value tells you where the bug is. That is a genuinely better use of explainability than reassuring a stakeholder, and it is the use that survives contact with an incident.
+A workable order of operations follows from that. First, ask whether an inherently interpretable model can do the task at all; for many tabular problems it can, and that choice dominates any explanation technique. Second, decide whether you need a local explanation or a global one, because they require different methods and a summary plot is not a global account. Third, if you need local attributions, use a method with a defined target quantity and report the approximation. Fourth, state the assumptions alongside the number.
 
-For the reverse direction — building a model that is explainable by construction rather than by annotation — see [Data Strategy](/articles/data-strategy-how-organizations-use-data-to-compete) for the organisational context, and [The Limits of AI](/articles/the-limits-of-ai-what-machines-cannot-do) for why the surrounding process matters as much as the technique.
+There is a final trap. Explanations are computed on the data you have, so they inherit its pathologies: a model that learned a spurious correlation will produce a confident attribution pointing straight at the spurious feature. An explanation is not a validation. The most defensible use of an attribution is often debugging — discovering that a prediction leaned on a formatting artefact or a postcode — rather than reassuring a stakeholder. That use survives contact with an incident because it can be checked.
 
-## A worked example
+## What are the limits of this article?
 
-The following is hypothetical and illustrative. Consider a team building a model to flag loan applications, where a reviewer asks why one application was declined. Three checks follow the decision order. First, the team tests whether an inherently interpretable model can do the tabular task at all, measuring the accuracy given up rather than assuming a gap. Second, because a local explanation is needed, it uses SHAP for its defined Shapley-value target and reports the approximation, rather than quoting a LIME surrogate whose neighbourhood was never validated. Third, the explanation is tested against something checkable: the input is perturbed in the direction the attribution says matters, and the model's output is confirmed to move. In this imagined case the attribution points at a formatting artefact, exposing a bug rather than reassuring the reviewer, and the team recognises that a co-varying feature is not a cause it can act on. For a high-stakes decision, the black box itself becomes the finding and an interpretable model replaces it.
+This is a method synthesis, not a measurement. No SHAP values were computed, no LIME surrogate fitted, and no attribution here is my own experiment. The method claims come from named papers; the first-hand ablation from an unrelated classifier is cited only to show how to read feature importance. Treat the missing measurement as a reason to run one.
 
-## A counterargument
-
-The article leans on Rudin's call for interpretable models in high-stakes settings, but a critic can note the claim outruns its evidence: the accuracy gap is called "frequently smaller than assumed," yet the source's examples come from specific domains, not a general proof. The piece also recommends testing an explanation by perturbing the input, yet Zhang et al.'s objection - that observational data cannot estimate the effect of altering a feature - applies to that test too, since a perturbation can move the input off the manifold where the explanation held. Having endorsed explanation as a debugging tool at the end, the article never reconciles that use with its warning that explanations inherit the data's pathologies.
-
-<PullQuote>
-The objection is that it scrutinises SHAP and LIME but not the interpretable-model alternative it recommends.
-</PullQuote>
+That limit is the honest position. Under uncertainty about why a model produced an output, the defensible decision is to bound the claim to what the evidence covers and to say what it does not. Papers supply the methods and their known failure modes; a first-hand ablation supplies one concrete example of locating signal; neither supplies a guarantee about a model you have not examined. The alternative — presenting a plausible attribution as a verified cause — spends credibility you cannot easily recover. An explanation you can bound is more useful than one you cannot.
 
 ## References & Further Reading
 
-- Scott M. Lundberg and Su-In Lee, 2017. [A Unified Approach to Interpreting Model Predictions](https://arxiv.org/abs/1705.07874) — The Shapley-value method behind SHAP.
-- Christoph Molnar, 2022. [Interpretable Machine Learning](https://christophm.github.io/interpretable-ml-book/) — A free, complete survey of interpretation methods by model family.
-- Cynthia Rudin, 2019. [Stop Explaining Black Box Machine Learning Models for High Stakes Decisions and Use Interpretable Models Instead](https://arxiv.org/abs/1811.10154) — The strongest argument that post-hoc explanation can be misleading.
-- Kai Zhang et al., 2019. [Explaining Visual Models by Causal Attribution](https://arxiv.org/abs/1909.08891) — The argument that observational-only explanations cannot compute the effects of altering a feature.
+- Scott M. Lundberg and Su-In Lee, 2017. [A Unified Approach to Interpreting Model Predictions](https://arxiv.org/abs/1705.07874) — the Shapley-value method behind SHAP.
+- Marco Tulio Ribeiro, Sameer Singh, and Carlos Guestrin, 2016. [“Why Should I Trust You?”: Explaining the Predictions of Any Classifier](https://arxiv.org/abs/1602.04938) — the paper introducing LIME.
+- Cynthia Rudin, 2019. [Stop Explaining Black Box Machine Learning Models for High Stakes Decisions and Use Interpretable Models Instead](https://arxiv.org/abs/1811.10154) — the case for interpretable models over post-hoc explanation.
+- Álvaro Parafita and Jordi Vitrià, 2019. [Explaining Visual Models by Causal Attribution](https://arxiv.org/abs/1909.08891) — why observational-only attributions cannot estimate the effect of altering a feature.
+- novanr511. [btc-monthly-close-prediction repository](https://github.com/novanr511/btc-monthly-close-prediction) — public reproduction package containing the first-hand ablation figures cited above.

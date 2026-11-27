@@ -1,116 +1,72 @@
 ---
 title: "How to Think Like an Engineer When Solving Business Problems"
-description: "Engineering thinking is decomposition, explicit assumptions, and measurement. Read the method, a worked business example, and the point where it becomes over-engineering."
+description: "Three decisions from my own work — information sets, canonical slugs, and a TLS failure — show why defining the system boundary comes before proposing a fix."
 date: 2026-11-16
+updated: 2026-11-22
 tags:
-  - Problem Solving
-  - Engineering
-  - Decision Science
-  - Business
+  - Technical SEO
+  - Machine Learning
+  - Evaluation
 ---
 
-<Lead>
-"Think like an engineer" is often used to mean being logical. That is too vague to be useful. The distinctive thing engineers do is <Mark>make assumptions explicit, decompose a system into parts with defined interfaces, and measure whether the result behaves as predicted</Mark>. Applied to a business problem, the same habits turn a vague complaint into a testable claim.
-</Lead>
+Three problems in my own work looked different on the surface and shared one cause: I had not defined the boundary before proposing a fix. A model's accuracy changed with the forecast moment. A content archive had no rule for what counted. A subdomain failed TLS. The fix started in each case with a boundary.
 
-**Direct answer:** The method is to define the system boundary, decompose the problem, state assumptions with their uncertainty, build the smallest model that can be wrong, and measure the outcome against a baseline. Kuhn and Johnson's *Feature Engineering and Selection* is a good methodological reference because it insists that a variable's value depends on the prediction context, while scikit-learn's validation guidance supplies the discipline for testing. The boundary: the method produces clarity, not certainty, and a model is a tool for reasoning rather than a substitute for judgement.
+## What does defining a boundary actually mean?
 
-<Figure src="/images/articles/inline/how-to-think-like-an-engineer-when-solving-business-problems-1.png" alt="A four-step flow: define the boundary, decompose the problem, state assumptions, then measure against a baseline." caption="Conceptual: decompose, state, model, measure. The most expensive error is solving the wrong problem well." />
+It means saying what is inside the system, what arrives from outside, and what decision the analysis is supposed to support. A complaint like conversion is down has no boundary: no population, no time window, no metric. Paid conversion from organic pricing-page visitors between March and June does. The second sentence is harder to argue with because it can be checked.
 
-## The five moves
+The habit is less glamorous than it sounds. In each of the three cases below, the tempting move was to work on the visible symptom: tune the model, write more articles, adjust the redirect. In each case the useful move was earlier. I had to decide what information the system was allowed to use, what qualified as an asset, and which layer owned the failure. Only then did a fix become obvious.
 
-**1. Draw the boundary.** What is inside the system you are analysing, and what is an external input? A complaint like "conversion is down" has no boundary. "Conversion from pricing page to trial signup for new organic visitors since March" does.
+There is a cost to this order of operations. Defining a boundary takes longer than acting on the first plausible explanation, and it often produces a smaller claim than the one you could have made by ignoring it. That trade is worth making explicitly, because otherwise it is easy to skip the step under pressure.
 
-**2. Decompose.** Split the system into stages with measurable flows. If each stage has an input count, an output count, and a conversion rate, the stage causing a change becomes visible.
+The three cases are deliberately different in kind. One is a modeling question, one is a publishing and routing decision, and one is an infrastructure failure. That is the point: the habit transfers across domains precisely because it does not depend on the tools in any one of them. A data scientist, an SEO specialist, and a developer can all ask what information the system is allowed to use, what counts as a valid input, and which layer owns the failure. The vocabulary changes; the order of questions does not.
 
-**3. State assumptions.** Write down what you believe about each stage and how confident you are.
+## How did the information set change what accuracy meant?
 
-<KeyPoint>
-This is the step that separates engineering reasoning from storytelling, because a written assumption can be falsified.
-</KeyPoint>
+In the monthly Bitcoin study the target was simple: is the month-end close above the previous month's close? The hard question was when a forecast is allowed to be made. I wrote down six information sets. MS uses completed months only, through the previous month-end close. D10, D13, D20, D25, and D27 admit the month-to-date move through that day. EOM admits the final outcome and is a lookahead audit, not a forecast.
 
-**4. Build the smallest useful model.** <Mark>A spreadsheet with explicit inputs beats a complex model whose workings nobody can inspect</Mark>. The purpose is to see which assumption matters most, not to impress.
+That boundary determines the meaning of the metric. At MS the model scored 45.9%. At D25 it scored 92.5%. The rise is not evidence of a better model; the same pipeline is evaluated in every set, and only the admitted information changes. By day 25 most of the month has already happened, so 92.5% is a descriptive statement about the month so far. At EOM the audit scored 93.2%, no better than the honest D27 result of 94.7%, which is what you would expect if the model were not secretly reading the answer.
 
-**5. Measure against a baseline.** Without a counterfactual, you cannot tell whether an intervention worked. scikit-learn's warning about leakage applies in spirit: using information that would not have been available at the decision time produces a flattering but useless evaluation.
+Once the boundary was written down, the honest competitor became visible. A zero-parameter rule, the sign of the month-to-date return, reached 94.0% at D25, beating the model by 1.5 percentage points. Every model-versus-rule comparison had a Holm-adjusted p-value of 1.0. The frozen twelve-month holdout gave 91.7% with an edge of 0.0. Removing the month-to-date block cost about 5.3 percentage points. The signal lived in information that arrived during the month and was available without training. Since no execution prices, slippage, or costs were evaluated, the study makes no claim about tradability; [classification metrics beyond accuracy](/articles/classification-metrics-beyond-accuracy) covers why the headline number alone is not a finding.
 
-## A worked example of a funnel problem
+The boundary also forced an unglamorous data decision. US Bureau of Labor Statistics figures for month t are released roughly fifteen days after that month ends. Using the month t CPI value to predict month t at MS or D10 would hand the model information that did not exist at prediction time. Release dating moves each series to its publication date. That choice is upstream of any algorithm selection.
 
-The following scenario and numbers are hypothetical and illustrative.
+## What did a canonical decision settle that volume could not?
 
-A subscription business reports that revenue growth slowed from 20% to 5% year over year. The instinctive response is "improve the product". An engineering-style decomposition asks where the slowdown is.
+The site I maintain carried 1,004 templated articles, 944 of them published in a three-day burst. It had 810 distinct tags, 501 used by exactly one article, and 21 category slugs colliding with each other. llms.txt was roughly 1,034 lines long, and llms-full.txt was about 7 MB regenerated on every request without a Cache-Control header.
 
-| Stage | Last year | This year |
-| --- | --- | --- |
-| Visitors | 100,000 | 150,000 |
-| Trial starts | 10,000 (10%) | 12,000 (8%) |
-| Paid conversions | 2,000 (20%) | 1,800 (15%) |
-| Average revenue per user | 50 | 55 |
+Arguing about whether to write more articles was the wrong frame. The boundary question was what counts as a publishable page. I answered it with an allowlist: a slug is live only if the article was rewritten with first-hand evidence. That inverted the default. With a denylist, generated pages go live until someone removes them; with an allowlist, nothing goes live until it earns a place.
 
-Revenue moved from 2,000 × 50 = 100,000 to 1,800 × 55 = 99,000 — roughly flat per period, despite 50% more visitors.
+The live set is about 34 articles. Tags are down to roughly 10, the 21 colliding slugs are gone from the curated set, llms.txt is generated from that set, and llms-full.txt is no longer a per-request artifact built from the whole archive. The derived files followed the decision; they were not separate problems. I measured no traffic outcome before or after, and I say so in the migration note. A canonical decision is about which URLs should exist and be consolidated, not about a ranking story. Google's guidance on [consolidating duplicate URLs](https://developers.google.com/search/docs/advanced/crawling/consolidate-duplicate-urls) is the general version of the same boundary question: decide which page is the canonical answer before worrying about the signals around it.
 
-Two stages deteriorated: trial-start rate from 10% to 8%, and trial-to-paid from 20% to 15%. Which matters more? A sensitivity calculation answers it:
+## Why was the TLS failure not a redirect problem?
 
-- Restoring trial starts to 10% alone: 15,000 trials × 15% = 2,250 paid × 55 = 123,750.
-- Restoring trial-to-paid to 20% alone: 12,000 × 20% = 2,400 paid × 55 = 132,000.
+A check on https://www.novandri.com returned a certificate error: the certificate covered the apex domain but not the www subdomain. No HTTP exchange took place, so there was no status code for a crawler to interpret and no redirect chain to inspect. The cause was that the subdomain was not registered in Vercel; registering it resolved the mismatch.
 
-The second lever is larger, even though the first deterioration looks bigger in percentage points. The engineer's question — "what is the sensitivity of the outcome to each assumption?" — overturns the intuitive priority.
+It would have been easy to treat this as a redirect or sitemap issue, because those are the tools I use most often. They operate at a different layer. The failure happened during the TLS handshake, before any HTTP response existed. Fixing it meant finding the layer where the request actually stopped.
 
-Three caveats keep this honest:
+This is the engineering habit at its most practical. A symptom appears at one layer; the cause lives at another; the fix has to be applied where the cause is. [HTTPS and TLS diagnosis](/articles/https-tls-and-seo-diagnose-certificates-and-redirects) walks through the general checks, but the principle is simpler than the checklist: inspect the earliest point at which the request fails, and do not propose a fix for a layer the request never reached.
 
-- **The decomposition is only as good as the stage definitions.** If "visitor" changed meaning when the marketing team switched attribution, the comparison is invalid.
-- **The numbers are averages.** A drop in trial-to-paid might be concentrated in one acquisition channel; the aggregate hides it.
-- **The model does not explain why.** It tells you where to investigate, not what to fix. For that you need customer evidence, which is a different method.
+## What is the reusable method?
 
-## Define the problem before decomposing it
+Five steps, in order.
 
-<Trap>
-The most expensive error in this method is solving the wrong problem well.
-</Trap>
+Write the boundary in one sentence. What is inside the system, what is an external input, and what decision will the answer support? If the sentence contains no time window, population, or metric, it is not a boundary.
 
-A team that decomposes "conversion is down" into a funnel is already committed to a view of the cause; the key question may be whether the traffic changed quality.
+Place each input in time. Name the earliest moment the value exists. For the Bitcoin data this meant release dating; for the TLS case it meant noticing that the handshake precedes HTTP.
 
-A useful discipline is to write three versions of the problem before choosing one:
+Name the simplest competitor that could produce the same result. The all-GREEN baseline and the sign rule are the versions of this I have actually used. If no competitor comes to mind, the metric is not yet defined well enough.
 
-- **The reported problem:** "conversion is down."
-- **The measurable problem:** "paid conversion from organic pricing-page visitors fell from 20% to 15% between March and June."
-- **The decision the answer will support:** "whether to invest in onboarding or in acquisition quality."
+Build the check that can fail. The 193-check audit and 55 tests with one skipped are useful, but they verify that the article matches the pipeline outputs. Consistency is not validity, and a green audit is not evidence that the method is right.
 
-These are different claims. The first invites a broad search, the second defines what to measure, and the third sets a budget for the investigation. A team that jumps from the first to a solution has skipped the two steps that make the work useful.
+Only then propose the fix, and state what was not measured. In the content case that was traffic. In the Bitcoin case it was PnL, Sharpe, costs, and capacity.
 
-Kuhn and Johnson's context principle applies here too: <Mark>the same metric can mean different things under different populations and time windows</Mark>. A 15% conversion rate is a crisis if the visitors are qualified buyers and unremarkable if a campaign changed the traffic mix. The decomposition cannot tell you which, because the explanation lies outside the funnel — in the data definition and the channel history.
-
-## When the method becomes over-engineering
-
-Three failure modes are worth naming.
-
-**Modelling what you cannot measure.** A beautifully specified model fed by unreliable inputs produces precise-looking nonsense. The first engineering question is always about data quality, not model sophistication.
-
-**False precision.** A calculation that yields 123,750 implies a level of knowledge the inputs do not support. Presenting ranges and sensitivities is more honest than a single number.
-
-**Treating the map as the territory.** The funnel table is a representation of a business, not the business. A team can spend weeks refining the model while the actual cause — a pricing page change, a competitor, a support issue — sits outside its boundary.
-
-This is the point where the engineering mindset meets its counterargument. Business decisions often arrive with incomplete data, political constraints, and time pressure, and an insistence on perfect measurement can be a way of avoiding a decision.
-
-<PullQuote>
-The disciplined version of the method says: state the assumption, make the smallest test, and decide with the evidence you can get.
-</PullQuote>
-
-Damodaran's valuation work is a useful counterweight here. It is explicitly a framework for making decisions under uncertainty, where the output is a range and the value lies in the assumptions being visible — not in a number that pretends to be certain.
-
-## A decision test
-
-1. **State the problem with a boundary** — population, time window, and metric.
-2. **Decompose into stages** with input, output, and conversion at each.
-3. **Compare against a baseline** and check that definitions did not change.
-4. **Rank assumptions by sensitivity** before choosing where to investigate.
-5. **Build the smallest model** that can be wrong, with explicit inputs.
-6. **Collect evidence outside the model** before committing to a cause.
-7. **Decide with a stated uncertainty** and a review date.
-
-For the feature-context principle, see [Feature Engineering](/articles/feature-engineering-turning-raw-data-into-predictive-signals); for the business framing, see [Business Model Canvas](/articles/business-model-canvas-mapping-how-a-company-creates-value).
+The output of this method is a narrower claim than the one you would have made by skipping it. That is the point. A boundary makes the claim checkable, so another person can open the files, follow the same decisions, and disagree with you using the same evidence. Engineering thinking, applied to a business problem, is mostly the discipline of getting to that checkable claim before anyone asks for a solution.
 
 ## References & Further Reading
 
-- Max Kuhn and Kjell Johnson, 2019. [Feature Engineering and Selection: A Practical Approach for Predictive Models](https://bookdown.org/max/FES/) — The closest thing to a reference text on feature construction, resampling, and selection.
-- scikit-learn developers, 2026. [Cross-validation: evaluating estimator performance (scikit-learn)](https://scikit-learn.org/stable/modules/cross_validation.html) — Time-series splits and the validation design that keeps a backtest honest.
-- Aswath Damodaran, 2026. [Damodaran Online: Home Page for Aswath Damodaran](https://pages.stern.nyu.edu/~adamodar/) — Publicly maintained datasets for industry averages, WACC, and valuation.
+- Rachmadwipa Novandri, 2026. [Predicting Monthly Bitcoin Close Direction](https://novandri.com/projects/btc-monthly-ml) — information sets, negative results, and the reproduction package.
+- Rachmadwipa Novandri, 2026. [Curating 1,004 articles down to about 34](https://novandri.com/projects/seo-content-curation) — the allowlist decision and the structural before-and-after.
+- Google Search Central, 2026. [Consolidate duplicate URLs](https://developers.google.com/search/docs/advanced/crawling/consolidate-duplicate-urls) — canonical URL decisions and why duplicates dilute signals.
+- MDN Web Docs, 2026. [Transport Layer Security](https://developer.mozilla.org/en-US/docs/Web/Security/Transport_Layer_Security) — where the TLS handshake sits relative to HTTP.
+- Max Kuhn and Kjell Johnson, 2019. [Feature Engineering and Selection](https://bookdown.org/max/FES/) — why a variable's value depends on the prediction context.

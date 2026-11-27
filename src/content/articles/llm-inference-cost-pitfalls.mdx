@@ -1,71 +1,96 @@
 ---
-title: "LLM Inference Cost Pitfalls"
-description: "Inference cost is set by how tokens are served, not just by the price per token. Read the pitfalls, a worked example, and why cache misses are expensive."
-date: 2026-11-18
+title: "LLM Inference Cost Pitfalls: A Decision Framework From a Real Endpoint Change"
+description: "Inference cost is decided by where work happens in the request path. A real endpoint change shows per-request assembly, cache headers, and bandwidth as separate decision terms."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - AI
-  - Engineering
-  - Cost
-  - Infrastructure
+  - Web Performance
+  - AI Search
+  - Machine Learning
 ---
 
-<Lead>
-Teams budget inference by multiplying tokens by a published price, which misses the operational factors that decide the bill: batching, memory, repeated prefixes, and <Mark>idle capacity</Mark>. The PagedAttention paper explains how memory management changes serving efficiency, as the AWS cost framework treats waste as a design problem, as [LLM Cost Estimator: How to Predict Your Monthly Bill](/articles/llm-cost-estimator-how-to-predict-your-monthly-bill) requires an honest total, as the serving-frameworks article treats batching as a lever.
-</Lead>
+Inference cost arguments usually start with a price per token and end with a number nobody can defend. The decision that matters is structural: where the work happens. A change to this site's machine-readable endpoint makes that visible in code, with verifiable numbers, and shows exactly which parts of a cost model stay unmeasured.
 
-**Direct answer:** Control inference cost by measuring tokens per request, reusing cached prefixes, batching where possible, and counting idle capacity — not by looking at a single token price. PagedAttention is the primary source on serving memory, and the AWS cost framework covers waste. The boundary: this is educational orientation, not a guarantee — prices and workloads change, as the benchmarks article warns about broad results, as the publication standard forbids guaranteed savings.
+## What does inference cost actually include?
 
-<Figure src="/images/articles/inline/llm-inference-cost-pitfalls-1.png" alt="A four-step flow: measure per request, reuse cached prefixes, batch where possible, then count idle capacity." caption="Conceptual: a cheaper answer that fails costs more. The same system prompt sent on every request is paid for every time." />
+It includes more than a token price. The bill is set by where work occurs in the request path: repeated prefixes re-serialized on every call, batching that raises throughput, idle capacity reserved for traffic that never arrives, cache hits that avoid origin work, and bytes delivered. Separate the arithmetic terms from the value terms before deciding anything.
 
-## The pitfalls
+A token price is an input, not a decision. Two systems can use the same model and the same tariff and differ by an order of magnitude because one recomputes work on every request and the other computes it once. Three levers usually decide the difference: whether a repeated prefix is reused, whether concurrent calls are batched, and whether reserved capacity matches real traffic. None of those appears on a price card. A fourth term — egress — scales with bytes regardless of what the origin does. Writing these as separate rows is the discipline. Collapsing them into one "cost" figure is where bad decisions begin, because a discount on one row can hide a growing total on another.
 
-**Ignoring repeated prefixes.**
+## Which numbers are arithmetic and which are unmeasured?
 
-<Trap>
-The same system prompt sent on every request is paid for every time, which the prompt-caching article explains, as the cost estimator requires, as the PagedAttention paper treats memory reuse, as the routing article treats cost per correct answer as the metric.
-</Trap>
+Every figure is either a fact about the repository or arithmetic on a labelled assumption. The endpoint's file count, response size, and header values are verifiable in code. Traffic, unit prices, and currency totals are not. Nothing here rests on an author-run LLM benchmark, a detection experiment, or traffic or cost measurements — none were performed.
 
-**Assuming perfect batching.** Serving frameworks batch requests to raise throughput, which the serving-frameworks article describes, as the PagedAttention paper explains memory fragmentation, as the capacity-planning article advises, as the AWS cost framework treats waste.
+The labels do the work. A VERIFIED number traces to the route or the editorial record. An ASSUMED number is a placeholder that makes the arithmetic concrete and is not a claim about what happened. A DERIVED number is the result of multiplying the two, and inherits every assumption behind them. This is the same labelling discipline used in the [AI search cost model](/articles/ai-search-costs-explained), and it is worth adopting verbatim: carry the labels into the slide or the budget, not just into the working file. A derived total that loses its ASSUMED inputs becomes a forecast in the retelling. That is how a what-if turns into a claimed fact — not through a wrong calculation, but through a dropped label.
 
-**Paying for idle capacity.** Reserved GPUs cost money when traffic is low, which the cloud-cost article advises, as the AWS cost framework treats utilisation, as the unit-economics article requires for contribution, as the cash-flow article requires for cash spent.
+## What changed in the worked endpoint case?
 
-**Counting tokens, not outcomes.**
+The historical route assembled llms-full.txt from 1,004 files into roughly 1.28 million words and about 7 MB on every request, with no `Cache-Control` header. The current route is prerendered at build from the curated set and sets `Cache-Control: public, max-age=0, s-maxage=86400, stale-while-revalidate=604800`.
 
-<KeyPoint>
-A cheaper answer that fails the task costs more, which the cost estimator treats as cost per correct answer, as the evaluation-rubric article requires for concrete criteria, as the routing article advises, as the decision-memo article requires for a recorded judgement.
-</KeyPoint>
+Those are facts about code and a curation decision, not measurements of traffic or money. The old state regenerated a large response for every request; the new state serves a prerendered artifact with a shared-cache lifetime. Converting the header numbers to human units is arithmetic: 86,400 seconds is 24 hours, and 604,800 seconds is seven days. Both conversions are DERIVED, not observed. What the headers do not tell you is how many requests arrived or whether any crawler read the file. The machine-readable file formats themselves are voluntary conventions, not ranking factors; the evidence for that is set out in [llms.txt, robots.txt, and the IETF Drafts](/articles/llms-txt-robots-txt-and-ietf-drafts-sorting-ai-file-formats-by-evidence).
 
-Three consequences follow. The measurement should be <Mark>cost per successful task</Mark>, as the cost estimator requires, as the routing article advises, as the rubric article requires. Capacity should be reviewed against traffic, as the AWS cost framework advises, as the monitoring article treats as a trigger. And the result should be recorded, as the decision-memo article requires.
+## Why does moving work off the request path beat a cheaper unit price?
 
-## A worked example
+Because a per-request multiplier dominates a unit discount. Under an ASSUMED one million requests, 1,004 reads per request become 1,004,000,000 reads; at an ASSUMED tariff of 0.50 currency units per million reads, that is a DERIVED 502 units of generation work. Remove the assembly and the work leaves the request path entirely — structural, not a discount.
 
-The following is hypothetical and illustrative. A service sends a 2,000-token system prompt with every request and runs an always-on GPU.
+| Quantity | Status | Basis |
+| --- | --- | --- |
+| Files read per old request | VERIFIED, historical | route record: 1,004 |
+| Requests in one month | ASSUMED | round what-if: 1,000,000 |
+| Files read per month | DERIVED | 1,000,000 × 1,004 |
+| Generation work per month | DERIVED | ASSUMED tariff × reads |
 
-Three checks decide. First, can the repeated prefix be cached, as [Prompt Caching: Reducing Cost on Repeated Context](/articles/prompt-caching-reducing-cost-on-repeated-context) advises, with the saving measured, as the cost estimator requires? Second, is the GPU utilised enough to justify the reservation, as the AWS cost framework and cloud-cost article ask, with capacity reviewed, as the capacity-planning article advises? Third, what is the cost per successful answer, as the cost estimator and routing article require, with a concrete criterion, as the rubric article requires?
+The important term is the multiplier, not the total. That is what "assembled on each request" costs in arithmetic. The new route does not need a faster server; it stops doing the work at request time at all. The same shape appears in inference when a long system prompt is reprocessed on every call instead of being cached: the win comes from not repeating the work, and no tariff change is required to get it.
 
-Three conclusions follow. The repeated prefix is a direct saving, which the cache check reveals. Idle capacity is a real cost, as the AWS framework advises. And the decision should be recorded with the metric, as the decision-memo article requires, as the monitoring article advises for review.
+## What do the cache headers change — and what do they not?
 
-## What inference-cost analysis cannot do
+`max-age=0` gives private caches no freshness lifetime; `s-maxage=86400` lets shared caches serve a response for 24 hours; `stale-while-revalidate=604800` allows a stale response for seven days while it refreshes in the background. These reduce origin fetches. They do not reduce the bytes delivered to whoever requests the file.
 
-It cannot guarantee a saving, which the publication standard forbids claiming, as the benchmarks article warns about broad results, as the risk article requires residual risk. It does not replace <Mark>quality measurement</Mark>, which the evaluation-rubric article requires, as the routing article treats cost per correct answer, as the hallucination article warns about wrong answers. And it cannot fix a workload that needs the model, which the value-proposition article treats as prior, as the build-versus-buy article advises.
+<Figure src="/images/articles/inline/llm-inference-cost-pitfalls-1.png" alt="Two stacked rows: origin work, a per-request multiplier that can be removed, above egress, a per-byte charge that survives the change." caption="Conceptual: cache headers cut origin work, not bytes on the wire; the two cost rows must stay separate." />
 
-<PullQuote>
-The counterargument that token price is the whole cost is fair as a starting number and incomplete once caching, batching, and idle capacity are counted, which the worked example shows, as the cost estimator advises.
-</PullQuote>
+Read the header precisely, because the two effects are easy to conflate. Zero private freshness means a browser revalidates; the shared-cache lifetime means an intermediary can serve many users from one stored copy; stale-while-revalidate means the first request after expiry still gets a fast response while the cache refreshes. Every one of those removes a generation or revalidation trip to the origin. None of them makes the response smaller on the wire. A cache header is a control on origin work, and presenting it as an egress saving mixes two rows that should stay apart.
 
-## A decision test
+## Why is bandwidth a separate cost from origin work?
 
-1. Measure tokens per request, as the cost estimator requires.
-2. Reuse cached prefixes, as [Prompt Caching: Reducing Cost on Repeated Context](/articles/prompt-caching-reducing-cost-on-repeated-context) advises.
-3. Check batching behaviour, as the serving-frameworks article describes.
-4. Review capacity against traffic, as the AWS cost framework advises.
-5. Count idle cost, as the cloud-cost article advises.
-6. Compute cost per successful answer, as the routing and rubric articles require.
-7. Record the decision and review, as the decision-memo article requires.
+Origin work is a per-request multiplier you can remove; bandwidth is a per-byte charge that survives the removal. The old response was about 7 MB. A smaller curated response lowers egress, but that size is a DERIVED proportionality, not a measured response. Keeping the two in separate rows stops an impressive saving from hiding a cost that remains.
 
-For the mechanism, see [Prompt Caching](/articles/prompt-caching-reducing-cost-on-repeated-context); for the total, see [LLM Cost Estimator](/articles/llm-cost-estimator-how-to-predict-your-monthly-bill).
+| Quantity | Old endpoint | New artifact | Status |
+| --- | --- | --- | --- |
+| Files read at generation | 1,004 per request | curated set at build time | VERIFIED |
+| Generation work per month | 502 | effectively zero | DERIVED |
+| Response size | about 7 MB | smaller, proportional estimate | VERIFIED / DERIVED |
+| Egress cost per month | higher | lower, not zero | DERIVED |
+
+The 502 disappears because the work leaves the request path, not because a vendor lowered a price. Egress still scales with every response served. Compression is the obvious next question, but it needs its own ASSUMED ratio; without a measured one, adding it multiplies uncertainty instead of reducing it. The honest comparison reports the structural change and the remaining per-byte cost side by side, and declines to add them into a single satisfying number.
+
+## How do you apply this to an LLM inference decision?
+
+Treat a repeated system prompt as the analogue of per-request assembly, prefix caching as the build-time artifact, and egress as the bandwidth term. Then ask whether work is repeated per call, whether it can move off the request path, whether cache hits cut origin calls, and what remains per byte. No benchmark was run to value any of it.
+
+The pitfalls follow from that mapping. A prefix sent on every call is paid for on every call unless the serving path reuses it. Batching helps throughput but only when requests overlap, so it cannot be assumed from an average rate. Reserved capacity is idle capacity when traffic is low, which is a separate decision from token price. And the metric that matters is cost per successful task, not cost per token — a cheaper answer that fails the task costs more. None of these claims carries a measured figure here; they are the questions to put to a system before changing it, not results from one.
+
+## What can this framework not establish?
+
+It cannot produce an observed bill, a measured latency, or a value figure. Citation and visibility are not in a hosting bill, and a curated file does not prove any answer engine selected it. The framework decides where to look for cost; it does not decide whether the answers were worth the spend.
+
+That is a limit, not a modest caveat. The monthly totals in the tables are arithmetic on a round traffic assumption and example tariffs; anyone quoting them as observed spend has misread a what-if as a measurement. There is no author-run benchmark, no measured traffic, and no cost telemetry behind them. The decision to move assembly to build time was a change to what the endpoint does, and the arithmetic explains why it lowers cost — but it cannot show that any citation moved, and no such claim is made here.
+
+## How do you run the decision before changing anything?
+
+Write the inputs down, mark each ASSUMED, VERIFIED, or DERIVED, and change one at a time. Decide whether work repeats per request, whether it can move off the request path, whether cache hits reduce origin calls, and what remains per byte. Then state plainly what you did not measure.
+
+1. List the work performed on each request and mark which parts are repeated.
+2. Identify what can be computed once at build time or cached across calls.
+3. State the cache semantics you rely on and which layer they affect.
+4. Keep origin work and egress in separate rows; never merge them into one saving.
+5. Label every input ASSUMED or VERIFIED, and carry the labels into any total.
+6. Name the measurement you still lack — traffic, tariff, benchmark, or value — and refuse to fill it with a guess.
+
+The output is a decision you can defend, not a forecast. It tells you which structural change removes work and which cost survives, and it leaves the unmeasured questions visible instead of quietly converting them into numbers.
 
 ## References & Further Reading
 
-- Woosuk Kwon et al., 2023. [Efficient Memory Management for Large Language Model Serving with PagedAttention](https://arxiv.org/abs/2309.06180) — Continuous batching and paged KV-cache memory that raise serving throughput.
-- Amazon Web Services, 2026. [Cost Optimization (AWS Well-Architected Framework)](https://docs.aws.amazon.com/wellarchitected/latest/cost-optimization-pillar/welcome.html) — Vendor primary documentation on right-sizing and commitment models.
+- Woosuk Kwon et al., 2023. [Efficient Memory Management for Large Language Model Serving with PagedAttention](https://arxiv.org/abs/2309.06180) — paged KV-cache memory and continuous batching as serving-cost levers.
+- MDN Web Docs, [Cache-Control](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control) — semantics of `max-age`, `s-maxage`, and `stale-while-revalidate` used in the worked case.
+- Amazon Web Services, [Cost Optimization Pillar (AWS Well-Architected Framework)](https://docs.aws.amazon.com/wellarchitected/latest/cost-optimization-pillar/welcome.html) — right-sizing and commitment models for matching capacity to traffic.
+- Tri Dao et al., 2022. [FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness](https://arxiv.org/abs/2205.14135) — further reading on why serving work is a memory-movement problem.

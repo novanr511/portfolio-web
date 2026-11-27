@@ -1,98 +1,61 @@
 ---
 title: "Deep Learning Basics: Neural Networks, Backpropagation, and Practical Use Cases"
-description: "A neural network is a composition of differentiable functions trained by following gradients. Read the mechanism, the scaling evidence, and when classical models still win."
-date: 2026-11-16
+description: "Neural networks are differentiable functions trained by following gradients. Understand the training loop, the scaling evidence, and the cases where classical models still win."
+date: 2026-11-22
+updated: 2026-11-22
 tags:
-  - Deep Learning
-  - Neural Networks
   - Machine Learning
-  - Backpropagation
+  - Evaluation
 ---
 
-<Lead>
-Deep learning is often explained with metaphors — layers as "neurons", networks that "learn" — and the metaphors obscure a simple mechanism. A neural network is a chain of mathematical functions with adjustable parameters. Training means nudging those parameters in the direction that reduces a loss, using derivatives computed efficiently by backpropagation. Everything else — attention, distillation, scaling laws — is a refinement of that loop.
-</Lead>
+Deep learning is usually explained with metaphors — layers as "neurons", networks that "learn" — and the metaphors hide a plain mechanism. A neural network is a chain of mathematical functions with adjustable parameters. Training nudges those parameters in the direction that reduces a loss, using derivatives computed efficiently by backpropagation. Attention, distillation, and scaling laws are refinements of that loop, not separate ideas. I did not train a model, record a loss curve, or time a training run for this article. The mechanism is drawn from the cited literature. Every number in the worked example is an ASSUMED input or a DERIVED calculation, never a measurement.
 
-**Direct answer:** A network learns by composing simple transformations, measuring the error at the output, and propagating the gradient of that error back through the chain to update each parameter. The approach works when there is enough data and structure for the learned representations to help, and the empirical scaling literature shows that performance improves predictably with model size, data, and compute. The boundary: scaling laws are measured on cross-entropy loss for language modelling, not on your task, and deep learning loses to simpler methods on many tabular problems.
+## What is a neural network, mechanically?
 
-## The mechanism, without the mysticism
+A neural network is a chain of simple differentiable functions with adjustable parameters, not a metaphorical brain. Each layer computes a weighted sum of its inputs, adds a bias, and applies a nonlinearity. Stacking layers composes those operations, which is how depth buys expressive power. Training then becomes the problem of setting the parameters so the output fits the data.
 
-A single layer computes a weighted sum of its inputs, adds a bias, and passes the result through a nonlinearity. Stacking layers composes these operations, and the composition can represent highly nonlinear functions — this is the sense in which depth gives a network more expressive power than a shallow model of the same width.
+The nonlinearity, such as ReLU, is the essential ingredient: the composition of layers can represent highly nonlinear functions, which is the precise sense in which depth buys expressive power over a shallow model of the same width. Without it, a deep network collapses into a single linear transformation and no amount of depth helps. A useful mental picture is a cycle rather than a stack: the forward pass produces a prediction, a loss scores it, backpropagation applies the chain rule backward, and the update changes the weights before the next pass. The metaphor of "neurons" adds nothing to this picture; the differentiable chain does all the work.
 
-<Figure src="/images/articles/inline/deep-learning-basics-neural-networks-backpropagation-and-practical-use-cases-1.png" alt="A cycle connecting the forward pass, the loss, backpropagation applying the chain rule, and the weight update." caption="Conceptual: training is a loop that follows gradients backward through the network." />
+## How does a network actually learn?
 
-Three pieces make training work.
+A network learns by measuring the error at its output and propagating the gradient of that error backward through the chain to update every parameter. A loss function defines the error, gradient descent takes the step, and backpropagation supplies the derivatives efficiently. The loop works when data and structure let learned representations help, and fails when they do not.
 
-**A loss function** turns the network's output into a single number measuring error. For classification this is typically cross-entropy; for regression, squared error. The choice matters because it defines what "better" means.
+Three pieces make the loop work. A loss function turns the output into one number measuring error: cross-entropy for classification, squared error for regression. The choice defines what "better" means, so a change of loss silently changes the task. Gradient descent updates each parameter in the direction that reduces the loss; the gradient gives the slope and the learning rate sets step size. Too large and training diverges, too small and it never arrives. Backpropagation supplies the derivatives efficiently, applying the chain rule layer by layer from the output while reusing intermediate results, so its cost is roughly proportional to the cost of a forward pass rather than to parameters times paths. Without that efficiency, deep training would be impractical. A network does not store facts the way a database does. It encodes regularities in weights distributed across many parameters, which is why it can generalise to unseen inputs and why a failure is hard to localise.
 
-**Gradient descent** updates each parameter in the direction that reduces the loss. The gradient tells you the slope; a learning rate controls how far you step. Too large and training diverges; too small and it never arrives.
+## Why did depth and scale help?
 
-**Backpropagation** computes those gradients efficiently. It applies the chain rule layer by layer from the output backward, reusing intermediate results so the cost is <Mark>roughly proportional to the cost of a forward pass</Mark> — not to the number of parameters times the number of paths. Without that efficiency, training deep networks would be impractical.
+Depth and scale helped because the empirical scaling literature reports predictable gains as parameters, data, and compute grow. Kaplan et al. described power-law improvements; Hoffmann et al. later argued that many large models were undertrained relative to their size. Transformers and residual connections made those larger models trainable, while distillation made them cheaper to serve.
 
-A useful consequence: a network does not "store" facts in the way a database does. It encodes regularities in the weights, distributed across many parameters. This is why a trained model can generalise to inputs it has never seen, and why it can fail in ways that are hard to localise.
+Kaplan et al. (2020), "Scaling Laws for Neural Language Models", report power-law improvements as model size, dataset size, and compute grow. Hoffmann et al. (2022), "Training Compute-Optimal Large Language Models", revised the prescription: many large models were "significantly undertrained" because attention went to "scaling language models whilst keeping the amount of training data constant", and they concluded that "model size and the number of training tokens should be scaled equally". Two engineering changes made larger models trainable. Vaswani et al.'s transformer replaced recurrence with attention over all positions, allowing parallel computation across a sequence. The ResNet line of work introduced residual connections, letting layers learn modifications of their inputs rather than full transformations, which made very deep networks optimisable. On the deployment side, Hinton et al. showed that "it is possible to compress the knowledge in an ensemble into a single model which is much easier to deploy" by training a smaller model on the teacher's soft outputs.
 
-## Why depth and scale helped
+## What does a training run actually cost?
 
-The field's empirical regularities are captured in the scaling literature. Kaplan et al.'s "Scaling Laws for Neural Language Models" describe power-law improvements across model size, dataset size, and compute, while Hoffmann et al.'s later work — Chinchilla — found that many large models were "significantly undertrained" because the focus was on "scaling language models whilst keeping the amount of training data constant", concluding that "model size and the number of training tokens should be scaled equally".
+The cost of a training run is arithmetic on batch count, update count, and time per batch, not a property of the architecture alone. With ASSUMED inputs, the worked example below derives the update count and wall-clock time, then shows why doubling the batch size changes memory more than speed. None of those numbers was measured.
 
-Two technical developments made the larger models trainable. The transformer architecture of Vaswani et al., "Attention Is All You Need", replaced recurrence with attention over all positions, allowing parallel computation across a sequence — a prerequisite for training at scale. Residual connections, from the ResNet line of work, made very deep networks optimisable by letting layers learn modifications of their inputs rather than full transformations.
+ASSUMED: 50,000 examples, batches of 256, ten epochs, and 0.2 seconds per batch on unspecified hardware. DERIVED: about 195 batches per epoch, 1,950 updates in total, roughly 39 seconds per epoch and a 6.5-minute run. Those figures are arithmetic on invented inputs, not a measurement of any machine. Change one input and the trade-off appears. ASSUMED: batch size doubles to 512. DERIVED: updates fall to about 975, but each update processes twice the data, so wall-clock time barely moves while memory demand doubles. Batch size is usually a memory and optimisation-stability decision, not a speed decision. The learning rate interacts with it: a larger batch gives a lower-variance gradient estimate and may permit a larger learning rate, but the safe range depends on model and optimiser. These hyperparameters are knobs on a numerical procedure with predictable trade-offs, not arbitrary settings. For tabular data, a gradient-boosted tree model on a similarly sized table can often be trained in seconds, needs less preprocessing, and is easier to interpret.
 
-Distillation, from Hinton et al., addresses the deployment side: an ensemble can be too expensive to serve, and "it is possible to compress the knowledge in an ensemble into a single model which is much easier to deploy" by training the smaller model on the larger model's soft outputs. The student inherits some of the teacher's behaviour at a fraction of the inference cost.
+## Where does deep learning lose to simpler methods?
 
-## A worked example of the training loop
+Deep learning loses when the dataset is small, the input is tabular, the objective is a poor proxy for the task, or a decision must be explained. Scaling laws describe what happens given more compute and data; they do not supply either. On unstructured inputs, learned features remain the stronger case, so the answer stays task-dependent.
 
-Suppose you train a classifier on 50,000 examples in batches of 256, for 10 epochs. The arithmetic sets the real cost.
+Data and compute are real constraints. On a small dataset a deep model will typically underperform a well-tuned classical method because it has enough capacity to memorise the training set. The objective is a proxy. Cross-entropy on held-out text is not usefulness, safety, or correctness on your task; the scaling papers optimise loss, and downstream gains are supportive evidence rather than the target. A model can improve its loss and still fail at what you deployed it for. Interpretability lags capability: a decision can be probed but not read off the weights, which matters in regulated settings where documenting evaluation conditions and known limits is not optional paperwork. Against "just use classical methods", representation learning is the strongest reply. On unstructured data, hand-engineered features are hard to beat, and a pretrained deep model lets a small team start from features learned on a much larger corpus. The honest position is task-dependent, not ideological.
 
-- Batches per epoch: 50,000 / 256 ≈ 195.
-- Total updates: 195 × 10 = 1,950.
-- If each batch takes 0.2 seconds on your hardware, one epoch is roughly 39 seconds and the run is about 6.5 minutes.
+## How should you decide whether to use it?
 
-Now change one thing. Doubling the batch size to 512 halves the number of updates to about 975, but each update processes twice as much data, so the wall-clock time barely changes — while the memory requirement doubles. This is the common surprise: batch size is usually a memory and optimisation-stability decision, not a speed decision.
+Start with a simple baseline and make the deep model earn its complexity. Choose it when the input has exploitable structure, a pretrained model exists, or hand-engineered features are the weaker option. Prefer classical methods for small tabular data, tight budgets, or required interpretability, and track the task metric separately from the loss.
 
-The learning rate interacts with this. A larger batch gives a lower-variance gradient estimate, which often permits a larger learning rate, but the safe range depends on the model and optimiser. The point is that the "hyperparameters" are not arbitrary settings; they are <Mark>knobs on a specific numerical procedure</Mark> with predictable trade-offs.
+Choose deep learning when the input has exploitable structure such as images, text, or audio; when a pretrained model exists for the domain; or when the scale of data makes hand-engineered features the weaker option. Prefer classical methods for small tabular datasets, when interpretability is required, or when the training budget is tight. The checklist is short. Establish a simple baseline — logistic regression or gradient boosting — so the deep model must earn its complexity. Check data volume and structure against what the architecture needs. Use transfer learning before training from scratch. Track loss and the task metric separately so proxy improvements are not mistaken for progress. Estimate the full cost of training, inference, and maintenance rather than the experiment alone. Document evaluation conditions and limits alongside the model. For how these models are moved into production, see [MLOps](/articles/mlops-from-experiment-to-production-pipeline); for the hardware constraint behind the scaling evidence, see [Why GPU Computing Is Becoming a Strategic Resource](/articles/why-gpu-computing-is-becoming-a-strategic-resource).
 
-For tabular data, the comparison matters. A gradient-boosted tree model on 50,000 rows can often be trained in seconds, needs less preprocessing, and is easier to interpret. Deep learning earns its cost when the input has structure the network can exploit — images, text, audio — or when transfer learning from a pretrained model gives a head start.
+## What evidence would change this decision?
 
-## Where deep learning loses
+A measured comparison on your own task would change it: a baseline, a deep model, and the same held-out metric under the same budget. This article ran no such comparison and reports no accuracy, latency, or cost result. Until one exists, the decision stays provisional and the worked numbers stay labelled ASSUMED or DERIVED.
 
-Three limitations deserve more than a disclaimer.
-
-**Data and compute are real constraints.** Scaling laws describe what happens *given* more compute and data; they do not provide them. For a small dataset, a deep model will typically underperform a well-tuned classical method because it has enough capacity to memorise the training set.
-
-**The objective is a proxy.** Cross-entropy on held-out text is not the same as usefulness, safety, or correctness on your task. The scaling papers optimise loss; <Mark>downstream gains are supportive evidence, not the target</Mark>.
-
-<Trap>
-A model can improve its loss and still fail at what you deployed it for.
-</Trap>
-
-**Interpretability lags capability.** A network's decision can be probed but not easily read off its weights. In regulated or high-stakes settings, that matters: the model card discipline of documenting evaluation conditions and known limits is not optional paperwork when you cannot fully explain a prediction.
-
-On the other side, the strongest counterargument to "just use classical methods" is representation learning. On unstructured data, hand-engineered features are hard to beat, and pretrained deep models let a small team start from features learned on a much larger corpus.
-
-<PullQuote>
-The honest position is task-dependent, not ideological.
-</PullQuote>
-
-## A decision test
-
-<KeyPoint>
-Choose deep learning when the input has exploitable structure, when a pretrained model exists for the domain, or when the scale of data makes hand-engineered features the weaker option.
-</KeyPoint>
-
-Prefer classical methods for small tabular datasets, when interpretability is required, or when the training budget is tight.
-
-1. **Establish a simple baseline first** — logistic regression or gradient boosting — so the deep model must earn its complexity.
-2. **Check the data volume and structure** against what the architecture needs.
-3. **Use transfer learning** before training from scratch.
-4. **Track loss and the task metric separately** so proxy improvements are not mistaken for progress.
-5. **Estimate the full cost** — training, inference, and maintenance — not just the experiment.
-6. **Document evaluation conditions and limits** alongside the model.
-
-For how these models are trained and served reliably, see [MLOps](/articles/mlops-from-experiment-to-production-pipeline); for the compute question, see [Why GPU Computing Is Becoming a Strategic Resource](/articles/why-gpu-computing-is-becoming-a-strategic-resource).
+The measurement must be chosen before the change, not fitted to the outcome afterwards. If the reason for adopting a deep model is representation learning on unstructured input, the confirming evidence is a held-out task metric against a baseline that received equal tuning effort. If the reason is inference cost, it is a latency and memory measurement on the intended hardware. If the reason is transfer, it is a comparison between a pretrained start and training from scratch on the same data. Each claim names its own test; none can stand in for another. Until one is run, the decision is a reasoned prior, not a result.
 
 ## References & Further Reading
 
-- Jared Kaplan et al., 2020. [Scaling Laws for Neural Language Models](https://arxiv.org/abs/2001.08361) — The empirical scaling relationships behind compute-optimal training.
+- Jared Kaplan et al., 2020. [Scaling Laws for Neural Language Models](https://arxiv.org/abs/2001.08361) — Empirical scaling relationships across model size, data, and compute.
 - Jordan Hoffmann et al., 2022. [Training Compute-Optimal Large Language Models](https://arxiv.org/abs/2203.15556) — The compute-optimal allocation between parameters and training tokens.
-- Ashish Vaswani et al., 2017. [Attention Is All You Need](https://arxiv.org/abs/1706.03762) — The transformer architecture that the NLP and LLM sections build on.
-- Geoffrey Hinton, Oriol Vinyals, and Jeff Dean, 2015. [Distilling the Knowledge in a Neural Network](https://arxiv.org/abs/1503.02531) — Soft-label distillation, the basis of most model compression work.
+- Ashish Vaswani et al., 2017. [Attention Is All You Need](https://arxiv.org/abs/1706.03762) — The transformer architecture that made sequence models parallelisable.
+- Kaiming He et al., 2016. [Deep Residual Learning for Image Recognition](https://openaccess.thecvf.com/content_cvpr_2016/html/He_Deep_Residual_Learning_CVPR_2016_paper.html) — Residual connections that made very deep networks trainable.
+- Geoffrey Hinton, Oriol Vinyals, and Jeff Dean, 2015. [Distilling the Knowledge in a Neural Network](https://arxiv.org/abs/1503.02531) — Soft-label distillation for cheaper deployment.
