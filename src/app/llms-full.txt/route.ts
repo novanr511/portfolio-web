@@ -36,9 +36,15 @@ export async function GET() {
 
   const demoSections = await Promise.all(
     analyticsWork
-      .filter((w) => w.kind === "Public-data demo" || w.kind === "Applied project")
+      .filter(
+        (w) =>
+          w.kind === "Public-data demo" ||
+          w.kind === "Applied project" ||
+          w.kind === "Data note"
+      )
       .map(async (w) => {
-        const raw = await readBody("data-analytics", w.slug);
+        const path = w.kind === "Data note" ? "notes/" + w.slug : w.slug;
+        const raw = await readBody("data-analytics", path);
         return `## ${w.name}\n\n- URL: ${site.url}${w.href}\n- Dataset: ${w.dataset ?? "see page"}\n\n${raw.trim()}\n`;
       })
   );

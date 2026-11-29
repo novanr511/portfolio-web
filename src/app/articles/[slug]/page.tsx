@@ -202,6 +202,21 @@ export default async function ArticlePage({
                 ·
               </span>
               <span>{article.readingTime}</span>
+              {article.updated && (
+                <>
+                  <span className="text-border" aria-hidden>
+                    ·
+                  </span>
+                  <time dateTime={article.updated}>
+                    Last reviewed{" "}
+                    {new Date(article.updated).toLocaleDateString("en-US", {
+                      year: "numeric",
+                      month: "long",
+                      day: "numeric",
+                    })}
+                  </time>
+                </>
+              )}
             </div>
           </header>
         </Reveal>

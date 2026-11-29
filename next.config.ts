@@ -22,6 +22,7 @@ const nextConfig: NextConfig = {
     "/llms-full.txt": [
       "./src/content/articles/**/*.mdx",
       "./src/content/projects/**/*.mdx",
+      "./src/content/data-analytics/notes/**/*.mdx",
     ],
   },
   cacheComponents: true,

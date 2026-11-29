@@ -23,7 +23,17 @@ export const metadata: Metadata = {
   },
 };
 
-function WorkCard({ work, index }: { work: (typeof analyticsWork)[number]; index: number }) {
+export const instant = false;
+
+const PAGE_SIZE = 3;
+
+function WorkCard({
+  work,
+  index,
+}: {
+  work: (typeof analyticsWork)[number];
+  index: number;
+}) {
   return (
     <Reveal delay={index * 80}>
       <Link
@@ -58,17 +68,90 @@ function WorkCard({ work, index }: { work: (typeof analyticsWork)[number]; index
             ? "Read the project"
             : work.kind === "Case study"
               ? "Read the case study"
-              : "Read the analysis"}
+              : work.kind === "Data note"
+                ? "Read the data note"
+                : "Read the analysis"}
         </span>
       </Link>
     </Reveal>
   );
 }
 
-export default function DataAnalyticsPage() {
+function Pagination({ page, totalPages }: { page: number; totalPages: number }) {
+  const pages = Array.from({ length: totalPages }, (_, i) => i + 1);
+
+  return (
+    <nav
+      className="mt-10 flex flex-wrap items-center gap-2"
+      aria-label="Data analytics pagination"
+    >
+      {page > 1 ? (
+        <Link
+          href={`/data-analytics?page=${page - 1}`}
+          className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-[13px] font-medium text-foreground transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+        >
+          Previous
+        </Link>
+      ) : (
+        <span className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-[13px] text-muted opacity-50">
+          Previous
+        </span>
+      )}
+
+      {pages.map((n) =>
+        n === page ? (
+          <span
+            key={n}
+            aria-current="page"
+            className="inline-flex min-h-11 items-center rounded-full bg-accent px-4 text-[13px] font-medium text-accent-contrast"
+          >
+            {n}
+          </span>
+        ) : (
+          <Link
+            key={n}
+            href={`/data-analytics?page=${n}`}
+            className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-[13px] font-medium text-foreground transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          >
+            {n}
+          </Link>
+        )
+      )}
+
+      {page < totalPages ? (
+        <Link
+          href={`/data-analytics?page=${page + 1}`}
+          className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-[13px] font-medium text-foreground transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+        >
+          Next
+        </Link>
+      ) : (
+        <span className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-[13px] text-muted opacity-50">
+          Next
+        </span>
+      )}
+    </nav>
+  );
+}
+
+export default async function DataAnalyticsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string | string[] }>;
+}) {
   const applied = analyticsWork.filter((w) => w.kind === "Applied project");
   const caseStudies = analyticsWork.filter((w) => w.kind === "Case study");
-  const demos = analyticsWork.filter((w) => w.kind === "Public-data demo");
+  const publicData = analyticsWork.filter(
+    (w) => w.kind === "Public-data demo" || w.kind === "Data note"
+  );
+
+  const rawPage = (await searchParams).page;
+  const requested = Array.isArray(rawPage) ? Number(rawPage[0]) : Number(rawPage);
+  const totalPages = Math.max(1, Math.ceil(publicData.length / PAGE_SIZE));
+  const page = Number.isFinite(requested)
+    ? Math.min(Math.max(Math.trunc(requested), 1), totalPages)
+    : 1;
+  const pageItems = publicData.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   return (
     <ViewTransition
@@ -128,10 +211,11 @@ export default function DataAnalyticsPage() {
             </p>
           </Reveal>
           <div className="mt-9 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {demos.map((work, i) => (
+            {pageItems.map((work, i) => (
               <WorkCard key={work.slug} work={work} index={i} />
             ))}
           </div>
+          <Pagination page={page} totalPages={totalPages} />
         </section>
 
         <Reveal>

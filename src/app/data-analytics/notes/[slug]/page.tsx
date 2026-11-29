@@ -1,0 +1,142 @@
+import type { Metadata } from "next";
+import Image from "next/image";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { ViewTransition } from "react";
+import { site } from "@/lib/site";
+
+export const instant = false;
+
+type Entry = {
+  slug: string;
+  title: string;
+  description: string;
+  company: string;
+  date: string;
+  retrieved_at: string;
+  graphic: string;
+};
+
+async function getEntries(): Promise<Entry[]> {
+  const raw = await readFile(
+    path.join(process.cwd(), "docs", "data-note-batch-2026-11-30.json"),
+    "utf8"
+  );
+  return JSON.parse(raw).articles;
+}
+
+export async function generateStaticParams() {
+  const entries = await getEntries();
+  return entries.map((entry) => ({ slug: entry.slug }));
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const entry = (await getEntries()).find((item) => item.slug === slug);
+  if (!entry) return {};
+  return {
+    title: entry.title,
+    description: entry.description,
+    alternates: { canonical: `/data-analytics/notes/${entry.slug}` },
+    openGraph: {
+      siteName: site.name,
+      type: "article",
+      url: `${site.url}/data-analytics/notes/${entry.slug}`,
+      title: entry.title,
+      description: entry.description,
+      publishedTime: entry.date,
+      modifiedTime: entry.date,
+      authors: [site.author.penName],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: entry.title,
+      description: entry.description,
+    },
+  };
+}
+
+export default async function DataNotePage({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  const { slug } = await params;
+  const entry = (await getEntries()).find((item) => item.slug === slug);
+  if (!entry) notFound();
+
+  let Content;
+  try {
+    ({ default: Content } = await import(`@/content/data-analytics/notes/${slug}.mdx`));
+  } catch {
+    notFound();
+  }
+
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "@id": `${site.url}/data-analytics/notes/${entry.slug}#article`,
+    headline: entry.title,
+    description: entry.description,
+    datePublished: entry.date,
+    dateModified: entry.date,
+    inLanguage: "en",
+    author: {
+      "@type": "Person",
+      "@id": `${site.url}/#person`,
+      name: site.author.penName,
+      url: site.url,
+    },
+    publisher: { "@type": "Person", name: site.author.penName },
+    mainEntityOfPage: `${site.url}/data-analytics/notes/${entry.slug}`,
+    image: `${site.url}${entry.graphic}`,
+  };
+
+  return (
+    <ViewTransition
+      enter={{ "nav-forward": "nav-forward", "nav-back": "nav-back", default: "none" }}
+      exit={{ "nav-forward": "nav-forward", "nav-back": "nav-back", default: "none" }}
+      default="none"
+    >
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <div className="mx-auto max-w-3xl px-6 pb-24 pt-14 sm:pt-20">
+        <Link
+          href="/data-analytics"
+          className="inline-flex min-h-11 items-center text-[13.5px] font-medium text-muted transition-colors hover:text-accent"
+        >
+          <span aria-hidden>←</span> All data analytics work
+        </Link>
+        <header className="mt-9">
+          <p className="page-eyebrow">Data note</p>
+          <h1 className="page-title mt-3 text-[30px] sm:text-[40px]">{entry.title}</h1>
+          <p className="page-subtitle mt-4 text-[16px]">{entry.description}</p>
+          <div className="mt-6 flex items-center gap-3">
+            <Image
+              src="/novandri-portrait.jpg"
+              alt={`Portrait of ${site.author.name}`}
+              width={44}
+              height={44}
+              className="h-11 w-11 rounded-full border border-border object-cover"
+            />
+            <div>
+              <p className="text-[13.5px] font-medium text-foreground">{site.author.name}</p>
+              <p className="text-[12.5px] text-muted">{site.author.jobTitle}</p>
+            </div>
+          </div>
+          <p className="mt-5 text-[13.5px] text-muted">
+            Source: SEC XBRL company facts. Retrieved {entry.retrieved_at}. Local draft, not part of the published catalogue.
+          </p>
+        </header>
+        <div className="prose prose-lg prose-article mt-10 max-w-none">
+          <Content />
+        </div>
+      </div>
+    </ViewTransition>
+  );
+}

@@ -1,5 +1,5 @@
 export const site = {
-  name: "Novandri",
+  name: "Rachmadwipa Novandri",
   /** Short wordmark used in the header/footer logo */
   wordmark: "Novandri.",
   title: "Rachmadwipa Novandri — Web Developer & SEO Specialist",

@@ -1,7 +1,7 @@
 export type AnalyticsWork = {
   slug: string;
   name: string;
-  kind: "Applied project" | "Case study" | "Public-data demo";
+  kind: "Applied project" | "Case study" | "Public-data demo" | "Data note";
   summary: string;
   tags: string[];
   /** Internal route for every item. Case studies live under /projects. */
@@ -89,5 +89,138 @@ export const analyticsWork: AnalyticsWork[] = [
     year: "2026",
     dataset: "Microsoft annual 10-K facts, FY2022 to FY2026",
     sourceUrl: "https://data.sec.gov/api/xbrl/companyfacts/CIK0000789019.json",
+  },
+  {
+    slug: "apple-marketing-spend-fy2026",
+    name: "Apple Marketing Spend as Share of Revenue",
+    kind: "Data note",
+    summary:
+      "Selling and marketing expense as a share of revenue across four Apple fiscal years, from SEC XBRL facts with reported and derived figures separated.",
+    tags: ["Data note", "Marketing", "SEC XBRL", "Public company"],
+    href: "/data-analytics/notes/apple-marketing-spend-fy2026",
+    year: "2026",
+    dataset: "Apple SEC XBRL company facts, FY2023 to FY2026",
+    sourceUrl:
+      "https://data.sec.gov/api/xbrl/companyconcept/CIK0000320193/us-gaap/SellingAndMarketingExpense.json",
+  },
+  {
+    slug: "microsoft-r-and-d-share-fy2026",
+    name: "Microsoft R&D Expense as Share of Revenue, FY2026",
+    kind: "Data note",
+    summary:
+      "Microsoft Research and development expense as a share of revenue across four fiscal years, from SEC XBRL facts with reported and derived figures separated.",
+    tags: ["Data note", "Technology", "SEC XBRL", "Public company"],
+    href: "/data-analytics/notes/microsoft-r-and-d-share-fy2026",
+    year: "2026",
+    dataset: "Microsoft SEC XBRL company facts, 2022-07-01 to 2026-06-30",
+    sourceUrl: "https://data.sec.gov/api/xbrl/companyconcept/CIK0000789019/us-gaap/ResearchAndDevelopmentExpense.json",
+  },
+  {
+    slug: "alphabet-r-and-d-share-fy2025",
+    name: "Alphabet R&D Expense as Share of Revenue, FY2025",
+    kind: "Data note",
+    summary:
+      "Alphabet Research and development expense as a share of revenue across four fiscal years, from SEC XBRL facts with reported and derived figures separated.",
+    tags: ["Data note", "Technology", "SEC XBRL", "Public company"],
+    href: "/data-analytics/notes/alphabet-r-and-d-share-fy2025",
+    year: "2026",
+    dataset: "Alphabet SEC XBRL company facts, 2022-01-01 to 2025-12-31",
+    sourceUrl: "https://data.sec.gov/api/xbrl/companyconcept/CIK0001652044/us-gaap/ResearchAndDevelopmentExpense.json",
+  },
+  {
+    slug: "meta-r-and-d-share-fy2025",
+    name: "Meta R&D Expense as Share of Revenue, FY2025",
+    kind: "Data note",
+    summary:
+      "Meta Research and development expense as a share of revenue across four fiscal years, from SEC XBRL facts with reported and derived figures separated.",
+    tags: ["Data note", "Technology", "SEC XBRL", "Public company"],
+    href: "/data-analytics/notes/meta-r-and-d-share-fy2025",
+    year: "2026",
+    dataset: "Meta SEC XBRL company facts, 2022-01-01 to 2025-12-31",
+    sourceUrl: "https://data.sec.gov/api/xbrl/companyconcept/CIK0001326801/us-gaap/ResearchAndDevelopmentExpense.json",
+  },
+  {
+    slug: "salesforce-sales-marketing-share-fy2026",
+    name: "Salesforce S&M Expense as Share of Revenue, FY2026",
+    kind: "Data note",
+    summary:
+      "Salesforce Selling and marketing expense as a share of revenue across four fiscal years, from SEC XBRL facts with reported and derived figures separated.",
+    tags: ["Data note", "Business operations", "SEC XBRL", "Public company"],
+    href: "/data-analytics/notes/salesforce-sales-marketing-share-fy2026",
+    year: "2026",
+    dataset: "Salesforce SEC XBRL company facts, 2022-02-01 to 2026-01-31",
+    sourceUrl: "https://data.sec.gov/api/xbrl/companyconcept/CIK0001108524/us-gaap/SellingAndMarketingExpense.json",
+  },
+  {
+    slug: "tesla-r-and-d-share-fy2025",
+    name: "Tesla R&D Expense as Share of Revenue, FY2025",
+    kind: "Data note",
+    summary:
+      "Tesla Research and development expense as a share of revenue across four fiscal years, from SEC XBRL facts with reported and derived figures separated.",
+    tags: ["Data note", "Technology", "SEC XBRL", "Public company"],
+    href: "/data-analytics/notes/tesla-r-and-d-share-fy2025",
+    year: "2026",
+    dataset: "Tesla SEC XBRL company facts, 2022-01-01 to 2025-12-31",
+    sourceUrl: "https://data.sec.gov/api/xbrl/companyconcept/CIK0001318605/us-gaap/ResearchAndDevelopmentExpense.json",
+  },
+  {
+    slug: "intel-r-and-d-share-fy2025",
+    name: "Intel R&D Expense as Share of Revenue, FY2025",
+    kind: "Data note",
+    summary:
+      "Intel Research and development expense as a share of revenue across four fiscal years, from SEC XBRL facts with reported and derived figures separated.",
+    tags: ["Data note", "Technology", "SEC XBRL", "Public company"],
+    href: "/data-analytics/notes/intel-r-and-d-share-fy2025",
+    year: "2026",
+    dataset: "Intel SEC XBRL company facts, 2021-12-26 to 2025-12-27",
+    sourceUrl: "https://data.sec.gov/api/xbrl/companyconcept/CIK0000050863/us-gaap/ResearchAndDevelopmentExpense.json",
+  },
+  {
+    slug: "ibm-r-and-d-share-fy2025",
+    name: "IBM R&D Expense as Share of Revenue, FY2025",
+    kind: "Data note",
+    summary:
+      "IBM Research and development expense as a share of revenue across four fiscal years, from SEC XBRL facts with reported and derived figures separated.",
+    tags: ["Data note", "Technology", "SEC XBRL", "Public company"],
+    href: "/data-analytics/notes/ibm-r-and-d-share-fy2025",
+    year: "2026",
+    dataset: "IBM SEC XBRL company facts, 2022-01-01 to 2025-12-31",
+    sourceUrl: "https://data.sec.gov/api/xbrl/companyconcept/CIK0000051143/us-gaap/ResearchAndDevelopmentExpense.json",
+  },
+  {
+    slug: "walmart-sga-share-fy2026",
+    name: "Walmart SG&A Expense as Share of Revenue, FY2026",
+    kind: "Data note",
+    summary:
+      "Walmart Selling, general and administrative expense as a share of revenue across four fiscal years, from SEC XBRL facts with reported and derived figures separated.",
+    tags: ["Data note", "Business operations", "SEC XBRL", "Public company"],
+    href: "/data-analytics/notes/walmart-sga-share-fy2026",
+    year: "2026",
+    dataset: "Walmart SEC XBRL company facts, 2022-02-01 to 2026-01-31",
+    sourceUrl: "https://data.sec.gov/api/xbrl/companyconcept/CIK0000104169/us-gaap/SellingGeneralAndAdministrativeExpense.json",
+  },
+  {
+    slug: "netflix-marketing-share-fy2025",
+    name: "Netflix Marketing Expense as Share of Revenue, FY2025",
+    kind: "Data note",
+    summary:
+      "Netflix Selling and marketing expense as a share of revenue across four fiscal years, from SEC XBRL facts with reported and derived figures separated.",
+    tags: ["Data note", "Business operations", "SEC XBRL", "Public company"],
+    href: "/data-analytics/notes/netflix-marketing-share-fy2025",
+    year: "2026",
+    dataset: "Netflix SEC XBRL company facts, 2022-01-01 to 2025-12-31",
+    sourceUrl: "https://data.sec.gov/api/xbrl/companyconcept/CIK0001065280/us-gaap/SellingAndMarketingExpense.json",
+  },
+  {
+    slug: "oracle-r-and-d-share-fy2026",
+    name: "Oracle R&D Expense as Share of Revenue, FY2026",
+    kind: "Data note",
+    summary:
+      "Oracle Research and development expense as a share of revenue across four fiscal years, from SEC XBRL facts with reported and derived figures separated.",
+    tags: ["Data note", "Technology", "SEC XBRL", "Public company"],
+    href: "/data-analytics/notes/oracle-r-and-d-share-fy2026",
+    year: "2026",
+    dataset: "Oracle SEC XBRL company facts, 2022-06-01 to 2026-05-31",
+    sourceUrl: "https://data.sec.gov/api/xbrl/companyconcept/CIK0001341439/us-gaap/ResearchAndDevelopmentExpense.json",
   },
 ];

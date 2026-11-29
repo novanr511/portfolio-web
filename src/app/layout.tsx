@@ -89,21 +89,32 @@ gtag('consent', 'default', {
 });
 gtag('js', new Date());`;
 
-/** Site-wide WebSite identity so Google uses our name instead of the host label. */
+/**
+ * Site-wide identity graph: one WebSite node and one Person node with the
+ * same @id the article schema references. `sameAs` gives engines a verifiable
+ * path from the byline to the author's real profiles.
+ */
 const webSiteJsonLd = {
   "@context": "https://schema.org",
-  "@type": "WebSite",
-  "@id": `${site.url}/#website`,
-  url: site.url,
-  name: site.name,
-  description: site.description,
-  inLanguage: "en",
-  publisher: {
-    "@type": "Person",
-    "@id": `${site.url}/#person`,
-    name: site.author.name,
-    url: site.url,
-  },
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": `${site.url}/#website`,
+      url: site.url,
+      name: site.name,
+      description: site.description,
+      inLanguage: "en",
+      publisher: { "@type": "Person", "@id": `${site.url}/#person` },
+    },
+    {
+      "@type": "Person",
+      "@id": `${site.url}/#person`,
+      name: site.author.name,
+      url: site.url,
+      jobTitle: site.author.jobTitle,
+      sameAs: [site.social.linkedin, site.social.github],
+    },
+  ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
