@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { ViewTransition } from "react";
 import { site } from "@/lib/site";
@@ -21,51 +21,14 @@ type Entry = {
 };
 
 async function getEntries(): Promise<Entry[]> {
-  const files = [
-    "docs/data-note-batch-2026-11-30.json",
-    "docs/data-note-batch-2026-11-30-02.json",
-    "docs/data-note-batch-2026-11-30-03.json",
-    "docs/data-note-batch-2026-11-30-04.json",
-    "docs/data-note-batch-2026-11-30-10.json",
-    "docs/data-note-batch-round2-11.json",
-    "docs/data-note-batch-round2-12.json",
-    "docs/data-note-batch-round2-13.json",
-    "docs/data-note-batch-round2-14.json",
-    "docs/data-note-batch-round2-15.json",
-    "docs/data-note-batch-round2-16.json",
-    "docs/data-note-batch-round2-17.json",
-    "docs/data-note-batch-round2-18.json",
-    "docs/data-note-batch-round2-19.json",
-    "docs/data-note-batch-round2-20.json",
-    "docs/data-note-batch-round3-30.json",
-    "docs/data-note-batch-round3-29.json",
-    "docs/data-note-batch-round3-28.json",
-    "docs/data-note-batch-round3-27.json",
-    "docs/data-note-batch-round3-26.json",
-    "docs/data-note-batch-round3-25.json",
-    "docs/data-note-batch-round3-24.json",
-    "docs/data-note-batch-round3-23.json",
-    "docs/data-note-batch-round3-22.json",
-    "docs/data-note-batch-round3-21.json",
-    "docs/data-note-batch-2026-11-30-09.json",
-    "docs/data-note-batch-2026-11-30-08.json",
-    "docs/data-note-batch-2026-11-30-07.json",
-    "docs/data-note-batch-2026-11-30-06.json",
-    "docs/data-note-batch-2026-11-30-05.json",
-    "docs/data-note-batch-round4-31.json",
-    "docs/data-note-batch-round4-32.json",
-    "docs/data-note-batch-round4-33.json",
-    "docs/data-note-batch-round4-34.json",
-    "docs/data-note-batch-round4-35.json",
-    "docs/data-note-batch-round4-36.json",
-    "docs/data-note-batch-round4-37.json",
-    "docs/data-note-batch-round4-38.json",
-    "docs/data-note-batch-round4-39.json",
-    "docs/data-note-batch-round4-40.json",
-  ];
+  const docsDir = path.join(process.cwd(), "docs");
+  const files = (await readdir(docsDir))
+    .filter((name) => /^data-note-batch-.*\.json$/.test(name))
+    .sort()
+    .map((name) => path.join(docsDir, name));
   const all: Entry[] = [];
   for (const file of files) {
-    const raw = await readFile(path.join(process.cwd(), file), "utf8");
+    const raw = await readFile(file, "utf8");
     all.push(...JSON.parse(raw).articles);
   }
   return all;

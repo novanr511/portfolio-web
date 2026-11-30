@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { analyticsWork } from "@/lib/data-analytics";
+import { dataStoryCategories } from "@/lib/data-story-archive";
 import { getSortedArticles } from "@/lib/articles";
 import { getProjectStudies } from "@/lib/project-studies";
 import { projects } from "@/lib/projects";
@@ -108,5 +109,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.6,
   }));
 
-  return [...staticPages, ...articlePages, ...studyPages, ...analyticsPages, ...datasetPages];
+  const dataStoryCategoryPages: MetadataRoute.Sitemap = dataStoryCategories().map((category) => ({
+    url: `${site.url}/data-analytics/data-story/${category.slug}`,
+    changeFrequency: "monthly",
+    priority: 0.6,
+  }));
+
+  return [...staticPages, ...articlePages, ...studyPages, ...analyticsPages, ...dataStoryCategoryPages, ...datasetPages];
 }

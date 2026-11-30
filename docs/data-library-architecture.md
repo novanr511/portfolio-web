@@ -105,6 +105,13 @@ src/app/data/
 
 At 1,000 datasets, breadth comes from structured pages, not from 1,000 essays. At any scale, a source that cannot be fetched or explained is skipped.
 
+## Multi-category notes
+
+- A data note has one primary domain and may list several categories in its domains field.
+- A category archive includes every note whose domains contains that category.
+- Overlap is used only when the same primary-source series genuinely supports more than one reading; it is not used to inflate counts.
+- The note route discovers batch manifests automatically, so new batches do not need manual route registration.
+
 ## Archive UX
 
 The archive route /data-analytics/data-story has no pagination.
@@ -113,6 +120,9 @@ The archive route /data-analytics/data-story has no pagination.
 - Entries are grouped by topic with jump links and anchors.
 - Group headings state the entry count.
 - Sorting, if added, is client-side only. Do not create URL parameter variants for sort state.
+- Every category also has a child archive page at /data-analytics/data-story/[category]. It contains only the data notes in that category.
+- Category archives use a stable seeded shuffle: the order is randomized but identical between renders. No pagination.
+- Category archives are scoped to /data-analytics/data-story only. The /articles archive is not part of this structure.
 - If the archive grows beyond 500 entries, split it into topic hubs instead of adding pagination.
 
 ## Acceptance gates

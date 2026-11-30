@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import matter from "gray-matter";
 import { analyticsWork } from "@/lib/data-analytics";
+import { dataStoryCategories } from "@/lib/data-story-archive";
 import { getSortedArticles } from "@/lib/articles";
 import { getProjectStudies } from "@/lib/project-studies";
 import { projects } from "@/lib/projects";
@@ -19,6 +20,12 @@ import { getDatasets, readDatasetRows } from "@/lib/data-library";
 export async function GET() {
   const sortedArticles = await getSortedArticles();
   const studies = await getProjectStudies();
+  const dataStoryCategoryLines = dataStoryCategories()
+    .map(
+      (c) =>
+        `- [${c.domain}](${site.url}/data-analytics/data-story/${c.slug}): ${c.items.length} source-backed data notes.`
+    )
+    .join("\n");
   const sections = await Promise.all(
     sortedArticles.map(async (a) => {
       const raw = await readArticleBody(a.slug);
@@ -76,6 +83,14 @@ ${sample}
 > ${site.description}
 
 Below is the complete content of the ${sortedArticles.length} curated articles, the published project case studies, and the public-data analytics demos and open datasets on the site, in markdown. The canonical page URLs are listed under each heading. The wider archive of templated drafts is not included.
+
+## Data story categories
+
+Each category archive lists only its own relevant notes, in a stable randomized order, with no pagination.
+
+${dataStoryCategoryLines}
+
+---
 
 ${[...sections, ...studySections, ...demoSections, ...datasetSections].join("\n---\n\n")}
 `;

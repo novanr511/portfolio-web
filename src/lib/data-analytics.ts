@@ -3,6 +3,8 @@ export type AnalyticsWork = {
   name: string;
   kind: "Applied project" | "Case study" | "Public-data demo" | "Data note";
   domain?: string;
+  /** Additional categories when one dataset is relevant to several archives. */
+  domains?: string[];
   summary: string;
   tags: string[];
   /** Internal route for every item. Case studies live under /projects. */

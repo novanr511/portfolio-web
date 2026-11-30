@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ViewTransition } from "react";
-import { Reveal } from "@/components/reveal";
+import { DataStoryCard } from "@/components/data-story-card";
 import { analyticsWork } from "@/lib/data-analytics";
+import { dataStoryCategories } from "@/lib/data-story-archive";
 
 export const metadata: Metadata = {
   title: "Data Story Archive",
@@ -25,36 +26,12 @@ function anchor(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
-function ArchiveCard({ work, index }: { work: (typeof analyticsWork)[number]; index: number }) {
-  return (
-    <Reveal delay={(index % 12) * 30}>
-      <Link
-        href={work.href}
-        className="editorial-card group flex h-full flex-col rounded-2xl border border-border bg-background/70 p-5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
-      >
-        <p className="page-eyebrow">{work.kind}</p>
-        <h3 className="mt-2 text-[15px] font-semibold leading-snug tracking-tight text-foreground group-hover:text-accent">
-          {work.name}
-        </h3>
-        <p className="mt-2 text-[13px] leading-relaxed text-muted">{work.summary}</p>
-        {work.dataset && <p className="mt-2 text-[12px] leading-relaxed text-muted">{work.dataset}</p>}
-        <div className="mt-auto flex flex-wrap gap-1.5 pt-4">
-          {work.tags.slice(0, 4).map((tag) => (
-            <span key={tag} className="rounded-full bg-surface px-2 py-0.5 text-[10.5px] font-medium text-accent">{tag}</span>
-          ))}
-        </div>
-      </Link>
-    </Reveal>
-  );
-}
-
 export default function DataStoryArchivePage() {
   const publicData = analyticsWork.filter(
     (work) => work.kind === "Public-data demo" || work.kind === "Data note"
   );
   const demos = publicData.filter((work) => work.kind === "Public-data demo");
-  const notes = publicData.filter((work) => work.kind === "Data note");
-  const domains = Array.from(new Set(notes.map((work) => work.domain ?? "Other"))).sort();
+  const categories = dataStoryCategories();
 
   return (
     <ViewTransition
@@ -73,7 +50,7 @@ export default function DataStoryArchivePage() {
           <p className="page-eyebrow">Archive</p>
           <h1 className="page-title mt-3 text-[30px] sm:text-[40px]">Data Story Archive</h1>
           <p className="page-subtitle mt-4 max-w-2xl text-[16px]">
-            {publicData.length} entries grouped by topic. One page, no pagination, every entry linked directly.
+            {publicData.length} entries grouped by topic. Open a category for its own archive page. No pagination.
           </p>
         </header>
 
@@ -81,14 +58,11 @@ export default function DataStoryArchivePage() {
           <p className="page-eyebrow">Jump to a topic</p>
           <div className="mt-4 flex flex-wrap gap-2">
             <a href="#public-data-demos" className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-[13px] font-medium text-foreground hover:text-accent">Public-data demos ({demos.length})</a>
-            {domains.map((domain) => {
-              const count = notes.filter((work) => (work.domain ?? "Other") === domain).length;
-              return (
-                <a key={domain} href={"#" + anchor(domain)} className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-[13px] font-medium text-foreground hover:text-accent">
-                  {domain} ({count})
-                </a>
-              );
-            })}
+            {categories.map((category) => (
+              <a key={category.slug} href={"#" + anchor(category.domain)} className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-[13px] font-medium text-foreground hover:text-accent">
+                {category.domain} ({category.items.length})
+              </a>
+            ))}
           </div>
         </nav>
 
@@ -96,22 +70,28 @@ export default function DataStoryArchivePage() {
           <h2 className="text-[20px] font-semibold text-foreground">Public-data demos</h2>
           <p className="mt-2 text-[13px] text-muted">{demos.length} entries</p>
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {demos.map((work, i) => <ArchiveCard key={work.slug} work={work} index={i} />)}
+            {demos.map((work, i) => <DataStoryCard key={work.slug} work={work} index={i} />)}
           </div>
         </section>
 
-        {domains.map((domain) => {
-          const items = notes.filter((work) => (work.domain ?? "Other") === domain);
-          return (
-            <section key={domain} id={anchor(domain)} className="mt-14 scroll-mt-20" aria-label={domain}>
-              <h2 className="text-[20px] font-semibold text-foreground">{domain}</h2>
-              <p className="mt-2 text-[13px] text-muted">{items.length} entries</p>
-              <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {items.map((work, i) => <ArchiveCard key={work.slug} work={work} index={i} />)}
-              </div>
-            </section>
-          );
-        })}
+        {categories.map((category) => (
+          <section key={category.slug} id={anchor(category.domain)} className="mt-14 scroll-mt-20" aria-label={category.domain}>
+            <div className="flex flex-wrap items-baseline justify-between gap-3">
+              <h2 className="text-[20px] font-semibold text-foreground">
+                <Link href={"/data-analytics/data-story/" + category.slug} className="hover:text-accent">
+                  {category.domain}
+                </Link>
+              </h2>
+              <Link href={"/data-analytics/data-story/" + category.slug} className="text-[13px] font-medium text-accent hover:underline">
+                View all {category.items.length} →
+              </Link>
+            </div>
+            <p className="mt-2 text-[13px] text-muted">{category.items.length} entries</p>
+            <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {category.items.map((work, i) => <DataStoryCard key={work.slug} work={work} index={i} />)}
+            </div>
+          </section>
+        ))}
       </div>
     </ViewTransition>
   );

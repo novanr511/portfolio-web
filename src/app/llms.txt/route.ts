@@ -1,4 +1,5 @@
 import { analyticsWork } from "@/lib/data-analytics";
+import { dataStoryCategories } from "@/lib/data-story-archive";
 import { getSortedArticles } from "@/lib/articles";
 import { getProjectStudies } from "@/lib/project-studies";
 import { projects } from "@/lib/projects";
@@ -48,6 +49,21 @@ Free, source-backed datasets with downloads. Each entry states source, unit, per
 ${dataLines}
 `;
 
+  const categories = dataStoryCategories();
+  const dataStoryCategoryLines = categories
+    .map(
+      (c) =>
+        `- [${c.domain} data stories](${site.url}/data-analytics/data-story/${c.slug}): ${c.items.length} source-backed data notes about ${c.domain.toLowerCase()}.`
+    )
+    .join("\n");
+
+  const dataStoryCategorySection = `## Data story categories
+
+Each category has its own archive page under /data-analytics/data-story. It contains only the notes relevant to that category, in a stable randomized order, with no pagination.
+
+${dataStoryCategoryLines}
+`;
+
   const analyticsLines = analyticsWork
     .map((w) => `- [${w.name}](${site.url}${w.href}): ${w.summary} (Tech: ${w.tags.join(", ")})`)
     .join("\n");
@@ -80,13 +96,13 @@ A curated set of ${sortedArticles.length} research-backed articles on technical 
 
 ${articleLines}
 
-${projectsSection}${analyticsSection}${dataSection}## Pages
+${projectsSection}${analyticsSection}${dataStoryCategorySection}${dataSection}## Pages
 
 - [Home](${site.url}): profile, latest articles, and highlighted projects
 - [Articles](${site.url}/articles): all ${sortedArticles.length} curated articles
 - [Projects](${site.url}/projects): ${projects.length ? "published project case studies" : "case studies in progress; no project entries are published yet"}
 - [Data analytics](${site.url}/data-analytics): documented projects and public-data demos
-- [Data story archive](${site.url}/data-analytics/data-story): all public-data demos and data notes on one page
+- [Data story archive](${site.url}/data-analytics/data-story): all public-data demos and data notes grouped by topic, with a separate archive page for each category
 - [Open data library](${site.url}/data): free source-backed datasets with downloads
 - [Links](${site.url}/links): the Pindah Karir channel and the Urunan untuk Hutan fundraiser
 - [About](${site.url}/about): bio, focus areas, and contact
