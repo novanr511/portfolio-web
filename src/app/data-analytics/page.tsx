@@ -25,7 +25,7 @@ export const metadata: Metadata = {
 
 export const instant = false;
 
-const PAGE_SIZE = 3;
+const PAGE_SIZE = 12;
 
 function WorkCard({
   work,
@@ -77,59 +77,27 @@ function WorkCard({
   );
 }
 
+function pageWindow(page: number, total: number): Array<number | string> {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  const keep = new Set([1, total, page - 1, page, page + 1]);
+  const values = [...keep].filter((n) => n >= 1 && n <= total).sort((a, b) => a - b);
+  const out: Array<number | string> = [];
+  let prev = 0;
+  for (const n of values) {
+    if (prev && n - prev > 1) out.push("…");
+    out.push(n);
+    prev = n;
+  }
+  return out;
+}
+
 function Pagination({ page, totalPages }: { page: number; totalPages: number }) {
-  const pages = Array.from({ length: totalPages }, (_, i) => i + 1);
-
+  const items = pageWindow(page, totalPages);
   return (
-    <nav
-      className="mt-10 flex flex-wrap items-center gap-2"
-      aria-label="Data analytics pagination"
-    >
-      {page > 1 ? (
-        <Link
-          href={`/data-analytics?page=${page - 1}`}
-          className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-[13px] font-medium text-foreground transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
-        >
-          Previous
-        </Link>
-      ) : (
-        <span className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-[13px] text-muted opacity-50">
-          Previous
-        </span>
-      )}
-
-      {pages.map((n) =>
-        n === page ? (
-          <span
-            key={n}
-            aria-current="page"
-            className="inline-flex min-h-11 items-center rounded-full bg-accent px-4 text-[13px] font-medium text-accent-contrast"
-          >
-            {n}
-          </span>
-        ) : (
-          <Link
-            key={n}
-            href={`/data-analytics?page=${n}`}
-            className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-[13px] font-medium text-foreground transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
-          >
-            {n}
-          </Link>
-        )
-      )}
-
-      {page < totalPages ? (
-        <Link
-          href={`/data-analytics?page=${page + 1}`}
-          className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-[13px] font-medium text-foreground transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
-        >
-          Next
-        </Link>
-      ) : (
-        <span className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-[13px] text-muted opacity-50">
-          Next
-        </span>
-      )}
+    <nav className="mt-10 flex flex-wrap items-center gap-2" aria-label="Data analytics pagination">
+      {page > 1 ? (<Link href={`/data-analytics?page=${page - 1}`} className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-[13px] font-medium text-foreground hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">Previous</Link>) : (<span className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-[13px] text-muted opacity-50">Previous</span>)}
+      {items.map((item, i) => typeof item === "string" ? (<span key={`gap-${i}`} className="px-1 text-[13px] text-muted">{item}</span>) : item === page ? (<span key={item} aria-current="page" className="inline-flex min-h-11 items-center rounded-full bg-accent px-4 text-[13px] font-medium text-accent-contrast">{item}</span>) : (<Link key={item} href={`/data-analytics?page=${item}`} className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-[13px] font-medium text-foreground hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">{item}</Link>))}
+      {page < totalPages ? (<Link href={`/data-analytics?page=${page + 1}`} className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-[13px] font-medium text-foreground hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">Next</Link>) : (<span className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-[13px] text-muted opacity-50">Next</span>)}
     </nav>
   );
 }
@@ -209,6 +177,7 @@ export default async function DataAnalyticsPage({
               Each subject has its own page with methodology, computed figures,
               charts, and what the data cannot support.
             </p>
+            <Link href="/data-analytics/data-story" className="mt-4 inline-flex min-h-11 items-center text-[13px] font-medium text-accent hover:underline">View all data stories</Link>
           </Reveal>
           <div className="mt-9 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {pageItems.map((work, i) => (

@@ -4,6 +4,7 @@ import { getSortedArticles } from "@/lib/articles";
 import { getProjectStudies } from "@/lib/project-studies";
 import { projects } from "@/lib/projects";
 import { site } from "@/lib/site";
+import { getDatasets } from "@/lib/data-library";
 
 /**
  * Single source of truth: everything derives from `src/lib/*` data,
@@ -39,6 +40,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
     {
       url: `${site.url}/data-analytics`,
+      changeFrequency: "monthly",
+      priority: 0.7,
+    },
+    {
+      url: `${site.url}/data-analytics/data-story`,
+      changeFrequency: "monthly",
+      priority: 0.6,
+    },
+    {
+      url: `${site.url}/data`,
       changeFrequency: "monthly",
       priority: 0.7,
     },
@@ -89,5 +100,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.7,
     }));
 
-  return [...staticPages, ...articlePages, ...studyPages, ...analyticsPages];
+  const datasets = await getDatasets();
+  const datasetPages: MetadataRoute.Sitemap = datasets.map((dataset) => ({
+    url: `${site.url}/data/${dataset.id}`,
+    lastModified: new Date(dataset.retrieved_at),
+    changeFrequency: "monthly",
+    priority: 0.6,
+  }));
+
+  return [...staticPages, ...articlePages, ...studyPages, ...analyticsPages, ...datasetPages];
 }

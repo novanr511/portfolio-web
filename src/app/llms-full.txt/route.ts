@@ -6,6 +6,7 @@ import { getSortedArticles } from "@/lib/articles";
 import { getProjectStudies } from "@/lib/project-studies";
 import { projects } from "@/lib/projects";
 import { site } from "@/lib/site";
+import { getDatasets, readDatasetRows } from "@/lib/data-library";
 
 /**
  * llms-full.txt (https://llmstxt.org) — the complete published content as
@@ -49,13 +50,34 @@ export async function GET() {
       })
   );
 
+  const datasets = await getDatasets();
+  const datasetSections = await Promise.all(
+    datasets.map(async (d) => {
+      const rows = await readDatasetRows(d, 6);
+      const sample = rows.slice(1).map((row) => row.join(", ")).join("\n");
+      return `## ${d.title}
+
+- URL: ${site.url}/data/${d.id}
+- Download: ${site.url}/data/download/${d.id}
+- Source: ${d.source_title} (${d.source_url})
+- Retrieved: ${d.retrieved_at}
+- Unit: ${d.unit}
+- Period: ${d.period_start} to ${d.period_end}
+- Method: ${d.method_note}
+- License: ${d.license_note}
+
+${sample}
+`;
+    })
+  );
+
   const body = `# ${site.name} — full content
 
 > ${site.description}
 
-Below is the complete content of the ${sortedArticles.length} curated articles, the published project case studies, and the public-data analytics demos on the site, in markdown. The canonical page URLs are listed under each heading. The wider archive of templated drafts is not included.
+Below is the complete content of the ${sortedArticles.length} curated articles, the published project case studies, and the public-data analytics demos and open datasets on the site, in markdown. The canonical page URLs are listed under each heading. The wider archive of templated drafts is not included.
 
-${[...sections, ...studySections, ...demoSections].join("\n---\n\n")}
+${[...sections, ...studySections, ...demoSections, ...datasetSections].join("\n---\n\n")}
 `;
 
   return new Response(body, {

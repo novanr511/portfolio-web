@@ -3,6 +3,7 @@ import { getSortedArticles } from "@/lib/articles";
 import { getProjectStudies } from "@/lib/project-studies";
 import { projects } from "@/lib/projects";
 import { site } from "@/lib/site";
+import { getDatasets } from "@/lib/data-library";
 
 /**
  * llms.txt (https://llmstxt.org) — a short, curated, machine-readable index of
@@ -34,6 +35,18 @@ export async function GET() {
       return `- ${title} — ${p.tagline}. ${p.description} (Tech: ${p.tags.join(", ")})${study ? ` (${study.readingTime})` : ""}`;
     })
     .join("\n");
+
+  const datasets = await getDatasets();
+  const dataLines = datasets
+    .map((d) => `- [${d.title}](${site.url}/data/${d.id}): ${d.source_title}. ${d.period_start} to ${d.period_end}. ${d.unit}.`)
+    .join("\n");
+
+  const dataSection = `## Open data library
+
+Free, source-backed datasets with downloads. Each entry states source, unit, period and retrieval date.
+
+${dataLines}
+`;
 
   const analyticsLines = analyticsWork
     .map((w) => `- [${w.name}](${site.url}${w.href}): ${w.summary} (Tech: ${w.tags.join(", ")})`)
@@ -67,12 +80,14 @@ A curated set of ${sortedArticles.length} research-backed articles on technical 
 
 ${articleLines}
 
-${projectsSection}${analyticsSection}## Pages
+${projectsSection}${analyticsSection}${dataSection}## Pages
 
 - [Home](${site.url}): profile, latest articles, and highlighted projects
 - [Articles](${site.url}/articles): all ${sortedArticles.length} curated articles
 - [Projects](${site.url}/projects): ${projects.length ? "published project case studies" : "case studies in progress; no project entries are published yet"}
 - [Data analytics](${site.url}/data-analytics): documented projects and public-data demos
+- [Data story archive](${site.url}/data-analytics/data-story): all public-data demos and data notes on one page
+- [Open data library](${site.url}/data): free source-backed datasets with downloads
 - [Links](${site.url}/links): the Pindah Karir channel and the Urunan untuk Hutan fundraiser
 - [About](${site.url}/about): bio, focus areas, and contact
 - [RSS feed](${site.url}/feed.xml): subscribe to new articles

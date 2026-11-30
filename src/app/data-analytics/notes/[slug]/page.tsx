@@ -17,14 +17,28 @@ type Entry = {
   date: string;
   retrieved_at: string;
   graphic: string;
+  source_label: string;
 };
 
 async function getEntries(): Promise<Entry[]> {
-  const raw = await readFile(
-    path.join(process.cwd(), "docs", "data-note-batch-2026-11-30.json"),
-    "utf8"
-  );
-  return JSON.parse(raw).articles;
+  const files = [
+    "docs/data-note-batch-2026-11-30.json",
+    "docs/data-note-batch-2026-11-30-02.json",
+    "docs/data-note-batch-2026-11-30-03.json",
+    "docs/data-note-batch-2026-11-30-04.json",
+    "docs/data-note-batch-2026-11-30-10.json",
+    "docs/data-note-batch-2026-11-30-09.json",
+    "docs/data-note-batch-2026-11-30-08.json",
+    "docs/data-note-batch-2026-11-30-07.json",
+    "docs/data-note-batch-2026-11-30-06.json",
+    "docs/data-note-batch-2026-11-30-05.json",
+  ];
+  const all: Entry[] = [];
+  for (const file of files) {
+    const raw = await readFile(path.join(process.cwd(), file), "utf8");
+    all.push(...JSON.parse(raw).articles);
+  }
+  return all;
 }
 
 export async function generateStaticParams() {
@@ -53,11 +67,13 @@ export async function generateMetadata({
       publishedTime: entry.date,
       modifiedTime: entry.date,
       authors: [site.author.penName],
+      images: [entry.graphic],
     },
     twitter: {
       card: "summary_large_image",
       title: entry.title,
       description: entry.description,
+      images: [entry.graphic],
     },
   };
 }
@@ -130,7 +146,7 @@ export default async function DataNotePage({
             </div>
           </div>
           <p className="mt-5 text-[13.5px] text-muted">
-            Source: SEC XBRL company facts. Retrieved {entry.retrieved_at}. Local draft, not part of the published catalogue.
+            Source: {entry.source_label}. Retrieved {entry.retrieved_at}.
           </p>
         </header>
         <div className="prose prose-lg prose-article mt-10 max-w-none">

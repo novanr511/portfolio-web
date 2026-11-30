@@ -103,6 +103,30 @@ Data notes use their own tag whitelist. Do not reuse an article tag unless the m
 
 - [{{Related data note title}}](/data-analytics/notes/{{slug}})
 
+## Level metric variant
+
+Use this variant when the source reports levels instead of a ratio. The source still has to be primary and the figures still have to be fetched, not estimated.
+
+- Section headings are Key observations, What the figures show, How the derived figures were calculated, What we did not verify, Sources, and Related data notes.
+- The Key observations table uses Period, Value, Unit, Status, and Source. Every source row is REPORTED.
+- Put the latest value in the first two sentences. State the period and unit next to it.
+- Derived rows describe the absolute change and the percentage change from the first point to the latest point, and from the previous point to the latest point.
+- Direction rows use Level increase or Level decrease with the absolute magnitude. Do not leave a signed value without a direction word.
+- If a source mixes monthly, quarterly, and annual observations, keep each series in a separate article.
+
+## Depth floor and data storytelling
+
+A citable page needs more than a table. Match the useful depth of a top search result without inflating the article or inventing context.
+
+- Lead with the number and the change. The first two sentences answer the question.
+- Define the metric, unit, denominator, population, geography, and period before interpreting it.
+- Add a baseline paragraph. Show the first observation, the previous observation, and the latest observation in words, not only in the table.
+- Add a context paragraph only when the source states it. If the source gives a policy rationale, method note, revision note, or related indicator, cite it with a deep URL. If it does not, say the reason is not stated in the source.
+- Add a comparison paragraph only for the same metric, same definition, and comparable period. If definitions differ, say so and do not rank the figures.
+- Add a limits paragraph that names what the series cannot prove. No causality, forecast, or recommendation unless the source supports it.
+- The article is complete when a reader can quote the number, explain what it measures, say how it moved, and name what is still unknown.
+- Do not add length for its own sake. Every paragraph must carry a definition, a comparison, a source-backed context, or a limit.
+
 ## SEO and GEO
 
 Treat the page as both a search result and a citable source. No ranking or citation outcome is promised.
