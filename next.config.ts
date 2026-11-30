@@ -39,11 +39,6 @@ const nextConfig: NextConfig = {
   async redirects() {
     const articlesDir = path.join(__dirname, "src", "content", "articles");
     return [
-      {
-        source: "/articles/category/industry",
-        destination: "/articles",
-        permanent: true,
-      },
       ...readdirSync(articlesDir)
         .filter((file) => file.endsWith(".mdx"))
         .map((file) => file.replace(/\.mdx$/, ""))

@@ -804,6 +804,16 @@ export const CURATED_SLUGS = [
   "upskilling-checklist",
   "proptech-best-practices",
   "tag-management-explained",
+  "category-industry",
+  "category-retail",
+  "category-marketing",
+  "category-operations",
+  "category-finance",
+  "category-business",
+  "category-technology",
+  "category-strategy",
+  "category-engineering",
+  "category-measurement",
 ] as const;
 
 export const CURATED_SLUG_SET: ReadonlySet<string> = new Set(CURATED_SLUGS);
