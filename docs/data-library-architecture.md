@@ -101,8 +101,19 @@ src/app/data/
 - Phase 2: 100 datasets with automated fetch and checksum validation.
 - Phase 3: 1,000 datasets with monthly incremental refresh.
 - Stories stay at 10 per batch and 10 to 20 per month unless the owner changes the cadence.
+- Current story target: 300 data stories across 30 batches. The first 20 batches are complete; batches 21 to 30 apply the Value Editor and anti-template gates from drafting.
 
 At 1,000 datasets, breadth comes from structured pages, not from 1,000 essays. At any scale, a source that cannot be fetched or explained is skipped.
+
+## Archive UX
+
+The archive route /data-analytics/data-story has no pagination.
+
+- Every entry stays on one canonical page.
+- Entries are grouped by topic with jump links and anchors.
+- Group headings state the entry count.
+- Sorting, if added, is client-side only. Do not create URL parameter variants for sort state.
+- If the archive grows beyond 500 entries, split it into topic hubs instead of adding pagination.
 
 ## Acceptance gates
 

@@ -2,6 +2,7 @@ export type AnalyticsWork = {
   slug: string;
   name: string;
   kind: "Applied project" | "Case study" | "Public-data demo" | "Data note";
+  domain?: string;
   summary: string;
   tags: string[];
   /** Internal route for every item. Case studies live under /projects. */
@@ -91,9 +92,23 @@ export const analyticsWork: AnalyticsWork[] = [
     sourceUrl: "https://data.sec.gov/api/xbrl/companyfacts/CIK0000789019.json",
   },
   {
+    slug: "apple-marketing-spend-fy2026",
+    name: "Apple Marketing Spend as Share of Revenue, FY2023 to FY2026",
+    kind: "Data note",
+    domain: "Business",
+    summary:
+      "Selling and marketing expense as a share of revenue, using Apple SEC XBRL facts for four fiscal years.",
+    tags: ["Data note", "Marketing", "SEC XBRL", "Public company"],
+    href: "/data-analytics/notes/apple-marketing-spend-fy2026",
+    year: "2026",
+    dataset: "Selling and marketing expense in percent and USD billion",
+    sourceUrl: "https://data.sec.gov/api/xbrl/companyconcept/CIK0000320193/us-gaap/SellingAndMarketingExpense.json",
+  },
+  {
     slug: "bi-rate-latest-cycles",
     name: "Bank Indonesia Rate Across the Latest Four Decisions",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "The BI-Rate across four consecutive policy decisions, from the Bank Indonesia official indicator table.",
     tags: ["Data note", "Macroeconomics", "Primary source"],
@@ -106,6 +121,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "indonesia-extreme-poverty-world-bank",
     name: "Indonesia Extreme Poverty Headcount, Latest Years",
     kind: "Data note",
+    domain: "Demography",
     summary:
       "The World Bank extreme poverty headcount ratio for Indonesia across the latest four reported years.",
     tags: ["Data note", "Demography", "Primary source"],
@@ -118,6 +134,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "germany-gdp-eurostat",
     name: "Germany GDP in Current Euros, Latest Four Years",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Germany gross domestic product at current prices and current euros from Eurostat across the latest four years.",
     tags: ["Data note", "Macroeconomics", "Primary source"],
@@ -130,6 +147,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "us-treasury-note-rates",
     name: "Average Interest Rate on US Treasury Notes",
     kind: "Data note",
+    domain: "Public finance",
     summary:
       "The average interest rate on outstanding US Treasury Notes across the latest four reported observations.",
     tags: ["Data note", "Public finance", "Primary source"],
@@ -142,6 +160,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "ecb-eur-usd-rate",
     name: "Euro Against the US Dollar, Latest Four ECB Observations",
     kind: "Data note",
+    domain: "Markets",
     summary:
       "The European Central Bank reference rate for one US dollar in euros across the latest four observations.",
     tags: ["Data note", "Markets", "Primary source"],
@@ -154,6 +173,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "bls-us-cpi-series",
     name: "US All-Items CPI, Latest Four Monthly Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "The US Bureau of Labor Statistics all-items CPI series across the latest four monthly observations.",
     tags: ["Data note", "Macroeconomics", "Primary source"],
@@ -166,6 +186,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-10-year-yield",
     name: "US 10-Year Treasury Yield, Latest Four Observations",
     kind: "Data note",
+    domain: "Markets",
     summary:
       "The US 10-year Treasury constant maturity yield across the latest four reported observations.",
     tags: ["Data note", "Markets", "Primary source"],
@@ -178,6 +199,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "eia-brent-weekly",
     name: "Brent Spot Price, Latest Four Complete Weeks",
     kind: "Data note",
+    domain: "Energy",
     summary:
       "The EIA Brent daily spot price averaged over the latest four complete Monday to Friday weeks.",
     tags: ["Data note", "Energy", "Primary source"],
@@ -190,6 +212,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "who-indonesia-life-expectancy",
     name: "Indonesia Life Expectancy at Birth, Latest Years",
     kind: "Data note",
+    domain: "Health statistics",
     summary:
       "WHO life expectancy at birth for Indonesia across the latest four reported years.",
     tags: ["Data note", "Health statistics", "Primary source"],
@@ -202,6 +225,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "us-gdp-world-bank",
     name: "United States GDP, Latest Four Reported Years",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "United States gross domestic product in current US dollars from the World Bank across the latest four reported years.",
     tags: ["Data note", "Macroeconomics", "Primary source"],
@@ -214,6 +238,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "indonesia-gdp-per-capita",
     name: "Indonesia GDP per Capita, Latest Eight Years",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Indonesia GDP per Capita, Latest Eight Years. Source: World Bank Open Data. Unit: current US dollars.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -226,6 +251,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "japan-life-expectancy",
     name: "Japan Life Expectancy at Birth, Latest Eight Years",
     kind: "Data note",
+    domain: "Demography",
     summary:
       "Japan Life Expectancy at Birth, Latest Eight Years. Source: World Bank Open Data. Unit: years.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -238,6 +264,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "germany-population",
     name: "Germany Population, Latest Eight Years",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Germany Population, Latest Eight Years. Source: World Bank Open Data. Unit: people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -250,6 +277,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "us-exports-world-bank",
     name: "United States Goods and Services Exports, Latest Eight Years",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "United States Goods and Services Exports, Latest Eight Years. Source: World Bank Open Data. Unit: current US dollars.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -262,6 +290,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "brazil-education-spending",
     name: "Brazil Education Spending as Share of GDP",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Brazil Education Spending as Share of GDP. Source: World Bank Open Data. Unit: percent of GDP.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -274,6 +303,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "france-unemployment",
     name: "France Unemployment Rate, Latest Eight Years",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "France Unemployment Rate, Latest Eight Years. Source: World Bank Open Data. Unit: percent of labour force.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -286,6 +316,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-usd-per-eur",
     name: "US Dollars per Euro, Latest Eight Observations",
     kind: "Data note",
+    domain: "Markets",
     summary:
       "US Dollars per Euro, Latest Eight Observations. Source: FRED, Federal Reserve Bank of St. Louis. Unit: US dollars per euro.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -298,6 +329,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-two-year-yield",
     name: "US Two-Year Treasury Yield, Latest Eight Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "US Two-Year Treasury Yield, Latest Eight Observations. Source: FRED, Federal Reserve Bank of St. Louis. Unit: percent.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -310,6 +342,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "eurostat-germany-unemployment",
     name: "Germany Unemployment Rate, Eurostat",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Germany Unemployment Rate, Eurostat. Source: Eurostat. Unit: percent.",
     tags: ["Data note", "Eurostat", "Primary source"],
@@ -322,6 +355,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "cisco-r-and-d-expense",
     name: "Cisco R&D Expense, Latest Six Fiscal Years",
     kind: "Data note",
+    domain: "Markets",
     summary:
       "Cisco R&D Expense, Latest Six Fiscal Years. Source: SEC XBRL company facts. Unit: USD billion.",
     tags: ["Data note", "SEC XBRL company facts", "Primary source"],
@@ -334,6 +368,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "indonesia-tax-revenue",
     name: "Indonesia Tax Revenue as Share of GDP",
     kind: "Data note",
+    domain: "Public finance",
     summary:
       "Indonesia Tax Revenue as Share of GDP. Source: World Bank Open Data. Unit: percent of GDP.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -346,6 +381,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "us-military-spending",
     name: "United States Military Expenditure as Share of GDP",
     kind: "Data note",
+    domain: "Public finance",
     summary:
       "United States Military Expenditure as Share of GDP. Source: World Bank Open Data. Unit: percent of GDP.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -358,6 +394,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "indonesia-health-spending",
     name: "Indonesia Current Health Expenditure as Share of GDP",
     kind: "Data note",
+    domain: "Public finance",
     summary:
       "Indonesia Current Health Expenditure as Share of GDP. Source: World Bank Open Data. Unit: percent of GDP.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -370,6 +407,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "indonesia-unemployment-rate",
     name: "Indonesia Unemployment Rate, Latest Years",
     kind: "Data note",
+    domain: "Labour",
     summary:
       "Indonesia Unemployment Rate, Latest Years. Source: World Bank Open Data. Unit: percent of labour force.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -382,6 +420,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "germany-tax-revenue",
     name: "Germany Tax Revenue as Share of GDP",
     kind: "Data note",
+    domain: "Public finance",
     summary:
       "Germany Tax Revenue as Share of GDP. Source: World Bank Open Data. Unit: percent of GDP.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -394,6 +433,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "indonesia-government-expense",
     name: "Indonesia Government Expense as Share of GDP",
     kind: "Data note",
+    domain: "Public finance",
     summary:
       "Indonesia Government Expense as Share of GDP. Source: World Bank Open Data. Unit: percent of GDP.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -406,6 +446,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-initial-claims",
     name: "US Initial Jobless Claims, Latest Observations",
     kind: "Data note",
+    domain: "Labour",
     summary:
       "US Initial Jobless Claims, Latest Observations. Source: FRED, Federal Reserve Bank of St. Louis. Unit: claims.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -418,6 +459,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-payroll-employment",
     name: "US Total Payroll Employment, Latest Observations",
     kind: "Data note",
+    domain: "Labour",
     summary:
       "US Total Payroll Employment, Latest Observations. Source: FRED, Federal Reserve Bank of St. Louis. Unit: thousands of persons.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -430,6 +472,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "us-federal-debt-outstanding",
     name: "US Federal Debt Outstanding, Latest Observations",
     kind: "Data note",
+    domain: "Public finance",
     summary:
       "US Federal Debt Outstanding, Latest Observations. Source: US Treasury Fiscal Data. Unit: USD.",
     tags: ["Data note", "US Treasury Fiscal Data", "Primary source"],
@@ -442,6 +485,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "germany-government-debt",
     name: "Germany General Government Gross Debt",
     kind: "Data note",
+    domain: "Public finance",
     summary:
       "Germany General Government Gross Debt. Source: Eurostat. Unit: percent of GDP.",
     tags: ["Data note", "Eurostat", "Primary source"],
@@ -454,6 +498,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-a191rl1q225sbea",
     name: "How US Real GDP Growth Rate Moved in the Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "US Real GDP Growth Rate in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -466,6 +511,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-cpiaucsl",
     name: "US All-Items CPI: A Read on the Latest Series",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "US All-Items CPI in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -478,6 +524,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-cpilfesl",
     name: "What the Latest US Core CPI Data Shows",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "US Core CPI in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -490,6 +537,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-unrate",
     name: "US Unemployment Rate Across the Latest Observations",
     kind: "Data note",
+    domain: "Labour",
     summary:
       "US Unemployment Rate in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -502,6 +550,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-dgs1",
     name: "A Closer Look at US One-Year Treasury Yield",
     kind: "Data note",
+    domain: "Markets",
     summary:
       "US One-Year Treasury Yield in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -514,6 +563,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-dgs5",
     name: "US Five-Year Treasury Yield, Latest Observations",
     kind: "Data note",
+    domain: "Markets",
     summary:
       "US Five-Year Treasury Yield in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -526,6 +576,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-dgs30",
     name: "US Thirty-Year Treasury Yield: A Read on the Latest Series",
     kind: "Data note",
+    domain: "Markets",
     summary:
       "US Thirty-Year Treasury Yield in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -538,6 +589,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-fedfunds",
     name: "What the Latest US Federal Funds Rate Data Shows",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "US Federal Funds Rate in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -550,6 +602,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-dexusuk",
     name: "US Dollar per British Pound Across the Latest Observations",
     kind: "Data note",
+    domain: "Markets",
     summary:
       "US Dollar per British Pound in Global. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -562,6 +615,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-dexchus",
     name: "A Closer Look at Chinese Yuan per US Dollar",
     kind: "Data note",
+    domain: "Markets",
     summary:
       "Chinese Yuan per US Dollar in Global. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -574,6 +628,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-dexbzus",
     name: "Brazilian Real per US Dollar, Latest Observations",
     kind: "Data note",
+    domain: "Markets",
     summary:
       "Brazilian Real per US Dollar in Global. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -586,6 +641,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-dexinus",
     name: "Indian Rupee per US Dollar: A Read on the Latest Series",
     kind: "Data note",
+    domain: "Markets",
     summary:
       "Indian Rupee per US Dollar in Global. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -598,6 +654,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-sp500",
     name: "What the Latest S&P 500 Index Data Shows",
     kind: "Data note",
+    domain: "Markets",
     summary:
       "S&P 500 Index in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -610,6 +667,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-nasdaqcom",
     name: "Nasdaq Composite Index Across the Latest Observations",
     kind: "Data note",
+    domain: "Markets",
     summary:
       "Nasdaq Composite Index in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -622,6 +680,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-m1v",
     name: "A Closer Look at US M1 Velocity",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "US M1 Velocity in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -634,6 +693,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-m2v",
     name: "How US M2 Velocity Moved in the Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "US M2 Velocity in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -646,6 +706,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-m1sl",
     name: "US M1 Money Supply: A Read on the Latest Series",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "US M1 Money Supply in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -658,6 +719,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-m2sl",
     name: "What the Latest US M2 Money Supply Data Shows",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "US M2 Money Supply in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -670,6 +732,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-bamlh0a0hym2",
     name: "US High Yield OAS Across the Latest Observations",
     kind: "Data note",
+    domain: "Markets",
     summary:
       "US High Yield OAS in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -682,6 +745,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-bamlc0a0cm",
     name: "A Closer Look at US Corporate AAA OAS",
     kind: "Data note",
+    domain: "Markets",
     summary:
       "US Corporate AAA OAS in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -694,6 +758,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-t10y2y",
     name: "US 10-Year minus 2-Year Yield, Latest",
     kind: "Data note",
+    domain: "Markets",
     summary:
       "US 10-Year minus 2-Year Yield in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -706,6 +771,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-t10yie",
     name: "US 10-Year Breakeven Inflation: A Read on the Latest Series",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "US 10-Year Breakeven Inflation in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -718,6 +784,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-dcoilwtico",
     name: "What the Latest WTI Crude Oil Spot Price Data Shows",
     kind: "Data note",
+    domain: "Energy",
     summary:
       "WTI Crude Oil Spot Price in Global. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -730,6 +797,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-dcoilbrenteu",
     name: "Brent Crude Oil Spot Price Across the Latest Observations",
     kind: "Data note",
+    domain: "Energy",
     summary:
       "Brent Crude Oil Spot Price in Global. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -742,6 +810,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-wpu101",
     name: "A Closer Look at US Producer Price Index, Metals",
     kind: "Data note",
+    domain: "Markets",
     summary:
       "US Producer Price Index, Metals in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -754,6 +823,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-ppiaco",
     name: "US All-Commodities PPI, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "US Producer Price Index, All Commodities in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -766,6 +836,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-houst",
     name: "US Housing Starts: A Read on the Latest Series",
     kind: "Data note",
+    domain: "Business",
     summary:
       "US Housing Starts in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -778,6 +849,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-ipb50001n",
     name: "US Manufacturing Production, Latest Observations",
     kind: "Data note",
+    domain: "Business",
     summary:
       "US Industrial Production, Manufacturing in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -790,6 +862,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-indpro",
     name: "US Industrial Production Across the Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "US Industrial Production in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -802,6 +875,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-umcsent",
     name: "A Closer Look at US Consumer Sentiment",
     kind: "Data note",
+    domain: "Consumer",
     summary:
       "US Consumer Sentiment in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -814,6 +888,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-mich",
     name: "US Inflation Expectations, Latest Observations",
     kind: "Data note",
+    domain: "Consumer",
     summary:
       "US Inflation Expectations in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -826,6 +901,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-permit",
     name: "US Building Permits: A Read on the Latest Series",
     kind: "Data note",
+    domain: "Business",
     summary:
       "US Building Permits in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -838,6 +914,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-csushpinsa",
     name: "What the Latest US Case-Shiller Home Price Index Data Shows",
     kind: "Data note",
+    domain: "Markets",
     summary:
       "US Case-Shiller Home Price Index in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -850,6 +927,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-totalsl",
     name: "US Total Consumer Credit Across the Latest Observations",
     kind: "Data note",
+    domain: "Finance",
     summary:
       "US Total Consumer Credit in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -862,6 +940,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-drtscilm",
     name: "A Closer Look at US Consumer Credit Delinquency",
     kind: "Data note",
+    domain: "Finance",
     summary:
       "US Consumer Credit Delinquency in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -874,6 +953,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-busloans",
     name: "US Business Loans, Latest Observations",
     kind: "Data note",
+    domain: "Finance",
     summary:
       "US Commercial Bank Business Loans in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -886,6 +966,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-dff",
     name: "US Effective Federal Funds Rate: A Read on the Latest Series",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "US Effective Federal Funds Rate in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -898,6 +979,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "fred-walcl",
     name: "What the Latest Federal Reserve Total Assets Data Shows",
     kind: "Data note",
+    domain: "Finance",
     summary:
       "Federal Reserve Total Assets in United States. Source: FRED, Federal Reserve Bank of St. Louis.",
     tags: ["Data note", "FRED", "Primary source"],
@@ -910,6 +992,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "wb-gdp-current-us-gbr",
     name: "United Kingdom GDP, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP (current US$) in United Kingdom. Source: World Bank Open Data.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -922,6 +1005,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "wb-gdp-current-us-fra",
     name: "A Closer Look at GDP (current US$)",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP (current US$) in France. Source: World Bank Open Data.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -934,6 +1018,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "wb-gdp-current-us-jpn",
     name: "How GDP (current US$) Moved in the Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP (current US$) in Japan. Source: World Bank Open Data.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -946,6 +1031,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "wb-gdp-current-us-chn",
     name: "GDP (current US$): A Read on the Latest Series",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP (current US$) in China. Source: World Bank Open Data.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -958,6 +1044,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "wb-gdp-current-us-ind",
     name: "What the Latest GDP (current US$) Data Shows",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP (current US$) in India. Source: World Bank Open Data.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -970,6 +1057,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "wb-gdp-current-us-bra",
     name: "Brazil GDP, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP (current US$) in Brazil. Source: World Bank Open Data.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -982,6 +1070,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "wb-exports-of-goods-and-services-current-us-deu",
     name: "Germany Exports, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Exports of goods and services (current US$) in Germany. Source: World Bank Open Data.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -994,6 +1083,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "wb-exports-of-goods-and-services-current-us-jpn",
     name: "Japan Exports, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Exports of goods and services (current US$) in Japan. Source: World Bank Open Data.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1006,6 +1096,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "wb-exports-of-goods-and-services-current-us-chn",
     name: "China Exports, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Exports of goods and services (current US$) in China. Source: World Bank Open Data.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1018,6 +1109,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "wb-exports-of-goods-and-services-current-us-ind",
     name: "India Exports, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Exports of goods and services (current US$) in India. Source: World Bank Open Data.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1030,6 +1122,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "wb-exports-of-goods-and-services-current-us-bra",
     name: "Brazil Exports, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Exports of goods and services (current US$) in Brazil. Source: World Bank Open Data.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1042,6 +1135,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "wb-exports-of-goods-and-services-current-us-gbr",
     name: "United Kingdom Exports, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Exports of goods and services (current US$) in United Kingdom. Source: World Bank Open Data.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1054,6 +1148,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "wb-unemployment-total-of-total-labor-force-modeled-ilo-estimate-usa",
     name: "US Unemployment Rate, ILO Estimate",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Unemployment, total (% of total labor force) (modeled ILO estimate) in United States. Source: World Bank Open Data.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1066,6 +1161,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "wb-unemployment-total-of-total-labor-force-modeled-ilo-estimate-deu",
     name: "Germany Unemployment Rate, ILO Estimate",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Unemployment, total (% of total labor force) (modeled ILO estimate) in Germany. Source: World Bank Open Data.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1078,6 +1174,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "wb-unemployment-total-of-total-labor-force-modeled-ilo-estimate-jpn",
     name: "Japan Unemployment Rate, ILO Estimate",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Unemployment, total (% of total labor force) (modeled ILO estimate) in Japan. Source: World Bank Open Data.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1090,6 +1187,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "wb-unemployment-total-of-total-labor-force-modeled-ilo-estimate-bra",
     name: "Brazil Unemployment Rate, ILO Estimate",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Unemployment, total (% of total labor force) (modeled ILO estimate) in Brazil. Source: World Bank Open Data.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1102,6 +1200,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "wb-unemployment-total-of-total-labor-force-modeled-ilo-estimate-chn",
     name: "China Unemployment Rate, ILO Estimate",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Unemployment, total (% of total labor force) (modeled ILO estimate) in China. Source: World Bank Open Data.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1114,6 +1213,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "wb-tax-revenue-of-gdp-fra",
     name: "How Tax revenue (% of GDP) Moved in the Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Tax revenue (% of GDP) in France. Source: World Bank Open Data.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1126,6 +1226,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "wb-tax-revenue-of-gdp-gbr",
     name: "Tax revenue (% of GDP): A Read on the Latest Series",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Tax revenue (% of GDP) in United Kingdom. Source: World Bank Open Data.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1138,6 +1239,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "wb-tax-revenue-of-gdp-bra",
     name: "What the Latest Tax revenue (% of GDP) Data Shows",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Tax revenue (% of GDP) in Brazil. Source: World Bank Open Data.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1150,6 +1252,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "wb-life-expectancy-at-birth-total-years-bra",
     name: "Brazil Life Expectancy, Latest Years",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Life expectancy at birth, total (years) in Brazil. Source: World Bank Open Data.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1162,6 +1265,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "microsoft-r-and-d-share-fy2026",
     name: "Microsoft R&D Expense as Share of Revenue, FY2026",
     kind: "Data note",
+    domain: "Technology",
     summary:
       "Microsoft Research and development expense as a share of revenue across four fiscal years, from SEC XBRL facts with reported and derived figures separated.",
     tags: ["Data note", "Technology", "SEC XBRL", "Public company"],
@@ -1174,6 +1278,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "alphabet-r-and-d-share-fy2025",
     name: "Alphabet R&D Expense as Share of Revenue, FY2025",
     kind: "Data note",
+    domain: "Technology",
     summary:
       "Alphabet Research and development expense as a share of revenue across four fiscal years, from SEC XBRL facts with reported and derived figures separated.",
     tags: ["Data note", "Technology", "SEC XBRL", "Public company"],
@@ -1186,6 +1291,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "meta-r-and-d-share-fy2025",
     name: "Meta R&D Expense as Share of Revenue, FY2025",
     kind: "Data note",
+    domain: "Technology",
     summary:
       "Meta Research and development expense as a share of revenue across four fiscal years, from SEC XBRL facts with reported and derived figures separated.",
     tags: ["Data note", "Technology", "SEC XBRL", "Public company"],
@@ -1198,6 +1304,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "salesforce-sales-marketing-share-fy2026",
     name: "Salesforce S&M Expense as Share of Revenue, FY2026",
     kind: "Data note",
+    domain: "Business operations",
     summary:
       "Salesforce Selling and marketing expense as a share of revenue across four fiscal years, from SEC XBRL facts with reported and derived figures separated.",
     tags: ["Data note", "Business operations", "SEC XBRL", "Public company"],
@@ -1210,6 +1317,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "tesla-r-and-d-share-fy2025",
     name: "Tesla R&D Expense as Share of Revenue, FY2025",
     kind: "Data note",
+    domain: "Technology",
     summary:
       "Tesla Research and development expense as a share of revenue across four fiscal years, from SEC XBRL facts with reported and derived figures separated.",
     tags: ["Data note", "Technology", "SEC XBRL", "Public company"],
@@ -1222,6 +1330,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "intel-r-and-d-share-fy2025",
     name: "Intel R&D Expense as Share of Revenue, FY2025",
     kind: "Data note",
+    domain: "Technology",
     summary:
       "Intel Research and development expense as a share of revenue across four fiscal years, from SEC XBRL facts with reported and derived figures separated.",
     tags: ["Data note", "Technology", "SEC XBRL", "Public company"],
@@ -1234,6 +1343,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "ibm-r-and-d-share-fy2025",
     name: "IBM R&D Expense as Share of Revenue, FY2025",
     kind: "Data note",
+    domain: "Technology",
     summary:
       "IBM Research and development expense as a share of revenue across four fiscal years, from SEC XBRL facts with reported and derived figures separated.",
     tags: ["Data note", "Technology", "SEC XBRL", "Public company"],
@@ -1246,6 +1356,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "walmart-sga-share-fy2026",
     name: "Walmart SG&A Expense as Share of Revenue, FY2026",
     kind: "Data note",
+    domain: "Business operations",
     summary:
       "Walmart Selling, general and administrative expense as a share of revenue across four fiscal years, from SEC XBRL facts with reported and derived figures separated.",
     tags: ["Data note", "Business operations", "SEC XBRL", "Public company"],
@@ -1258,6 +1369,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "netflix-marketing-share-fy2025",
     name: "Netflix Marketing Expense as Share of Revenue, FY2025",
     kind: "Data note",
+    domain: "Business operations",
     summary:
       "Netflix Selling and marketing expense as a share of revenue across four fiscal years, from SEC XBRL facts with reported and derived figures separated.",
     tags: ["Data note", "Business operations", "SEC XBRL", "Public company"],
@@ -1270,6 +1382,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "oracle-r-and-d-share-fy2026",
     name: "Oracle R&D Expense as Share of Revenue, FY2026",
     kind: "Data note",
+    domain: "Technology",
     summary:
       "Oracle Research and development expense as a share of revenue across four fiscal years, from SEC XBRL facts with reported and derived figures separated.",
     tags: ["Data note", "Technology", "SEC XBRL", "Public company"],
@@ -1282,6 +1395,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-mktp-cd-idn",
     name: "GDP in Indonesia, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP in Indonesia from World Bank Open Data. Unit: trillion USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1294,6 +1408,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-mktp-cd-deu",
     name: "GDP in Germany, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP in Germany from World Bank Open Data. Unit: trillion USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1306,6 +1421,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-mktp-cd-kor",
     name: "GDP in Korea, Rep., Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP in Korea, Rep. from World Bank Open Data. Unit: trillion USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1318,6 +1434,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-mktp-cd-can",
     name: "GDP in Canada, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP in Canada from World Bank Open Data. Unit: trillion USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1330,6 +1447,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-mktp-cd-mex",
     name: "GDP in Mexico, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP in Mexico from World Bank Open Data. Unit: trillion USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1342,6 +1460,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-mktp-cd-zaf",
     name: "GDP in South Africa, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP in South Africa from World Bank Open Data. Unit: trillion USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1354,6 +1473,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-mktp-cd-nga",
     name: "GDP in Nigeria, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP in Nigeria from World Bank Open Data. Unit: trillion USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1366,6 +1486,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-mktp-cd-egy",
     name: "GDP in Egypt, Arab Rep., Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP in Egypt, Arab Rep. from World Bank Open Data. Unit: trillion USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1378,6 +1499,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-mktp-cd-tur",
     name: "GDP in Turkiye, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP in Turkiye from World Bank Open Data. Unit: trillion USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1390,6 +1512,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-mktp-cd-esp",
     name: "GDP in Spain, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP in Spain from World Bank Open Data. Unit: trillion USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1402,6 +1525,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-mktp-cd-ita",
     name: "GDP in Italy, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP in Italy from World Bank Open Data. Unit: trillion USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1414,6 +1538,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-mktp-cd-nld",
     name: "GDP in Netherlands, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP in Netherlands from World Bank Open Data. Unit: trillion USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1426,6 +1551,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-mktp-cd-sau",
     name: "GDP in Saudi Arabia, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP in Saudi Arabia from World Bank Open Data. Unit: trillion USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1438,6 +1564,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-mktp-cd-arg",
     name: "GDP in Argentina, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP in Argentina from World Bank Open Data. Unit: trillion USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1450,6 +1577,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-mktp-cd-tha",
     name: "GDP in Thailand, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP in Thailand from World Bank Open Data. Unit: trillion USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1462,6 +1590,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-mktp-cd-vnm",
     name: "GDP in Viet Nam, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP in Viet Nam from World Bank Open Data. Unit: trillion USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1474,6 +1603,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-mktp-cd-phl",
     name: "GDP in Philippines, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP in Philippines from World Bank Open Data. Unit: trillion USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1486,6 +1616,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-mktp-cd-mys",
     name: "GDP in Malaysia, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP in Malaysia from World Bank Open Data. Unit: trillion USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1498,6 +1629,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-mktp-cd-sgp",
     name: "GDP in Singapore, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP in Singapore from World Bank Open Data. Unit: trillion USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1510,6 +1642,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-mktp-cd-pol",
     name: "GDP in Poland, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP in Poland from World Bank Open Data. Unit: trillion USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1522,6 +1655,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-mktp-cd-swe",
     name: "GDP in Sweden, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP in Sweden from World Bank Open Data. Unit: trillion USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1534,6 +1668,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-mktp-cd-nor",
     name: "GDP in Norway, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP in Norway from World Bank Open Data. Unit: trillion USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1546,6 +1681,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-pcap-cd-jpn",
     name: "GDP per capita in Japan, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP per capita in Japan from World Bank Open Data. Unit: USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1558,6 +1694,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-pcap-cd-deu",
     name: "GDP per capita in Germany, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP per capita in Germany from World Bank Open Data. Unit: USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1570,6 +1707,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-pcap-cd-usa",
     name: "GDP per capita in United States, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP per capita in United States from World Bank Open Data. Unit: USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1582,6 +1720,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-pcap-cd-fra",
     name: "GDP per capita in France, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP per capita in France from World Bank Open Data. Unit: USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1594,6 +1733,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-pcap-cd-gbr",
     name: "GDP per capita in United Kingdom, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP per capita in United Kingdom from World Bank Open Data. Unit: USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1606,6 +1746,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-pcap-cd-bra",
     name: "GDP per capita in Brazil, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP per capita in Brazil from World Bank Open Data. Unit: USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1618,6 +1759,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-pcap-cd-chn",
     name: "GDP per capita in China, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP per capita in China from World Bank Open Data. Unit: USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1630,6 +1772,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-pcap-cd-ind",
     name: "GDP per capita in India, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP per capita in India from World Bank Open Data. Unit: USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1642,6 +1785,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-pcap-cd-kor",
     name: "GDP per capita in Korea, Rep., Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP per capita in Korea, Rep. from World Bank Open Data. Unit: USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1654,6 +1798,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-pcap-cd-aus",
     name: "GDP per capita in Australia, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP per capita in Australia from World Bank Open Data. Unit: USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1666,6 +1811,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-pcap-cd-can",
     name: "GDP per capita in Canada, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP per capita in Canada from World Bank Open Data. Unit: USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1678,6 +1824,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-pcap-cd-mex",
     name: "GDP per capita in Mexico, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP per capita in Mexico from World Bank Open Data. Unit: USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1690,6 +1837,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-pcap-cd-zaf",
     name: "GDP per capita in South Africa, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP per capita in South Africa from World Bank Open Data. Unit: USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1702,6 +1850,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-pcap-cd-nga",
     name: "GDP per capita in Nigeria, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP per capita in Nigeria from World Bank Open Data. Unit: USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1714,6 +1863,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-pcap-cd-egy",
     name: "GDP per capita in Egypt, Arab Rep., Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP per capita in Egypt, Arab Rep. from World Bank Open Data. Unit: USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1726,6 +1876,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-pcap-cd-tur",
     name: "GDP per capita in Turkiye, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP per capita in Turkiye from World Bank Open Data. Unit: USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1738,6 +1889,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-pcap-cd-esp",
     name: "GDP per capita in Spain, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP per capita in Spain from World Bank Open Data. Unit: USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1750,6 +1902,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-pcap-cd-ita",
     name: "GDP per capita in Italy, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP per capita in Italy from World Bank Open Data. Unit: USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1762,6 +1915,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-pcap-cd-nld",
     name: "GDP per capita in Netherlands, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP per capita in Netherlands from World Bank Open Data. Unit: USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1774,6 +1928,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-pcap-cd-sau",
     name: "GDP per capita in Saudi Arabia, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP per capita in Saudi Arabia from World Bank Open Data. Unit: USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1786,6 +1941,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-pcap-cd-arg",
     name: "GDP per capita in Argentina, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP per capita in Argentina from World Bank Open Data. Unit: USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1798,6 +1954,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-pcap-cd-tha",
     name: "GDP per capita in Thailand, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP per capita in Thailand from World Bank Open Data. Unit: USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1810,6 +1967,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-pcap-cd-vnm",
     name: "GDP per capita in Viet Nam, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP per capita in Viet Nam from World Bank Open Data. Unit: USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1822,6 +1980,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-pcap-cd-phl",
     name: "GDP per capita in Philippines, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP per capita in Philippines from World Bank Open Data. Unit: USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1834,6 +1993,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-pcap-cd-mys",
     name: "GDP per capita in Malaysia, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP per capita in Malaysia from World Bank Open Data. Unit: USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1846,6 +2006,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-pcap-cd-sgp",
     name: "GDP per capita in Singapore, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP per capita in Singapore from World Bank Open Data. Unit: USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1858,6 +2019,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-pcap-cd-pol",
     name: "GDP per capita in Poland, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP per capita in Poland from World Bank Open Data. Unit: USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1870,6 +2032,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-pcap-cd-swe",
     name: "GDP per capita in Sweden, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP per capita in Sweden from World Bank Open Data. Unit: USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1882,6 +2045,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-ny-gdp-pcap-cd-nor",
     name: "GDP per capita in Norway, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "GDP per capita in Norway from World Bank Open Data. Unit: USD.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1894,6 +2058,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-pop-totl-idn",
     name: "Population in Indonesia, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Population in Indonesia from World Bank Open Data. Unit: million people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1906,6 +2071,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-pop-totl-jpn",
     name: "Population in Japan, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Population in Japan from World Bank Open Data. Unit: million people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1918,6 +2084,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-pop-totl-usa",
     name: "Population in United States, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Population in United States from World Bank Open Data. Unit: million people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1930,6 +2097,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-pop-totl-fra",
     name: "Population in France, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Population in France from World Bank Open Data. Unit: million people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1942,6 +2110,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-pop-totl-gbr",
     name: "Population in United Kingdom, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Population in United Kingdom from World Bank Open Data. Unit: million people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1954,6 +2123,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-pop-totl-bra",
     name: "Population in Brazil, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Population in Brazil from World Bank Open Data. Unit: million people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1966,6 +2136,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-pop-totl-chn",
     name: "Population in China, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Population in China from World Bank Open Data. Unit: million people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1978,6 +2149,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-pop-totl-ind",
     name: "Population in India, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Population in India from World Bank Open Data. Unit: million people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -1990,6 +2162,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-pop-totl-kor",
     name: "Population in Korea, Rep., Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Population in Korea, Rep. from World Bank Open Data. Unit: million people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2002,6 +2175,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-pop-totl-aus",
     name: "Population in Australia, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Population in Australia from World Bank Open Data. Unit: million people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2014,6 +2188,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-pop-totl-can",
     name: "Population in Canada, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Population in Canada from World Bank Open Data. Unit: million people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2026,6 +2201,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-pop-totl-mex",
     name: "Population in Mexico, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Population in Mexico from World Bank Open Data. Unit: million people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2038,6 +2214,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-pop-totl-zaf",
     name: "Population in South Africa, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Population in South Africa from World Bank Open Data. Unit: million people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2050,6 +2227,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-pop-totl-nga",
     name: "Population in Nigeria, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Population in Nigeria from World Bank Open Data. Unit: million people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2062,6 +2240,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-pop-totl-egy",
     name: "Population in Egypt, Arab Rep., Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Population in Egypt, Arab Rep. from World Bank Open Data. Unit: million people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2074,6 +2253,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-pop-totl-tur",
     name: "Population in Turkiye, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Population in Turkiye from World Bank Open Data. Unit: million people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2086,6 +2266,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-pop-totl-esp",
     name: "Population in Spain, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Population in Spain from World Bank Open Data. Unit: million people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2098,6 +2279,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-pop-totl-ita",
     name: "Population in Italy, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Population in Italy from World Bank Open Data. Unit: million people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2110,6 +2292,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-pop-totl-nld",
     name: "Population in Netherlands, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Population in Netherlands from World Bank Open Data. Unit: million people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2122,6 +2305,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-pop-totl-sau",
     name: "Population in Saudi Arabia, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Population in Saudi Arabia from World Bank Open Data. Unit: million people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2134,6 +2318,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-pop-totl-arg",
     name: "Population in Argentina, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Population in Argentina from World Bank Open Data. Unit: million people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2146,6 +2331,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-pop-totl-tha",
     name: "Population in Thailand, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Population in Thailand from World Bank Open Data. Unit: million people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2158,6 +2344,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-pop-totl-vnm",
     name: "Population in Viet Nam, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Population in Viet Nam from World Bank Open Data. Unit: million people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2170,6 +2357,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-pop-totl-phl",
     name: "Population in Philippines, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Population in Philippines from World Bank Open Data. Unit: million people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2182,6 +2370,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-pop-totl-mys",
     name: "Population in Malaysia, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Population in Malaysia from World Bank Open Data. Unit: million people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2194,6 +2383,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-pop-totl-sgp",
     name: "Population in Singapore, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Population in Singapore from World Bank Open Data. Unit: million people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2206,6 +2396,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-pop-totl-pol",
     name: "Population in Poland, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Population in Poland from World Bank Open Data. Unit: million people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2218,6 +2409,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-pop-totl-swe",
     name: "Population in Sweden, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Population in Sweden from World Bank Open Data. Unit: million people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2230,6 +2422,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-pop-totl-nor",
     name: "Population in Norway, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Population in Norway from World Bank Open Data. Unit: million people.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2242,6 +2435,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-dyn-le00-in-idn",
     name: "Life expectancy in Indonesia, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Life expectancy in Indonesia from World Bank Open Data. Unit: years.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2254,6 +2448,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-dyn-le00-in-deu",
     name: "Life expectancy in Germany, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Life expectancy in Germany from World Bank Open Data. Unit: years.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2266,6 +2461,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-dyn-le00-in-usa",
     name: "Life expectancy in United States, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Life expectancy in United States from World Bank Open Data. Unit: years.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2278,6 +2474,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-dyn-le00-in-fra",
     name: "Life expectancy in France, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Life expectancy in France from World Bank Open Data. Unit: years.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2290,6 +2487,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-dyn-le00-in-gbr",
     name: "Life expectancy in United Kingdom, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Life expectancy in United Kingdom from World Bank Open Data. Unit: years.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2302,6 +2500,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-dyn-le00-in-chn",
     name: "Life expectancy in China, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Life expectancy in China from World Bank Open Data. Unit: years.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2314,6 +2513,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-dyn-le00-in-ind",
     name: "Life expectancy in India, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Life expectancy in India from World Bank Open Data. Unit: years.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2326,6 +2526,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-dyn-le00-in-kor",
     name: "Life expectancy in Korea, Rep., Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Life expectancy in Korea, Rep. from World Bank Open Data. Unit: years.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2338,6 +2539,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-dyn-le00-in-aus",
     name: "Life expectancy in Australia, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Life expectancy in Australia from World Bank Open Data. Unit: years.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2350,6 +2552,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-dyn-le00-in-can",
     name: "Life expectancy in Canada, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Life expectancy in Canada from World Bank Open Data. Unit: years.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2362,6 +2565,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-dyn-le00-in-mex",
     name: "Life expectancy in Mexico, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Life expectancy in Mexico from World Bank Open Data. Unit: years.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2374,6 +2578,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-dyn-le00-in-zaf",
     name: "Life expectancy in South Africa, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Life expectancy in South Africa from World Bank Open Data. Unit: years.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2386,6 +2591,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-dyn-le00-in-nga",
     name: "Life expectancy in Nigeria, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Life expectancy in Nigeria from World Bank Open Data. Unit: years.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2398,6 +2604,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-dyn-le00-in-egy",
     name: "Life expectancy in Egypt, Arab Rep., Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Life expectancy in Egypt, Arab Rep. from World Bank Open Data. Unit: years.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2410,6 +2617,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-dyn-le00-in-tur",
     name: "Life expectancy in Turkiye, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Life expectancy in Turkiye from World Bank Open Data. Unit: years.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2422,6 +2630,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-dyn-le00-in-esp",
     name: "Life expectancy in Spain, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Life expectancy in Spain from World Bank Open Data. Unit: years.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2434,6 +2643,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-dyn-le00-in-ita",
     name: "Life expectancy in Italy, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Life expectancy in Italy from World Bank Open Data. Unit: years.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2446,6 +2656,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-dyn-le00-in-nld",
     name: "Life expectancy in Netherlands, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Life expectancy in Netherlands from World Bank Open Data. Unit: years.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2458,6 +2669,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-dyn-le00-in-sau",
     name: "Life expectancy in Saudi Arabia, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Life expectancy in Saudi Arabia from World Bank Open Data. Unit: years.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2470,6 +2682,7 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "r2-sp-dyn-le00-in-arg",
     name: "Life expectancy in Argentina, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
       "Life expectancy in Argentina from World Bank Open Data. Unit: years.",
     tags: ["Data note", "World Bank Open Data", "Primary source"],
@@ -2479,16 +2692,1303 @@ export const analyticsWork: AnalyticsWork[] = [
     sourceUrl: "https://api.worldbank.org/v2/country/ARG/indicator/SP.DYN.LE00.IN?format=json",
   },
   {
-    slug: "apple-marketing-spend-fy2026",
-    name: "Apple Marketing Spend as Share of Revenue, FY2023 to FY2026",
+    slug: "r3-ny-gdp-mktp-cd-che",
+    name: "GDP in Switzerland, Latest Observations",
     kind: "Data note",
+    domain: "Macroeconomics",
     summary:
-      "Selling and marketing expense as a share of revenue, using Apple SEC XBRL facts for four fiscal years.",
-    tags: ["Data note", "Marketing", "SEC XBRL", "Public company"],
-    href: "/data-analytics/notes/apple-marketing-spend-fy2026",
-    year: "2026",
-    dataset: "Apple SEC XBRL company facts, FY2023 to FY2026",
-    sourceUrl: "https://data.sec.gov/api/xbrl/companyconcept/CIK0000320193/us-gaap/SellingAndMarketingExpense.json",
+      "GDP in Switzerland from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-mktp-cd-che",
+    year: "2025",
+    dataset: "GDP in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/CHE/indicator/NY.GDP.MKTP.CD?format=json",
   },
-
+  {
+    slug: "r3-ny-gdp-mktp-cd-aut",
+    name: "GDP in Austria, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP in Austria from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-mktp-cd-aut",
+    year: "2025",
+    dataset: "GDP in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/AUT/indicator/NY.GDP.MKTP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-mktp-cd-bel",
+    name: "GDP in Belgium, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP in Belgium from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-mktp-cd-bel",
+    year: "2025",
+    dataset: "GDP in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/BEL/indicator/NY.GDP.MKTP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-mktp-cd-dnk",
+    name: "GDP in Denmark, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP in Denmark from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-mktp-cd-dnk",
+    year: "2025",
+    dataset: "GDP in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/DNK/indicator/NY.GDP.MKTP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-mktp-cd-fin",
+    name: "GDP in Finland, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP in Finland from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-mktp-cd-fin",
+    year: "2025",
+    dataset: "GDP in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/FIN/indicator/NY.GDP.MKTP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-mktp-cd-irl",
+    name: "GDP in Ireland, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP in Ireland from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-mktp-cd-irl",
+    year: "2025",
+    dataset: "GDP in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/IRL/indicator/NY.GDP.MKTP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-mktp-cd-isr",
+    name: "GDP in Israel, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP in Israel from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-mktp-cd-isr",
+    year: "2025",
+    dataset: "GDP in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/ISR/indicator/NY.GDP.MKTP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-mktp-cd-mar",
+    name: "GDP in Morocco, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP in Morocco from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-mktp-cd-mar",
+    year: "2025",
+    dataset: "GDP in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/MAR/indicator/NY.GDP.MKTP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-mktp-cd-pak",
+    name: "GDP in Pakistan, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP in Pakistan from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-mktp-cd-pak",
+    year: "2025",
+    dataset: "GDP in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/PAK/indicator/NY.GDP.MKTP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-mktp-cd-bgd",
+    name: "GDP in Bangladesh, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP in Bangladesh from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-mktp-cd-bgd",
+    year: "2025",
+    dataset: "GDP in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/BGD/indicator/NY.GDP.MKTP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-mktp-cd-lka",
+    name: "GDP in Sri Lanka, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP in Sri Lanka from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-mktp-cd-lka",
+    year: "2025",
+    dataset: "GDP in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/LKA/indicator/NY.GDP.MKTP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-mktp-cd-uga",
+    name: "GDP in Uganda, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP in Uganda from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-mktp-cd-uga",
+    year: "2025",
+    dataset: "GDP in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/UGA/indicator/NY.GDP.MKTP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-mktp-cd-ken",
+    name: "GDP in Kenya, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP in Kenya from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-mktp-cd-ken",
+    year: "2025",
+    dataset: "GDP in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/KEN/indicator/NY.GDP.MKTP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-mktp-cd-gha",
+    name: "GDP in Ghana, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP in Ghana from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-mktp-cd-gha",
+    year: "2025",
+    dataset: "GDP in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/GHA/indicator/NY.GDP.MKTP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-mktp-cd-tza",
+    name: "GDP in Tanzania, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP in Tanzania from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-mktp-cd-tza",
+    year: "2025",
+    dataset: "GDP in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/TZA/indicator/NY.GDP.MKTP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-mktp-cd-per",
+    name: "GDP in Peru, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP in Peru from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-mktp-cd-per",
+    year: "2025",
+    dataset: "GDP in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/PER/indicator/NY.GDP.MKTP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-mktp-cd-col",
+    name: "GDP in Colombia, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP in Colombia from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-mktp-cd-col",
+    year: "2025",
+    dataset: "GDP in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/COL/indicator/NY.GDP.MKTP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-mktp-cd-chl",
+    name: "GDP in Chile, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP in Chile from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-mktp-cd-chl",
+    year: "2025",
+    dataset: "GDP in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/CHL/indicator/NY.GDP.MKTP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-pcap-cd-che",
+    name: "GDP per capita in Switzerland, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP per capita in Switzerland from World Bank Open Data. Unit: USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-pcap-cd-che",
+    year: "2025",
+    dataset: "GDP per capita in USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/CHE/indicator/NY.GDP.PCAP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-pcap-cd-aut",
+    name: "GDP per capita in Austria, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP per capita in Austria from World Bank Open Data. Unit: USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-pcap-cd-aut",
+    year: "2025",
+    dataset: "GDP per capita in USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/AUT/indicator/NY.GDP.PCAP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-pcap-cd-bel",
+    name: "GDP per capita in Belgium, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP per capita in Belgium from World Bank Open Data. Unit: USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-pcap-cd-bel",
+    year: "2025",
+    dataset: "GDP per capita in USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/BEL/indicator/NY.GDP.PCAP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-pcap-cd-dnk",
+    name: "GDP per capita in Denmark, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP per capita in Denmark from World Bank Open Data. Unit: USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-pcap-cd-dnk",
+    year: "2025",
+    dataset: "GDP per capita in USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/DNK/indicator/NY.GDP.PCAP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-pcap-cd-fin",
+    name: "GDP per capita in Finland, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP per capita in Finland from World Bank Open Data. Unit: USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-pcap-cd-fin",
+    year: "2025",
+    dataset: "GDP per capita in USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/FIN/indicator/NY.GDP.PCAP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-pcap-cd-isr",
+    name: "GDP per capita in Israel, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP per capita in Israel from World Bank Open Data. Unit: USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-pcap-cd-isr",
+    year: "2025",
+    dataset: "GDP per capita in USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/ISR/indicator/NY.GDP.PCAP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-pcap-cd-mar",
+    name: "GDP per capita in Morocco, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP per capita in Morocco from World Bank Open Data. Unit: USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-pcap-cd-mar",
+    year: "2025",
+    dataset: "GDP per capita in USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/MAR/indicator/NY.GDP.PCAP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-pcap-cd-pak",
+    name: "GDP per capita in Pakistan, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP per capita in Pakistan from World Bank Open Data. Unit: USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-pcap-cd-pak",
+    year: "2025",
+    dataset: "GDP per capita in USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/PAK/indicator/NY.GDP.PCAP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-pcap-cd-bgd",
+    name: "GDP per capita in Bangladesh, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP per capita in Bangladesh from World Bank Open Data. Unit: USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-pcap-cd-bgd",
+    year: "2025",
+    dataset: "GDP per capita in USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/BGD/indicator/NY.GDP.PCAP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-pcap-cd-lka",
+    name: "GDP per capita in Sri Lanka, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP per capita in Sri Lanka from World Bank Open Data. Unit: USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-pcap-cd-lka",
+    year: "2025",
+    dataset: "GDP per capita in USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/LKA/indicator/NY.GDP.PCAP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-pcap-cd-uga",
+    name: "GDP per capita in Uganda, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP per capita in Uganda from World Bank Open Data. Unit: USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-pcap-cd-uga",
+    year: "2025",
+    dataset: "GDP per capita in USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/UGA/indicator/NY.GDP.PCAP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-pcap-cd-ken",
+    name: "GDP per capita in Kenya, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP per capita in Kenya from World Bank Open Data. Unit: USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-pcap-cd-ken",
+    year: "2025",
+    dataset: "GDP per capita in USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/KEN/indicator/NY.GDP.PCAP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-pcap-cd-gha",
+    name: "GDP per capita in Ghana, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP per capita in Ghana from World Bank Open Data. Unit: USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-pcap-cd-gha",
+    year: "2025",
+    dataset: "GDP per capita in USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/GHA/indicator/NY.GDP.PCAP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-pcap-cd-tza",
+    name: "GDP per capita in Tanzania, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP per capita in Tanzania from World Bank Open Data. Unit: USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-pcap-cd-tza",
+    year: "2025",
+    dataset: "GDP per capita in USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/TZA/indicator/NY.GDP.PCAP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-pcap-cd-per",
+    name: "GDP per capita in Peru, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP per capita in Peru from World Bank Open Data. Unit: USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-pcap-cd-per",
+    year: "2025",
+    dataset: "GDP per capita in USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/PER/indicator/NY.GDP.PCAP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-pcap-cd-col",
+    name: "GDP per capita in Colombia, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP per capita in Colombia from World Bank Open Data. Unit: USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-pcap-cd-col",
+    year: "2025",
+    dataset: "GDP per capita in USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/COL/indicator/NY.GDP.PCAP.CD?format=json",
+  },
+  {
+    slug: "r3-ny-gdp-pcap-cd-chl",
+    name: "GDP per capita in Chile, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "GDP per capita in Chile from World Bank Open Data. Unit: USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ny-gdp-pcap-cd-chl",
+    year: "2025",
+    dataset: "GDP per capita in USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/CHL/indicator/NY.GDP.PCAP.CD?format=json",
+  },
+  {
+    slug: "r3-sp-pop-totl-che",
+    name: "Population in Switzerland, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Population in Switzerland from World Bank Open Data. Unit: million people.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-pop-totl-che",
+    year: "2025",
+    dataset: "Population in million people",
+    sourceUrl: "https://api.worldbank.org/v2/country/CHE/indicator/SP.POP.TOTL?format=json",
+  },
+  {
+    slug: "r3-sp-pop-totl-aut",
+    name: "Population in Austria, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Population in Austria from World Bank Open Data. Unit: million people.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-pop-totl-aut",
+    year: "2025",
+    dataset: "Population in million people",
+    sourceUrl: "https://api.worldbank.org/v2/country/AUT/indicator/SP.POP.TOTL?format=json",
+  },
+  {
+    slug: "r3-sp-pop-totl-bel",
+    name: "Population in Belgium, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Population in Belgium from World Bank Open Data. Unit: million people.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-pop-totl-bel",
+    year: "2025",
+    dataset: "Population in million people",
+    sourceUrl: "https://api.worldbank.org/v2/country/BEL/indicator/SP.POP.TOTL?format=json",
+  },
+  {
+    slug: "r3-sp-pop-totl-dnk",
+    name: "Population in Denmark, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Population in Denmark from World Bank Open Data. Unit: million people.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-pop-totl-dnk",
+    year: "2025",
+    dataset: "Population in million people",
+    sourceUrl: "https://api.worldbank.org/v2/country/DNK/indicator/SP.POP.TOTL?format=json",
+  },
+  {
+    slug: "r3-sp-pop-totl-fin",
+    name: "Population in Finland, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Population in Finland from World Bank Open Data. Unit: million people.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-pop-totl-fin",
+    year: "2025",
+    dataset: "Population in million people",
+    sourceUrl: "https://api.worldbank.org/v2/country/FIN/indicator/SP.POP.TOTL?format=json",
+  },
+  {
+    slug: "r3-sp-pop-totl-irl",
+    name: "Population in Ireland, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Population in Ireland from World Bank Open Data. Unit: million people.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-pop-totl-irl",
+    year: "2025",
+    dataset: "Population in million people",
+    sourceUrl: "https://api.worldbank.org/v2/country/IRL/indicator/SP.POP.TOTL?format=json",
+  },
+  {
+    slug: "r3-sp-pop-totl-isr",
+    name: "Population in Israel, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Population in Israel from World Bank Open Data. Unit: million people.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-pop-totl-isr",
+    year: "2025",
+    dataset: "Population in million people",
+    sourceUrl: "https://api.worldbank.org/v2/country/ISR/indicator/SP.POP.TOTL?format=json",
+  },
+  {
+    slug: "r3-sp-pop-totl-mar",
+    name: "Population in Morocco, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Population in Morocco from World Bank Open Data. Unit: million people.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-pop-totl-mar",
+    year: "2025",
+    dataset: "Population in million people",
+    sourceUrl: "https://api.worldbank.org/v2/country/MAR/indicator/SP.POP.TOTL?format=json",
+  },
+  {
+    slug: "r3-sp-pop-totl-pak",
+    name: "Population in Pakistan, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Population in Pakistan from World Bank Open Data. Unit: million people.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-pop-totl-pak",
+    year: "2025",
+    dataset: "Population in million people",
+    sourceUrl: "https://api.worldbank.org/v2/country/PAK/indicator/SP.POP.TOTL?format=json",
+  },
+  {
+    slug: "r3-sp-pop-totl-bgd",
+    name: "Population in Bangladesh, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Population in Bangladesh from World Bank Open Data. Unit: million people.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-pop-totl-bgd",
+    year: "2025",
+    dataset: "Population in million people",
+    sourceUrl: "https://api.worldbank.org/v2/country/BGD/indicator/SP.POP.TOTL?format=json",
+  },
+  {
+    slug: "r3-sp-pop-totl-lka",
+    name: "Population in Sri Lanka, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Population in Sri Lanka from World Bank Open Data. Unit: million people.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-pop-totl-lka",
+    year: "2025",
+    dataset: "Population in million people",
+    sourceUrl: "https://api.worldbank.org/v2/country/LKA/indicator/SP.POP.TOTL?format=json",
+  },
+  {
+    slug: "r3-sp-pop-totl-uga",
+    name: "Population in Uganda, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Population in Uganda from World Bank Open Data. Unit: million people.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-pop-totl-uga",
+    year: "2025",
+    dataset: "Population in million people",
+    sourceUrl: "https://api.worldbank.org/v2/country/UGA/indicator/SP.POP.TOTL?format=json",
+  },
+  {
+    slug: "r3-sp-pop-totl-ken",
+    name: "Population in Kenya, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Population in Kenya from World Bank Open Data. Unit: million people.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-pop-totl-ken",
+    year: "2025",
+    dataset: "Population in million people",
+    sourceUrl: "https://api.worldbank.org/v2/country/KEN/indicator/SP.POP.TOTL?format=json",
+  },
+  {
+    slug: "r3-sp-pop-totl-gha",
+    name: "Population in Ghana, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Population in Ghana from World Bank Open Data. Unit: million people.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-pop-totl-gha",
+    year: "2025",
+    dataset: "Population in million people",
+    sourceUrl: "https://api.worldbank.org/v2/country/GHA/indicator/SP.POP.TOTL?format=json",
+  },
+  {
+    slug: "r3-sp-pop-totl-tza",
+    name: "Population in Tanzania, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Population in Tanzania from World Bank Open Data. Unit: million people.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-pop-totl-tza",
+    year: "2025",
+    dataset: "Population in million people",
+    sourceUrl: "https://api.worldbank.org/v2/country/TZA/indicator/SP.POP.TOTL?format=json",
+  },
+  {
+    slug: "r3-sp-pop-totl-per",
+    name: "Population in Peru, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Population in Peru from World Bank Open Data. Unit: million people.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-pop-totl-per",
+    year: "2025",
+    dataset: "Population in million people",
+    sourceUrl: "https://api.worldbank.org/v2/country/PER/indicator/SP.POP.TOTL?format=json",
+  },
+  {
+    slug: "r3-sp-pop-totl-col",
+    name: "Population in Colombia, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Population in Colombia from World Bank Open Data. Unit: million people.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-pop-totl-col",
+    year: "2025",
+    dataset: "Population in million people",
+    sourceUrl: "https://api.worldbank.org/v2/country/COL/indicator/SP.POP.TOTL?format=json",
+  },
+  {
+    slug: "r3-sp-pop-totl-chl",
+    name: "Population in Chile, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Population in Chile from World Bank Open Data. Unit: million people.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-pop-totl-chl",
+    year: "2025",
+    dataset: "Population in million people",
+    sourceUrl: "https://api.worldbank.org/v2/country/CHL/indicator/SP.POP.TOTL?format=json",
+  },
+  {
+    slug: "r3-sp-dyn-le00-in-tha",
+    name: "Life expectancy in Thailand, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Life expectancy in Thailand from World Bank Open Data. Unit: years.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-dyn-le00-in-tha",
+    year: "2025",
+    dataset: "Life expectancy in years",
+    sourceUrl: "https://api.worldbank.org/v2/country/THA/indicator/SP.DYN.LE00.IN?format=json",
+  },
+  {
+    slug: "r3-sp-dyn-le00-in-vnm",
+    name: "Life expectancy in Viet Nam, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Life expectancy in Viet Nam from World Bank Open Data. Unit: years.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-dyn-le00-in-vnm",
+    year: "2025",
+    dataset: "Life expectancy in years",
+    sourceUrl: "https://api.worldbank.org/v2/country/VNM/indicator/SP.DYN.LE00.IN?format=json",
+  },
+  {
+    slug: "r3-sp-dyn-le00-in-phl",
+    name: "Life expectancy in Philippines, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Life expectancy in Philippines from World Bank Open Data. Unit: years.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-dyn-le00-in-phl",
+    year: "2025",
+    dataset: "Life expectancy in years",
+    sourceUrl: "https://api.worldbank.org/v2/country/PHL/indicator/SP.DYN.LE00.IN?format=json",
+  },
+  {
+    slug: "r3-sp-dyn-le00-in-mys",
+    name: "Life expectancy in Malaysia, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Life expectancy in Malaysia from World Bank Open Data. Unit: years.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-dyn-le00-in-mys",
+    year: "2025",
+    dataset: "Life expectancy in years",
+    sourceUrl: "https://api.worldbank.org/v2/country/MYS/indicator/SP.DYN.LE00.IN?format=json",
+  },
+  {
+    slug: "r3-sp-dyn-le00-in-sgp",
+    name: "Life expectancy in Singapore, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Life expectancy in Singapore from World Bank Open Data. Unit: years.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-dyn-le00-in-sgp",
+    year: "2025",
+    dataset: "Life expectancy in years",
+    sourceUrl: "https://api.worldbank.org/v2/country/SGP/indicator/SP.DYN.LE00.IN?format=json",
+  },
+  {
+    slug: "r3-sp-dyn-le00-in-pol",
+    name: "Life expectancy in Poland, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Life expectancy in Poland from World Bank Open Data. Unit: years.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-dyn-le00-in-pol",
+    year: "2025",
+    dataset: "Life expectancy in years",
+    sourceUrl: "https://api.worldbank.org/v2/country/POL/indicator/SP.DYN.LE00.IN?format=json",
+  },
+  {
+    slug: "r3-sp-dyn-le00-in-swe",
+    name: "Life expectancy in Sweden, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Life expectancy in Sweden from World Bank Open Data. Unit: years.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-dyn-le00-in-swe",
+    year: "2025",
+    dataset: "Life expectancy in years",
+    sourceUrl: "https://api.worldbank.org/v2/country/SWE/indicator/SP.DYN.LE00.IN?format=json",
+  },
+  {
+    slug: "r3-sp-dyn-le00-in-nor",
+    name: "Life expectancy in Norway, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Life expectancy in Norway from World Bank Open Data. Unit: years.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-dyn-le00-in-nor",
+    year: "2025",
+    dataset: "Life expectancy in years",
+    sourceUrl: "https://api.worldbank.org/v2/country/NOR/indicator/SP.DYN.LE00.IN?format=json",
+  },
+  {
+    slug: "r3-sp-dyn-le00-in-che",
+    name: "Life expectancy in Switzerland, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Life expectancy in Switzerland from World Bank Open Data. Unit: years.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-dyn-le00-in-che",
+    year: "2025",
+    dataset: "Life expectancy in years",
+    sourceUrl: "https://api.worldbank.org/v2/country/CHE/indicator/SP.DYN.LE00.IN?format=json",
+  },
+  {
+    slug: "r3-sp-dyn-le00-in-aut",
+    name: "Life expectancy in Austria, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Life expectancy in Austria from World Bank Open Data. Unit: years.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-dyn-le00-in-aut",
+    year: "2025",
+    dataset: "Life expectancy in years",
+    sourceUrl: "https://api.worldbank.org/v2/country/AUT/indicator/SP.DYN.LE00.IN?format=json",
+  },
+  {
+    slug: "r3-sp-dyn-le00-in-bel",
+    name: "Life expectancy in Belgium, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Life expectancy in Belgium from World Bank Open Data. Unit: years.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-dyn-le00-in-bel",
+    year: "2025",
+    dataset: "Life expectancy in years",
+    sourceUrl: "https://api.worldbank.org/v2/country/BEL/indicator/SP.DYN.LE00.IN?format=json",
+  },
+  {
+    slug: "r3-sp-dyn-le00-in-dnk",
+    name: "Life expectancy in Denmark, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Life expectancy in Denmark from World Bank Open Data. Unit: years.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-dyn-le00-in-dnk",
+    year: "2025",
+    dataset: "Life expectancy in years",
+    sourceUrl: "https://api.worldbank.org/v2/country/DNK/indicator/SP.DYN.LE00.IN?format=json",
+  },
+  {
+    slug: "r3-sp-dyn-le00-in-fin",
+    name: "Life expectancy in Finland, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Life expectancy in Finland from World Bank Open Data. Unit: years.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-dyn-le00-in-fin",
+    year: "2025",
+    dataset: "Life expectancy in years",
+    sourceUrl: "https://api.worldbank.org/v2/country/FIN/indicator/SP.DYN.LE00.IN?format=json",
+  },
+  {
+    slug: "r3-sp-dyn-le00-in-irl",
+    name: "Life expectancy in Ireland, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Life expectancy in Ireland from World Bank Open Data. Unit: years.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-dyn-le00-in-irl",
+    year: "2025",
+    dataset: "Life expectancy in years",
+    sourceUrl: "https://api.worldbank.org/v2/country/IRL/indicator/SP.DYN.LE00.IN?format=json",
+  },
+  {
+    slug: "r3-sp-dyn-le00-in-isr",
+    name: "Life expectancy in Israel, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Life expectancy in Israel from World Bank Open Data. Unit: years.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-dyn-le00-in-isr",
+    year: "2025",
+    dataset: "Life expectancy in years",
+    sourceUrl: "https://api.worldbank.org/v2/country/ISR/indicator/SP.DYN.LE00.IN?format=json",
+  },
+  {
+    slug: "r3-sp-dyn-le00-in-mar",
+    name: "Life expectancy in Morocco, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Life expectancy in Morocco from World Bank Open Data. Unit: years.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-dyn-le00-in-mar",
+    year: "2025",
+    dataset: "Life expectancy in years",
+    sourceUrl: "https://api.worldbank.org/v2/country/MAR/indicator/SP.DYN.LE00.IN?format=json",
+  },
+  {
+    slug: "r3-sp-dyn-le00-in-pak",
+    name: "Life expectancy in Pakistan, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Life expectancy in Pakistan from World Bank Open Data. Unit: years.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-dyn-le00-in-pak",
+    year: "2025",
+    dataset: "Life expectancy in years",
+    sourceUrl: "https://api.worldbank.org/v2/country/PAK/indicator/SP.DYN.LE00.IN?format=json",
+  },
+  {
+    slug: "r3-sp-dyn-le00-in-bgd",
+    name: "Life expectancy in Bangladesh, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Life expectancy in Bangladesh from World Bank Open Data. Unit: years.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-dyn-le00-in-bgd",
+    year: "2025",
+    dataset: "Life expectancy in years",
+    sourceUrl: "https://api.worldbank.org/v2/country/BGD/indicator/SP.DYN.LE00.IN?format=json",
+  },
+  {
+    slug: "r3-sp-dyn-le00-in-lka",
+    name: "Life expectancy in Sri Lanka, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Life expectancy in Sri Lanka from World Bank Open Data. Unit: years.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-dyn-le00-in-lka",
+    year: "2025",
+    dataset: "Life expectancy in years",
+    sourceUrl: "https://api.worldbank.org/v2/country/LKA/indicator/SP.DYN.LE00.IN?format=json",
+  },
+  {
+    slug: "r3-sp-dyn-le00-in-uga",
+    name: "Life expectancy in Uganda, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Life expectancy in Uganda from World Bank Open Data. Unit: years.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-dyn-le00-in-uga",
+    year: "2025",
+    dataset: "Life expectancy in years",
+    sourceUrl: "https://api.worldbank.org/v2/country/UGA/indicator/SP.DYN.LE00.IN?format=json",
+  },
+  {
+    slug: "r3-sp-dyn-le00-in-ken",
+    name: "Life expectancy in Kenya, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Life expectancy in Kenya from World Bank Open Data. Unit: years.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-dyn-le00-in-ken",
+    year: "2025",
+    dataset: "Life expectancy in years",
+    sourceUrl: "https://api.worldbank.org/v2/country/KEN/indicator/SP.DYN.LE00.IN?format=json",
+  },
+  {
+    slug: "r3-sp-dyn-le00-in-gha",
+    name: "Life expectancy in Ghana, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Life expectancy in Ghana from World Bank Open Data. Unit: years.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-dyn-le00-in-gha",
+    year: "2025",
+    dataset: "Life expectancy in years",
+    sourceUrl: "https://api.worldbank.org/v2/country/GHA/indicator/SP.DYN.LE00.IN?format=json",
+  },
+  {
+    slug: "r3-sp-dyn-le00-in-tza",
+    name: "Life expectancy in Tanzania, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Life expectancy in Tanzania from World Bank Open Data. Unit: years.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-dyn-le00-in-tza",
+    year: "2025",
+    dataset: "Life expectancy in years",
+    sourceUrl: "https://api.worldbank.org/v2/country/TZA/indicator/SP.DYN.LE00.IN?format=json",
+  },
+  {
+    slug: "r3-sp-dyn-le00-in-per",
+    name: "Life expectancy in Peru, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Life expectancy in Peru from World Bank Open Data. Unit: years.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-dyn-le00-in-per",
+    year: "2025",
+    dataset: "Life expectancy in years",
+    sourceUrl: "https://api.worldbank.org/v2/country/PER/indicator/SP.DYN.LE00.IN?format=json",
+  },
+  {
+    slug: "r3-sp-dyn-le00-in-col",
+    name: "Life expectancy in Colombia, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Life expectancy in Colombia from World Bank Open Data. Unit: years.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-dyn-le00-in-col",
+    year: "2025",
+    dataset: "Life expectancy in years",
+    sourceUrl: "https://api.worldbank.org/v2/country/COL/indicator/SP.DYN.LE00.IN?format=json",
+  },
+  {
+    slug: "r3-sp-dyn-le00-in-chl",
+    name: "Life expectancy in Chile, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Life expectancy in Chile from World Bank Open Data. Unit: years.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-sp-dyn-le00-in-chl",
+    year: "2025",
+    dataset: "Life expectancy in years",
+    sourceUrl: "https://api.worldbank.org/v2/country/CHL/indicator/SP.DYN.LE00.IN?format=json",
+  },
+  {
+    slug: "r3-ne-exp-gnfs-cd-idn",
+    name: "Exports in Indonesia, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Exports in Indonesia from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ne-exp-gnfs-cd-idn",
+    year: "2025",
+    dataset: "Exports in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/IDN/indicator/NE.EXP.GNFS.CD?format=json",
+  },
+  {
+    slug: "r3-ne-exp-gnfs-cd-fra",
+    name: "Exports in France, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Exports in France from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ne-exp-gnfs-cd-fra",
+    year: "2025",
+    dataset: "Exports in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/FRA/indicator/NE.EXP.GNFS.CD?format=json",
+  },
+  {
+    slug: "r3-ne-exp-gnfs-cd-kor",
+    name: "Exports in Korea, Rep., Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Exports in Korea, Rep. from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ne-exp-gnfs-cd-kor",
+    year: "2025",
+    dataset: "Exports in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/KOR/indicator/NE.EXP.GNFS.CD?format=json",
+  },
+  {
+    slug: "r3-ne-exp-gnfs-cd-aus",
+    name: "Exports in Australia, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Exports in Australia from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ne-exp-gnfs-cd-aus",
+    year: "2025",
+    dataset: "Exports in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/AUS/indicator/NE.EXP.GNFS.CD?format=json",
+  },
+  {
+    slug: "r3-ne-exp-gnfs-cd-can",
+    name: "Exports in Canada, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Exports in Canada from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ne-exp-gnfs-cd-can",
+    year: "2025",
+    dataset: "Exports in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/CAN/indicator/NE.EXP.GNFS.CD?format=json",
+  },
+  {
+    slug: "r3-ne-exp-gnfs-cd-mex",
+    name: "Exports in Mexico, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Exports in Mexico from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ne-exp-gnfs-cd-mex",
+    year: "2025",
+    dataset: "Exports in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/MEX/indicator/NE.EXP.GNFS.CD?format=json",
+  },
+  {
+    slug: "r3-ne-exp-gnfs-cd-zaf",
+    name: "Exports in South Africa, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Exports in South Africa from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ne-exp-gnfs-cd-zaf",
+    year: "2025",
+    dataset: "Exports in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/ZAF/indicator/NE.EXP.GNFS.CD?format=json",
+  },
+  {
+    slug: "r3-ne-exp-gnfs-cd-egy",
+    name: "Exports in Egypt, Arab Rep., Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Exports in Egypt, Arab Rep. from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ne-exp-gnfs-cd-egy",
+    year: "2025",
+    dataset: "Exports in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/EGY/indicator/NE.EXP.GNFS.CD?format=json",
+  },
+  {
+    slug: "r3-ne-exp-gnfs-cd-tur",
+    name: "Exports in Turkiye, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Exports in Turkiye from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ne-exp-gnfs-cd-tur",
+    year: "2025",
+    dataset: "Exports in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/TUR/indicator/NE.EXP.GNFS.CD?format=json",
+  },
+  {
+    slug: "r3-ne-exp-gnfs-cd-esp",
+    name: "Exports in Spain, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Exports in Spain from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ne-exp-gnfs-cd-esp",
+    year: "2025",
+    dataset: "Exports in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/ESP/indicator/NE.EXP.GNFS.CD?format=json",
+  },
+  {
+    slug: "r3-ne-exp-gnfs-cd-ita",
+    name: "Exports in Italy, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Exports in Italy from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ne-exp-gnfs-cd-ita",
+    year: "2025",
+    dataset: "Exports in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/ITA/indicator/NE.EXP.GNFS.CD?format=json",
+  },
+  {
+    slug: "r3-ne-exp-gnfs-cd-nld",
+    name: "Exports in Netherlands, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Exports in Netherlands from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ne-exp-gnfs-cd-nld",
+    year: "2025",
+    dataset: "Exports in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/NLD/indicator/NE.EXP.GNFS.CD?format=json",
+  },
+  {
+    slug: "r3-ne-exp-gnfs-cd-sau",
+    name: "Exports in Saudi Arabia, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Exports in Saudi Arabia from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ne-exp-gnfs-cd-sau",
+    year: "2025",
+    dataset: "Exports in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/SAU/indicator/NE.EXP.GNFS.CD?format=json",
+  },
+  {
+    slug: "r3-ne-exp-gnfs-cd-arg",
+    name: "Exports in Argentina, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Exports in Argentina from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ne-exp-gnfs-cd-arg",
+    year: "2026",
+    dataset: "Exports in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/ARG/indicator/NE.EXP.GNFS.CD?format=json",
+  },
+  {
+    slug: "r3-ne-exp-gnfs-cd-tha",
+    name: "Exports in Thailand, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Exports in Thailand from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ne-exp-gnfs-cd-tha",
+    year: "2026",
+    dataset: "Exports in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/THA/indicator/NE.EXP.GNFS.CD?format=json",
+  },
+  {
+    slug: "r3-ne-exp-gnfs-cd-vnm",
+    name: "Exports in Viet Nam, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Exports in Viet Nam from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ne-exp-gnfs-cd-vnm",
+    year: "2026",
+    dataset: "Exports in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/VNM/indicator/NE.EXP.GNFS.CD?format=json",
+  },
+  {
+    slug: "r3-ne-exp-gnfs-cd-phl",
+    name: "Exports in Philippines, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Exports in Philippines from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ne-exp-gnfs-cd-phl",
+    year: "2026",
+    dataset: "Exports in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/PHL/indicator/NE.EXP.GNFS.CD?format=json",
+  },
+  {
+    slug: "r3-ne-exp-gnfs-cd-mys",
+    name: "Exports in Malaysia, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Exports in Malaysia from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ne-exp-gnfs-cd-mys",
+    year: "2026",
+    dataset: "Exports in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/MYS/indicator/NE.EXP.GNFS.CD?format=json",
+  },
+  {
+    slug: "r3-ne-exp-gnfs-cd-sgp",
+    name: "Exports in Singapore, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Exports in Singapore from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ne-exp-gnfs-cd-sgp",
+    year: "2026",
+    dataset: "Exports in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/SGP/indicator/NE.EXP.GNFS.CD?format=json",
+  },
+  {
+    slug: "r3-ne-exp-gnfs-cd-pol",
+    name: "Exports in Poland, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Exports in Poland from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ne-exp-gnfs-cd-pol",
+    year: "2026",
+    dataset: "Exports in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/POL/indicator/NE.EXP.GNFS.CD?format=json",
+  },
+  {
+    slug: "r3-ne-exp-gnfs-cd-swe",
+    name: "Exports in Sweden, Latest Observations",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "Exports in Sweden from World Bank Open Data. Unit: trillion USD.",
+    tags: ["Data note", "World Bank Open Data", "Primary source"],
+    href: "/data-analytics/notes/r3-ne-exp-gnfs-cd-swe",
+    year: "2026",
+    dataset: "Exports in trillion USD",
+    sourceUrl: "https://api.worldbank.org/v2/country/SWE/indicator/NE.EXP.GNFS.CD?format=json",
+  },
 ];
