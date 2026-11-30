@@ -24,6 +24,7 @@ export function Figure({ src, alt, caption, width = 1600, height = 900 }: Figure
         width={width}
         height={height}
         sizes="(max-width: 672px) 100vw, 672px"
+        unoptimized
         className="h-auto w-full object-cover"
       />
       {caption && (
