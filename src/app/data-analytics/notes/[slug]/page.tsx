@@ -52,6 +52,16 @@ async function getEntries(): Promise<Entry[]> {
     "docs/data-note-batch-2026-11-30-07.json",
     "docs/data-note-batch-2026-11-30-06.json",
     "docs/data-note-batch-2026-11-30-05.json",
+    "docs/data-note-batch-round4-31.json",
+    "docs/data-note-batch-round4-32.json",
+    "docs/data-note-batch-round4-33.json",
+    "docs/data-note-batch-round4-34.json",
+    "docs/data-note-batch-round4-35.json",
+    "docs/data-note-batch-round4-36.json",
+    "docs/data-note-batch-round4-37.json",
+    "docs/data-note-batch-round4-38.json",
+    "docs/data-note-batch-round4-39.json",
+    "docs/data-note-batch-round4-40.json",
   ];
   const all: Entry[] = [];
   for (const file of files) {
