@@ -127,6 +127,17 @@ A citable page needs more than a table. Match the useful depth of a top search r
 - The article is complete when a reader can quote the number, explain what it measures, say how it moved, and name what is still unknown.
 - Do not add length for its own sake. Every paragraph must carry a definition, a comparison, a source-backed context, or a limit.
 
+## Anti-spam variation gate
+
+- No more than 30 percent of articles in one batch may open with the same sentence pattern.
+- Rotate section emphasis across a batch. Not every article must use the same optional section in the same position.
+- Vary closing language. Do not repeat one CTA or one final sentence across the batch.
+- The Value Editor must mark at least three source-specific sentences per article. If those sentences can be moved to a sibling article without becoming false, the article fails the variation gate.
+- Run a swap test on each article. Move one explanatory paragraph into a sibling article from the same batch. If it still reads as true without changes, rewrite it with source-specific context.
+- Country or indicator substitution alone does not make a distinct article.
+- Every article needs at least three source-specific sentences that cannot be copied into another article in the batch without becoming wrong.
+- Vary related links and closing language. Do not repeat one boilerplate paragraph across the batch.
+
 ## SEO and GEO
 
 Treat the page as both a search result and a citable source. No ranking or citation outcome is promised.
@@ -157,3 +168,4 @@ Treat the page as both a search result and a citable source. No ranking or citat
 - A QA agent compares every value, unit, and period in the graphic with the Key figures table.
 - SEO check: title length, description length, canonical URL, one H1, H2 structure, internal links, sitemap entry, llms.txt entry, llms-full.txt prose, metadata, and JSON-LD.
 - GEO check: answer-first opening, source links near the claim, REPORTED and DERIVED labels, retrieval date, canonical byline, no ranking or citation promise, no fabricated authority.
+- Batch variation check: no more than 30 percent repeated opening patterns and a passed swap test for every article.

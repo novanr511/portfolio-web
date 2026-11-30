@@ -13,6 +13,7 @@ Creation and verification must be separate roles. A writer subagent that grades 
 | Role | May do | Must not do |
 | --- | --- | --- |
 | Orchestrator | Define the batch, assign slugs, run writer and QA agents, collect verdicts, keep the manifest | Write article prose or silently promote a failed draft |
+| Value Editor | Read the draft, manifest, sibling batch summaries and competitor result. Add source-specific value and finish the swap test. Return PASS or FAIL with exact line references. | Change reported numbers, touch routes, configs, allowlist, or other files |
 | Writer subagent | Write one assigned article from an assigned source and the standard template | Touch another slug, routes, sitemap, allowlist, publish queue, or configs |
 | QA subagent | Read one assigned article, verify numbers and prose, issue PASS or FAIL with exact findings | Edit files, commit, push, or use paid external tools without approval |
 
@@ -108,7 +109,23 @@ Every article in the batch must pass these checks before it is shown to the owne
 - Search result: title, description, slug, canonical URL, one H1, ordered H2 sections, internal links, sitemap, llms.txt, llms-full.txt, OpenGraph, Twitter card, and Article JSON-LD.
 - Citation readiness: answer-first opening, source URL at the point of use, REPORTED or DERIVED label, unit, period, retrieval date, canonical author byline, and explicit limitations.
 - No promise of ranking, traffic, conversion, or AI citation. No keyword stuffing and no invented authority.
+- Anti-spam gate: opening variation stays below 30 percent repetition and every article passes a swap test against a sibling. Country or indicator substitution alone is not a distinct article.
+- Variation gate: section emphasis, optional headings and closing language must rotate within a batch. QA must verify this, not only the writer.
 - A GEO citation audit needs a frozen prompt panel and an x/N result per engine. A single prompt is a demo, not evidence.
+
+## Value Editor pass
+
+Every article receives a separate value pass before final QA. The goal is to make the article distinct from its siblings and from the strongest accessible SERP result.
+
+- The article must state one question that no sibling article answers in the same way.
+- It must contain at least three source-specific sentences that would become false if moved into a sibling article.
+- It must define the metric boundary, unit, geography and period in its own words.
+- It must add one comparison boundary: what can be compared with this series and what cannot.
+- It must add one "why this matters" paragraph that stays inside what the source actually says.
+- It must add one "what would change the reading" paragraph naming revisions, definition changes, missing observations or inflation adjustment where relevant.
+- Run the swap test. Move one explanatory paragraph into a sibling article. If it still reads as true, rewrite it with source-specific context.
+- Inspect one top competing page if reachable. Name one gap in that page that this article now closes with a primary source. If SERP is unavailable, say so and use the closest accessible primary-source page.
+- Do not invent data, create a first-person claim, or promise ranking, traffic, conversion or AI citation.
 
 ## Hard gates
 
