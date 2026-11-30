@@ -48,10 +48,16 @@ export async function GET() {
         (w) =>
           w.kind === "Public-data demo" ||
           w.kind === "Applied project" ||
+          (w.kind === "Case study" && w.href.startsWith("/data-analytics/portfolio/")) ||
           w.kind === "Data note"
       )
       .map(async (w) => {
-        const path = w.kind === "Data note" ? "notes/" + w.slug : w.slug;
+        const path =
+          w.kind === "Data note"
+            ? "notes/" + w.slug
+            : w.href.startsWith("/data-analytics/portfolio/")
+              ? "portfolio/" + w.slug
+              : w.slug;
         const raw = await readBody("data-analytics", path);
         return `## ${w.name}\n\n- URL: ${site.url}${w.href}\n- Dataset: ${w.dataset ?? "see page"}\n\n${raw.trim()}\n`;
       })

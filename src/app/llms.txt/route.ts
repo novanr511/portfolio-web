@@ -57,6 +57,18 @@ ${dataLines}
     )
     .join("\n");
 
+  const portfolioSection = `## Data analyst portfolio
+
+Five selected case studies for data analyst roles. Each states a business question, a reproducible method, a decision, and an impact frame without inventing a client or a business result.
+
+- [Olist delivery risk](${site.url}/data-analytics/olist-delivery-risk): SQL analysis of 99,441 orders and the five states holding 68.88% of late-delivery GMV.
+- [Electricity access brief](${site.url}/data-analytics/portfolio/energy-access-brief): nine countries, eight annual observations, and where access stalled.
+- [Consumer price inflation brief](${site.url}/data-analytics/portfolio/consumer-price-brief): peak-to-latest inflation across nine economies.
+- [Extreme poverty brief](${site.url}/data-analytics/portfolio/extreme-poverty-brief): sustained decline versus flat or reversed series.
+- [Reproducible data library](${site.url}/data-analytics/portfolio/data-library-reproducibility): 900 notes and graphics regenerated from batch manifests.
+
+`;
+
   const dataStoryCategorySection = `## Data story categories
 
 Each category has its own archive page under /data-analytics/data-story. It contains only the notes relevant to that category, in a stable randomized order, with no pagination.
@@ -96,13 +108,14 @@ A curated set of ${sortedArticles.length} research-backed articles on technical 
 
 ${articleLines}
 
-${projectsSection}${analyticsSection}${dataStoryCategorySection}${dataSection}## Pages
+${projectsSection}${analyticsSection}${portfolioSection}${dataStoryCategorySection}${dataSection}## Pages
 
 - [Home](${site.url}): profile, latest articles, and highlighted projects
 - [Articles](${site.url}/articles): all ${sortedArticles.length} curated articles
 - [Projects](${site.url}/projects): ${projects.length ? "published project case studies" : "case studies in progress; no project entries are published yet"}
 - [Data analytics](${site.url}/data-analytics): documented projects and public-data demos
 - [Data story archive](${site.url}/data-analytics/data-story): all public-data demos and data notes grouped by topic, with a separate archive page for each category
+- [Data analyst portfolio](${site.url}/data-analytics/portfolio): selected case studies with business question, method, decision, and impact framing
 - [Open data library](${site.url}/data): free source-backed datasets with downloads
 - [Links](${site.url}/links): the Pindah Karir channel and the Urunan untuk Hutan fundraiser
 - [About](${site.url}/about): bio, focus areas, and contact

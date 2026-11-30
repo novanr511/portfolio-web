@@ -50,6 +50,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.6,
     },
     {
+      url: `${site.url}/data-analytics/portfolio`,
+      changeFrequency: "monthly",
+      priority: 0.7,
+    },
+    {
       url: `${site.url}/data`,
       changeFrequency: "monthly",
       priority: 0.7,
@@ -93,6 +98,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       (work) =>
         work.kind === "Public-data demo" ||
         work.kind === "Applied project" ||
+        work.kind === "Case study" ||
         work.kind === "Data note"
     )
     .map((work) => ({

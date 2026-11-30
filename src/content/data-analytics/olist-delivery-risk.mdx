@@ -2,7 +2,7 @@
 
 This brief is self-defined, not work done for a client. It asks one question a retail operations manager would actually ask: **which customer states and sellers carry the most revenue exposure to late delivery, and where should a review start?**
 
-Three user stories were written before any query:
+Three user stories were written for this brief as a simulation of how a stakeholder might frame the request. They are not transcripts of stakeholder interviews, and no stakeholder was consulted:
 
 - As an operations lead, I want a late-delivery rate by state so I can see where the problem is concentrated.
 - As a commercial lead, I want the BRL value of GMV exposed to late delivery so I can size the review.
@@ -12,9 +12,11 @@ The accepted definition is stated up front: a delivery is late when `order_deliv
 
 ## Source and model
 
-The [Olist Brazilian E-commerce public dataset](https://github.com/ruan-narici/brazilian-ecommerce-analytics/tree/main/src/data) contains 99,441 orders and 112,650 line items from September 2016 to October 2018. Eight raw CSVs were loaded into SQLite with the schema in [00_schema.sql](/sql/olist/00_schema.sql).
+The [Olist Brazilian E-commerce public dataset](https://github.com/ruan-narici/brazilian-ecommerce-analytics/tree/main/src/data) contains 99,441 orders and 112,650 line items from September 2016 to October 2018. Eight raw CSVs were loaded into SQLite with the schema in [00_schema.sql](/sql/olist/00_schema.sql). The source dataset was retrieved 2026-11-30.
 
-<Figure src="/images/olist/schema.png" alt="A fact table for orders at one row per order, joined to customer, date, seller and product dimensions with their keys." caption="Analytical model: one fact table at order grain, four dimensions, and order_items as the line-item bridge." width="1600" height="704" />
+<Figure src="/images/olist/schema.png" alt="Conceptual model diagram, not a data chart: a fact table for orders at one row per order, joined to customer, date, seller and product dimensions with their keys." caption="Conceptual analytical model, not a data chart: one fact table at order grain, four dimensions, and order_items as the line-item bridge." width="1600" height="704" />
+
+Derived figures use these formulas: late rate equals late deliveries divided by delivered orders; the top-five share equals the exposed GMV of SP, RJ, MG, BA and RS divided by total exposed GMV and multiplied by 100; the review-score gap equals 4.214 minus 2.567; the date-only count of 6,535 comes from applying the alternative date-only definition in [01_order_status_mix.sql](/sql/olist/01_order_status_mix.sql). All results are recorded in [olist-metrics.json](/sql/olist/olist-metrics.json).
 
 The grain matters. Order status lives at order grain; price and seller live at line-item grain. Any query that mixes them without an explicit join will double-count. The schema is in [00_schema.sql](/sql/olist/00_schema.sql) and the twelve analysis and quality checks sit alongside it in the same folder. The computed results are in [olist-metrics.json](/sql/olist/olist-metrics.json).
 
@@ -40,12 +42,32 @@ Cancellation is a separate, smaller problem: **625 orders** carry `canceled` sta
 
 **Owner:** logistics operations lead, with an analyst assigned to maintain the state-level query. **Timeline:** week 1 confirm the estimate dates are accurate, week 2 audit carrier handoffs in the top five states, week 3 report a revised late rate, week 4 decide whether to change carrier allocation.
 
-**Evidence:** R$1,158,950.50 of GMV exposed, 7,827 late deliveries, and a review-score gap of 1.65 points. **Counterfactual not estimated:** this dataset contains no intervention, so no saving is claimed.
+**Evidence:** R$1,158,950.50 of GMV exposed and 7,827 late deliveries. **Alternative not supported:** treating the five rate-outlier states as the top value priority would misallocate the review, because Alagoas ranks 14th by exposed GMV. **Reversal condition:** if a refreshed state-level query puts the top-five share below 50% or the late rate below 5%, the review scope should be reopened. Both the 5% late-rate figure and the 50% top-five-share figure are screening thresholds chosen for the purpose of this review only. They are not cost-derived optima. No carrier cost or margin data is available in this dataset to set an economic threshold, so these cutoffs cannot be interpreted as the point where intervention becomes worthwhile. **Counterfactual not estimated:** this dataset contains no intervention, so no saving is claimed.
+
+GMV exposed is not financial loss. These orders were delivered and presumably paid for, and the dataset contains no margin data, no carrier contract, and no intervention record. No loss, saving, or return on investment can be estimated from this source.
 
 ## Data quality checks
 
-The queries in [11_quality_duplicates.sql](/sql/olist/11_quality_duplicates.sql) and [12_quality_referential_integrity.sql](/sql/olist/12_quality_referential_integrity.sql) found zero orphan foreign keys and zero duplicate order, customer, or item keys. They did find **789 reused `review_id` values**, producing **814 excess rows** in the reviews table. Each reused ID maps to a different order, so the review-score comparison describes review rows, not 99,224 unique reviews. That is a real limitation of the source, not a cleaning choice.
+The queries in [11_quality_duplicates.sql](/sql/olist/11_quality_duplicates.sql) and [12_quality_referential_integrity.sql](/sql/olist/12_quality_referential_integrity.sql) found zero orphan foreign keys and zero duplicate order, customer, or item keys. They did find **789 reused `review_id` values**, producing **814 excess rows** in the reviews table. Each reused ID maps to a different order, so the review-score comparison describes review rows, not 99,224 unique reviews. That is a real limitation of the source, not a cleaning choice. The 1.65 point review-score gap reported in the findings is directional only because of these 814 excess rows; it is not used as headline evidence for the decision.
+
+## What would change this conclusion
+
+A later extract covering the 12 months after October 2018 would change the ranking. A revised estimated-delivery-date field would change the late definition and the 7,827 count. A state-level late rate below 5%, or a top-five exposed-GMV share below 50%, would remove the evidence for the current review scope. These two numbers are screening thresholds for reopening a review, not cost-derived optima; the dataset has no carrier cost or margin data from which an economic threshold could be set. A deduplicated review table would change the 1.65 point gap. None of these changes is present in the cited source.
 
 ## Limitations
 
-The data ends in October 2018, so this cannot describe current operations. It is observational: no carrier change, no experiment, and no before-and-after measurement. GMV exposed to lateness is not lost revenue, since those orders were delivered and presumably paid for. The brief is self-defined and no stakeholder signed off on the metric definitions, so the decision memo is a proposal, not a record of an implemented action. The 814 excess rows from reused review IDs mean the review comparison is approximate.
+The data ends in October 2018, so this cannot describe current operations. It is observational: no carrier change, no experiment, and no before-and-after measurement. GMV exposed to lateness is not lost revenue, since those orders were delivered and presumably paid for. The dataset contains no margin data, no carrier contract, and no intervention, so no loss, saving, or return on investment can be estimated. State late rates are unweighted by order volume, and states with small samples need a confidence interval that is not provided here. The user stories at the top are a simulation written for this brief, not stakeholder interviews. The brief is self-defined and no stakeholder signed off on the metric definitions, so the decision memo is a proposal, not a record of an implemented action. The 814 excess rows from reused review IDs mean the review comparison is approximate.
+
+## Sources
+
+- [Olist Brazilian E-commerce public dataset](https://github.com/ruan-narici/brazilian-ecommerce-analytics/tree/main/src/data)
+- [00_schema.sql](/sql/olist/00_schema.sql)
+- [01_order_status_mix.sql](/sql/olist/01_order_status_mix.sql)
+- [03_late_rate_by_state.sql](/sql/olist/03_late_rate_by_state.sql)
+- [04_late_gmv_by_state.sql](/sql/olist/04_late_gmv_by_state.sql)
+- [05_seller_delivery_risk.sql](/sql/olist/05_seller_delivery_risk.sql)
+- [06_cancellation_gmv.sql](/sql/olist/06_cancellation_gmv.sql)
+- [07_review_score_vs_late.sql](/sql/olist/07_review_score_vs_late.sql)
+- [11_quality_duplicates.sql](/sql/olist/11_quality_duplicates.sql)
+- [12_quality_referential_integrity.sql](/sql/olist/12_quality_referential_integrity.sql)
+- [olist-metrics.json](/sql/olist/olist-metrics.json)
