@@ -1,8 +1,8 @@
-# 300 Data Stories Batch Plan
+# Data Stories Batch Plan
 
 **Status:** active plan, 2026-11-30
-**Current count:** 200 completed data notes, 100 more being written.
-**Target:** 300 total data stories. Batches 1 to 10 completed. Batches 11 to 20 completed. Batches 21 to 30 in progress.
+**Current count:** 900 completed data notes. Business operations 103, Consumer 102, Demography 102, Energy 103, Health statistics 101 (all at or above the 100-note floor).
+**Target:** 900 total data stories. Batches 1 to 50 completed.
 **Publishing:** local only until the owner explicitly asks to push.
 
 ## Anti-spam rules
@@ -39,6 +39,9 @@ No slug or title may be reused. The ledger is checked before a writer subagent s
 - Batch 10: 9 notes, mixed gaps from the ledger.
 - Batches 11 to 20: 100 broader-source notes from verified FRED and World Bank endpoints.
 - Batches 21 to 30: 100 additional primary-source notes with Value Editor and anti-template gates applied from drafting.
+- Batches 31 to 40: 100 more sourced notes, including the SI.POV.DDAY poverty families.
+- Batches 41 onward: priority expansion for Business operations, Consumer, Demography, Energy, and Health statistics. Each category must reach at least 100 relevant notes.
+- A note may carry several categories in its domains field when one primary-source series supports more than one reading.
 
 Each batch runs writer subagents, QA subagents, graphic generation, registry update, and SEO/GEO verification before local review.
 

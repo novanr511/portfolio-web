@@ -141,3 +141,19 @@ Every article receives a separate value pass before final QA. The goal is to mak
 - `npx tsc --noEmit`.
 - `npm run build` before any owner-facing preview beyond a dev server.
 - `curl` or browser check for HTTP 200 on each new local route.
+
+## Portfolio-tier QA gate
+
+Entries flagged `portfolio_tier: true` or listed in `docs/data-analyst-portfolio.json` receive a second QA pass defined in `docs/data-analyst-portfolio-standard.md`. The standard QA checklist above is still mandatory and runs first.
+
+The portfolio QA subagent returns two verdicts: the standard verdict and `PORTFOLIO_PASS` or `PORTFOLIO_FAIL`. A portfolio entry must pass five additional gates:
+
+- Gate A: a business question is answered, not just a value reported.
+- Gate B: an explicit recommendation is tied to specific numbers, with an alternative or a reversal condition.
+- Gate C: the method and reproducibility are checkable, including source, retrieval date, formula, and script path.
+- Gate D: impact is framed with a before/after metric or a named next measurement; no invented business outcome.
+- Gate E: depth is proven with a cross-cutting angle, at least five swap-proof source-specific sentences, and no near-duplicate sibling.
+
+QA must issue one finding per failed gate with exact file:line references. A standard PASS without `PORTFOLIO_PASS` must not be presented as portfolio work to a hiring manager.
+
+The orchestrator keeps the portfolio registry in `docs/data-analyst-portfolio.json`. Planned entries carry `status: planned` and must not be linked as published work.
