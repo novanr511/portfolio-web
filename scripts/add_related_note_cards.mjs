@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /** Add one or two contextual, crawlable data-note cards to each note. */
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import matter from "gray-matter";
 
@@ -84,7 +84,6 @@ const notes = files.map((file) => {
     sourceUrl: data.source_url || manifest.source_url || "",
     sourceKey: normalizeSource(data.source_url || manifest.source_url || ""),
     sourceLabel: displaySourceLabel(data, manifest, data.source_url || manifest.source_url || ""),
-    graphic: data.graphic || manifest.graphic || "",
   };
 });
 
@@ -203,14 +202,10 @@ function descriptionFor(source, target, relation) {
 function cardMarkup(source, edge) {
   const target = bySlug.get(edge.target);
   if (!target) throw new Error(`Missing target note: ${edge.target}`);
-  if (!target.graphic || !existsSync(join(root, "public", target.graphic.replace(/^\//, "")))) {
-    throw new Error(`Missing target thumbnail for ${target.slug}: ${target.graphic}`);
-  }
   const attrs = {
     href: `/data-analytics/notes/${target.slug}`,
     title: target.title,
     description: descriptionFor(source, target, edge.relation),
-    image: target.graphic,
     sourceLabel: target.sourceLabel,
   };
   const props = Object.entries(attrs).map(([name, value]) => `  ${name}="${escapeJsx(value)}"`).join("\n");
