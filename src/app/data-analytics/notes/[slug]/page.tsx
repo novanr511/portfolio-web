@@ -142,7 +142,7 @@ export default async function DataNotePage({
             Source: {entry.source_label}. Retrieved {entry.retrieved_at}.
           </p>
         </header>
-        <div className="prose prose-lg prose-article mt-10 max-w-none">
+        <div className="prose prose-lg prose-article prose-data-note mt-10 max-w-none">
           <Content />
         </div>
       </div>
