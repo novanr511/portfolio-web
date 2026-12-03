@@ -59,6 +59,12 @@ const evidence = [
     href: "/projects/rag-research-agent",
   },
   {
+    kind: "Portfolio",
+    title: "Data analyst portfolio",
+    note: "Five case studies with a business question, reproducible method, decision and impact framing.",
+    href: "/data-analytics/portfolio",
+  },
+  {
     kind: "Essay",
     title: "Why I killed 966 articles",
     note: "The first-hand account of the same decision, and the self-referential tell that triggered it.",

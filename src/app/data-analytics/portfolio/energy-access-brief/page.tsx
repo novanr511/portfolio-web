@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Content from "@/content/data-analytics/portfolio/energy-access-brief.mdx";
 import { PortfolioCasePage } from "@/components/portfolio-case-page";
+import { site } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Electricity access: who closed the gap and who stalled",
@@ -11,6 +12,7 @@ export const metadata: Metadata = {
     title: "Electricity access: who closed the gap and who stalled: Rachmadwipa Novandri",
     description: "A cross-country read of eight-year electricity-access observations, with a decision on where a gap-closing programme belongs.",
     url: "/data-analytics/portfolio/energy-access-brief",
+    images: [`${site.url}/opengraph-image`],
   },
   twitter: { card: "summary_large_image", title: "Electricity access: who closed the gap and who stalled", description: "A cross-country read of eight-year electricity-access observations, with a decision on where a gap-closing programme belongs." },
 };

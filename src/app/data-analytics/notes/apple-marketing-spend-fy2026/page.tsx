@@ -5,7 +5,7 @@ import Content from "@/content/data-analytics/notes/apple-marketing-spend-fy2026
 import { site } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: "Apple Marketing Spend as Share of Revenue, FY2023 to FY2026",
+  title: { absolute: "Apple Marketing Spend Rose 16% FY2023–FY2026 | Novandri" },
   description:
     "Selling and marketing expense as a share of revenue, using Apple SEC XBRL facts for four fiscal years.",
   alternates: {
@@ -15,7 +15,7 @@ export const metadata: Metadata = {
     siteName: site.name,
     type: "article",
     url: `${site.url}/data-analytics/notes/apple-marketing-spend-fy2026`,
-    title: "Apple Marketing Spend as Share of Revenue, FY2023 to FY2026",
+    title: "Apple Marketing Spend Rose 16% FY2023–FY2026 | Novandri",
     description:
       "Selling and marketing expense as a share of revenue, using Apple SEC XBRL facts for four fiscal years.",
     publishedTime: "2026-11-29",
@@ -24,7 +24,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Apple Marketing Spend as Share of Revenue, FY2023 to FY2026",
+    title: "Apple Marketing Spend Rose 16% FY2023–FY2026 | Novandri",
     description:
       "Selling and marketing expense as a share of revenue, using Apple SEC XBRL facts for four fiscal years.",
   },

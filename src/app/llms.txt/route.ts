@@ -1,4 +1,5 @@
 import { analyticsWork } from "@/lib/data-analytics";
+import { answers } from "@/lib/answers";
 import { dataStoryCategories } from "@/lib/data-story-archive";
 import { getSortedArticles } from "@/lib/articles";
 import { getProjectStudies } from "@/lib/project-studies";
@@ -57,6 +58,14 @@ ${dataLines}
     )
     .join("\n");
 
+  const answerSection = `## Buyer question answers
+
+Nine pages that answer the questions buyers asked in the 2026-12-01 AEO audit. Each answers first, links to evidence on this site, and states what the evidence does not prove.
+
+${answers.map((a) => `- [${a.title}](${site.url}/answers/${a.slug}): ${a.description}`).join("\n")}
+
+`;
+
   const portfolioSection = `## Data analyst portfolio
 
 Five selected case studies for data analyst roles. Each states a business question, a reproducible method, a decision, and an impact frame without inventing a client or a business result.
@@ -108,7 +117,7 @@ A curated set of ${sortedArticles.length} research-backed articles on technical 
 
 ${articleLines}
 
-${projectsSection}${analyticsSection}${portfolioSection}${dataStoryCategorySection}${dataSection}## Pages
+${projectsSection}${analyticsSection}${answerSection}${portfolioSection}${dataStoryCategorySection}${dataSection}## Pages
 
 - [Home](${site.url}): profile, latest articles, and highlighted projects
 - [Articles](${site.url}/articles): all ${sortedArticles.length} curated articles
@@ -116,6 +125,7 @@ ${projectsSection}${analyticsSection}${portfolioSection}${dataStoryCategorySecti
 - [Data analytics](${site.url}/data-analytics): documented projects and public-data demos
 - [Data story archive](${site.url}/data-analytics/data-story): all public-data demos and data notes grouped by topic, with a separate archive page for each category
 - [Data analyst portfolio](${site.url}/data-analytics/portfolio): selected case studies with business question, method, decision, and impact framing
+- [Answers](${site.url}/answers): direct answers to buyer questions about web development, technical SEO and data analysis work
 - [Open data library](${site.url}/data): free source-backed datasets with downloads
 - [Links](${site.url}/links): the Pindah Karir channel and the Urunan untuk Hutan fundraiser
 - [About](${site.url}/about): bio, focus areas, and contact

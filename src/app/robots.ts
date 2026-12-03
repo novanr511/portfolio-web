@@ -7,16 +7,16 @@ import { site } from "@/lib/site";
  * OAI-SearchBot, ChatGPT-User, Claude-SearchBot and PerplexityBot power
  * answer engines that can cite a page, so they are allowed.
  *
- * GPTBot, ClaudeBot, CCBot, Google-Extended and Applebot-Extended are
+ * GPTBot, ClaudeBot, CCBot and Applebot-Extended are
  * training/data-collection crawlers. Allowing them gives no search or
- * citation benefit, so they are blocked.
+ * citation benefit, so they are blocked. Google-Extended also controls Gemini
+ * app and Vertex AI grounding, so it is allowed with the answer crawlers.
  */
 export default function robots(): MetadataRoute.Robots {
   const trainingCrawlers = [
     "GPTBot",
     "ClaudeBot",
     "CCBot",
-    "Google-Extended",
     "Applebot-Extended",
   ];
 
@@ -25,6 +25,7 @@ export default function robots(): MetadataRoute.Robots {
     "ChatGPT-User",
     "Claude-SearchBot",
     "PerplexityBot",
+    "Google-Extended",
   ];
 
   return {

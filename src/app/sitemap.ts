@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { analyticsWork } from "@/lib/data-analytics";
+import { answers } from "@/lib/answers";
 import { dataStoryCategories } from "@/lib/data-story-archive";
 import { getSortedArticles } from "@/lib/articles";
 import { getProjectStudies } from "@/lib/project-studies";
@@ -51,6 +52,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
     {
       url: `${site.url}/data-analytics/portfolio`,
+      changeFrequency: "monthly",
+      priority: 0.7,
+    },
+    {
+      url: `${site.url}/answers`,
       changeFrequency: "monthly",
       priority: 0.7,
     },
@@ -121,5 +127,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.6,
   }));
 
-  return [...staticPages, ...articlePages, ...studyPages, ...analyticsPages, ...dataStoryCategoryPages, ...datasetPages];
+  const answerPages: MetadataRoute.Sitemap = answers.map((a) => ({
+    url: `${site.url}/answers/${a.slug}`,
+    lastModified: new Date(a.date),
+    changeFrequency: "monthly",
+    priority: 0.7,
+  }));
+
+  return [...staticPages, ...articlePages, ...studyPages, ...analyticsPages, ...dataStoryCategoryPages, ...answerPages, ...datasetPages];
 }

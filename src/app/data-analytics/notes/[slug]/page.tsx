@@ -12,6 +12,7 @@ export const instant = false;
 type Entry = {
   slug: string;
   title: string;
+  meta_title?: string;
   description: string;
   company: string;
   date: string;
@@ -47,15 +48,16 @@ export async function generateMetadata({
   const { slug } = await params;
   const entry = (await getEntries()).find((item) => item.slug === slug);
   if (!entry) return {};
+  const metaTitle = entry.meta_title || entry.title;
   return {
-    title: entry.title,
+    title: { absolute: metaTitle },
     description: entry.description,
     alternates: { canonical: `/data-analytics/notes/${entry.slug}` },
     openGraph: {
       siteName: site.name,
       type: "article",
       url: `${site.url}/data-analytics/notes/${entry.slug}`,
-      title: entry.title,
+      title: metaTitle,
       description: entry.description,
       publishedTime: entry.date,
       modifiedTime: entry.date,
@@ -64,7 +66,7 @@ export async function generateMetadata({
     },
     twitter: {
       card: "summary_large_image",
-      title: entry.title,
+      title: metaTitle,
       description: entry.description,
       images: [entry.graphic],
     },

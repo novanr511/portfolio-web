@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Content from "@/content/data-analytics/portfolio/extreme-poverty-brief.mdx";
 import { PortfolioCasePage } from "@/components/portfolio-case-page";
+import { site } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Extreme poverty: where the decline stalled",
@@ -11,6 +12,7 @@ export const metadata: Metadata = {
     title: "Extreme poverty: where the decline stalled: Rachmadwipa Novandri",
     description: "A cross-country first-to-latest and previous-to-latest comparison that separates sustained decline from flat or reversed series.",
     url: "/data-analytics/portfolio/extreme-poverty-brief",
+    images: [`${site.url}/opengraph-image`],
   },
   twitter: { card: "summary_large_image", title: "Extreme poverty: where the decline stalled", description: "A cross-country first-to-latest and previous-to-latest comparison that separates sustained decline from flat or reversed series." },
 };

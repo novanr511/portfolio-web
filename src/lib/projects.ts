@@ -71,6 +71,20 @@ export const projects: Project[] = [
     },
   },
   {
+    slug: "novandri-com-nextjs",
+    name: "Novandri.com — Next.js portfolio platform",
+    tagline: "The portfolio itself, built and maintained in Next.js",
+    description:
+      "A production Next.js portfolio with MDX publishing, static routes, sitemap and llms.txt generation, and source-backed data notes. The evidence is the live site and its public repository; it is a personal portfolio, not a client engagement.",
+    tags: ["Next.js", "React", "TypeScript", "MDX", "Technical SEO", "Vercel"],
+    year: "2026",
+    caseStudy: true,
+    links: {
+      live: "https://novandri.com",
+      source: "https://github.com/novanr511/portfolio-web",
+    },
+  },
+  {
     slug: "rag-research-agent",
     name: "RAG Research Agent",
     tagline: "A build log: answers you can trace back to the artifacts",

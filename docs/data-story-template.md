@@ -74,6 +74,10 @@ Data notes use their own tag whitelist. Do not reuse an article tag unless the m
 
 {{One paragraph of 40 to 60 words. State the main figure, the place, the period, and the single thing that matters. Start with the answer.}}
 
+## In short
+
+Every data note opens with an `## In short` block of two or three sentences before the body paragraph above. It answers the manifest `question` in plain English using only figures already present in the article. State the direction, the size of the move, the period, and one honest boundary, for example that the source gives no reason for the change. Do not introduce a cause, a recommendation, or a business outcome. Do not call this block an insight. It is a plain-language summary of the same REPORTED and DERIVED figures, not a new interpretation.
+
 ## Key figures
 
 | Metric | Value | Unit | Period | Status | Source |
@@ -108,6 +112,7 @@ Data notes use their own tag whitelist. Do not reuse an article tag unless the m
 Use this variant when the source reports levels instead of a ratio. The source still has to be primary and the figures still have to be fetched, not estimated.
 
 - Section headings are Key observations, What the figures show, How the derived figures were calculated, What we did not verify, Sources, and Related data notes.
+- The `## In short` block comes before the first body paragraph and names the first, previous, and latest observations in words.
 - The Key observations table uses Period, Value, Unit, Status, and Source. Every source row is REPORTED.
 - Put the latest value in the first two sentences. State the period and unit next to it.
 - Derived rows describe the absolute change and the percentage change from the first point to the latest point, and from the previous point to the latest point.
@@ -135,6 +140,7 @@ A citable page needs more than a table. Match the useful depth of a top search r
 - The Value Editor must mark at least three source-specific sentences per article. If those sentences can be moved to a sibling article without becoming false, the article fails the variation gate.
 - Run a swap test on each article. Move one explanatory paragraph into a sibling article from the same batch. If it still reads as true without changes, rewrite it with source-specific context.
 - Country or indicator substitution alone does not make a distinct article.
+- Do not write sentences about what a sibling article would or would not say, or about hypothetical unit substitutions no reader asked for. State the comparison boundary once, in one direct sentence.
 - Every article needs at least three source-specific sentences that cannot be copied into another article in the batch without becoming wrong.
 - Vary related links and closing language. Do not repeat one boilerplate paragraph across the batch.
 

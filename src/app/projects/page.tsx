@@ -34,9 +34,46 @@ export default function ProjectsPage() {
           <p className="page-eyebrow">02 / Work</p>
           <h1 className="page-title mt-5">Projects</h1>
           <p className="page-subtitle mt-4 max-w-2xl">
-            Work I&apos;m proud of, from shipping production web platforms to
-            the data science projects marking my transition into AI.
+            Yes — this portfolio shows verifiable WordPress and Next.js work.
+            Each row below has a live URL and a public repository, so a reviewer
+            can inspect the output and the code directly.
           </p>
+        </Reveal>
+
+        <Reveal delay={50}>
+          <div className="mt-10 overflow-x-auto rounded-2xl border border-border bg-surface/60 p-5">
+            <p className="page-eyebrow">Verifiable work</p>
+            <table className="mt-4 w-full min-w-[640px] text-left text-[13px]">
+              <thead>
+                <tr className="border-b border-border text-muted">
+                  <th className="py-2 pr-4 font-medium">Project</th>
+                  <th className="py-2 pr-4 font-medium">Type</th>
+                  <th className="py-2 pr-4 font-medium">Live</th>
+                  <th className="py-2 pr-4 font-medium">Source</th>
+                  <th className="py-2 font-medium">Date</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr className="border-b border-border/70">
+                  <td className="py-3 pr-4"><Link href="/projects/novandri-com-nextjs" className="font-medium text-accent hover:underline">Novandri.com</Link></td>
+                  <td className="py-3 pr-4">Next.js portfolio, built and maintained by me</td>
+                  <td className="py-3 pr-4"><a href="https://novandri.com" target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">novandri.com</a></td>
+                  <td className="py-3 pr-4"><a href="https://github.com/novanr511/portfolio-web" target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">GitHub repo</a></td>
+                  <td className="py-3">2026</td>
+                </tr>
+                <tr>
+                  <td className="py-3 pr-4"><Link href="/projects/maison-wordpress-theme" className="font-medium text-accent hover:underline">Maison ecommerce theme</Link></td>
+                  <td className="py-3 pr-4">Bespoke WordPress theme, built from an empty folder</td>
+                  <td className="py-3 pr-4"><a href={projects.find((p) => p.slug === "maison-wordpress-theme")?.links.live ?? "https://playground.wordpress.net"} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">Live demo</a></td>
+                  <td className="py-3 pr-4"><a href={projects.find((p) => p.slug === "maison-wordpress-theme")?.links.source ?? "https://github.com/novanr511/portfolio-web/tree/main/wp-theme"} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">GitHub repo</a></td>
+                  <td className="py-3">2026</td>
+                </tr>
+              </tbody>
+            </table>
+            <p className="mt-4 text-[12.5px] leading-relaxed text-muted">
+              These are personal projects, not client engagements. No client name, revenue result or before-and-after metric is claimed.
+            </p>
+          </div>
         </Reveal>
 
         {projects.length === 0 ? (

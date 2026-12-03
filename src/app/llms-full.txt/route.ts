@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import matter from "gray-matter";
 import { analyticsWork } from "@/lib/data-analytics";
+import { answers } from "@/lib/answers";
 import { dataStoryCategories } from "@/lib/data-story-archive";
 import { getSortedArticles } from "@/lib/articles";
 import { getProjectStudies } from "@/lib/project-studies";
@@ -40,6 +41,13 @@ export async function GET() {
         const raw = await readStudyBody(s.slug);
         return `## ${s.title}\n\n- URL: ${site.url}/projects/${s.slug}\n- Published: ${s.date}\n- Tags: ${s.tags.join(", ")}\n\n${raw.trim()}\n`;
       })
+  );
+
+  const answerSections = await Promise.all(
+    answers.map(async (a) => {
+      const raw = await readBody("answers", a.slug);
+      return `## ${a.title}\n\n- URL: ${site.url}/answers/${a.slug}\n- Published: ${a.date}\n- Tags: ${a.tags.join(", ")}\n\n${raw.trim()}\n`;
+    })
   );
 
   const demoSections = await Promise.all(
@@ -98,7 +106,7 @@ ${dataStoryCategoryLines}
 
 ---
 
-${[...sections, ...studySections, ...demoSections, ...datasetSections].join("\n---\n\n")}
+${[...sections, ...studySections, ...answerSections, ...demoSections, ...datasetSections].join("\n---\n\n")}
 `;
 
   return new Response(body, {
@@ -112,7 +120,7 @@ ${[...sections, ...studySections, ...demoSections, ...datasetSections].join("\n-
 
 const cache = new Map<string, string>();
 
-function readBody(kind: "articles" | "projects" | "data-analytics", slug: string): Promise<string> {
+function readBody(kind: "articles" | "projects" | "data-analytics" | "answers", slug: string): Promise<string> {
   const key = `${kind}/${slug}`;
   const cached = cache.get(key);
   if (cached) return Promise.resolve(cached);

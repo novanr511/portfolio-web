@@ -104,6 +104,9 @@ export default async function Home() {
             <Link href="/projects" transitionTypes={["nav-forward"]}>
               See the work
             </Link>
+            <Link href="/data-analytics/portfolio" transitionTypes={["nav-forward"]}>
+              Analyst portfolio
+            </Link>
           </div>
         </div>
       </section>
