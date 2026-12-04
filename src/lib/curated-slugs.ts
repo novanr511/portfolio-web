@@ -814,6 +814,8 @@ export const CURATED_SLUGS = [
   "category-strategy",
   "category-engineering",
   "category-measurement",
+  "tool-calling-reliability-under-retries",
+  "context-window-budget-as-a-decision",
 ] as const;
 
 export const CURATED_SLUG_SET: ReadonlySet<string> = new Set(CURATED_SLUGS);

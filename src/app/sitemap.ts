@@ -1,4 +1,6 @@
 import type { MetadataRoute } from "next";
+import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
 import { analyticsWork } from "@/lib/data-analytics";
 import { answers } from "@/lib/answers";
 import { dataStoryCategories } from "@/lib/data-story-archive";
@@ -13,8 +15,22 @@ import { getDatasets } from "@/lib/data-library";
  * so adding an article or a new content type flows through here
  * automatically on the next build — no manual URL bookkeeping.
  */
+function noteModifiedDates(): Map<string, Date> {
+  const result = new Map<string, Date>();
+  const docsDir = path.join(process.cwd(), "docs");
+  for (const file of readdirSync(docsDir).filter((name) => /^data-note-batch-.*\.json$/.test(name))) {
+    const batch = JSON.parse(readFileSync(path.join(docsDir, file), "utf8"));
+    for (const article of batch.articles) {
+      const value = String(article.updated || article.date || article.retrieved_at || "");
+      if (value && !Number.isNaN(Date.parse(value))) result.set(article.slug, new Date(value));
+    }
+  }
+  return result;
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const sortedArticles = await getSortedArticles();
+  const noteModified = noteModifiedDates();
   const projectStudies = await getProjectStudies();
 
   // The site changes whenever the newest article changes
@@ -109,6 +125,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     )
     .map((work) => ({
       url: `${site.url}${work.href}`,
+      lastModified: noteModified.get(work.slug) || new Date(String(site.year)),
       changeFrequency: "yearly",
       priority: 0.7,
     }));
@@ -121,11 +138,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.6,
   }));
 
-  const dataStoryCategoryPages: MetadataRoute.Sitemap = dataStoryCategories().map((category) => ({
-    url: `${site.url}/data-analytics/data-story/${category.slug}`,
-    changeFrequency: "monthly",
-    priority: 0.6,
-  }));
+  const dataStoryCategoryPages: MetadataRoute.Sitemap = dataStoryCategories().map((category) => {
+    const dates = category.items.map((item) => noteModified.get(item.slug)).filter((d): d is Date => Boolean(d)).sort((a, b) => a.getTime() - b.getTime());
+    return {
+      url: `${site.url}/data-analytics/data-story/${category.slug}`,
+      lastModified: dates.at(-1),
+      changeFrequency: "monthly",
+      priority: 0.6,
+    };
+  });
 
   const answerPages: MetadataRoute.Sitemap = answers.map((a) => ({
     url: `${site.url}/answers/${a.slug}`,
