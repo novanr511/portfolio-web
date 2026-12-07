@@ -9,51 +9,127 @@ tags:
   - Data Engineering
 ---
 
+<Lead>
+The article's illustrative communication budget turns one million 32-bit parameters into about four megabytes per update, then estimates 400 GB upstream in one round for 100,000 selected devices. Those are chosen inputs, not observed traffic, but they expose a real design tradeoff.
+</Lead>
+
+## In short
+
+Federated learning keeps raw records local, but transmitted updates may leak information, and the finished model raises a separate privacy question. The method suits genuine constraints on centralisation only when local compute, coordination costs, client heterogeneity, communication, and explicit privacy mechanisms are addressed; this article reports no federation experiment of its own.
+
+{/* note-style:batch210 */}
+
 It keeps raw data where it was collected, but the updates that leave can still carry information about that data.
 
-Federated learning is usually sold as "training on data without collecting it." That slogan is directionally right and incomplete: the data stays where it was collected, but the updates that leave are computed from that data and can carry information about it. The honest question is which property you need, which property a design provides, and what evidence entitles you to claim it. This article answers from the named papers. It reports no federated training experiment of my own — none was run — so every figure about the method comes from a cited source. The one first-hand measurement I invoke is a consistency audit from an unrelated study, used only to illustrate a standard of evidence.
+Federated learning is usually sold as "training on data without collecting it." That slogan is directionally right and incomplete: the data stays where it was collected, but the updates that leave are computed from that data and can carry information about it.
+
+The honest question is which property you need, which property a design provides, and what evidence entitles you to claim it.
+
+This article answers from the named papers.
+
+It reports no federated training experiment of my own — none was run — so every figure about the method comes from a cited source.
+
+The one first-hand measurement I invoke is a consistency audit from an unrelated study, used only to illustrate a standard of evidence.
 
 ## What does federated learning actually protect?
 
 Federated learning guarantees data locality: raw records stay where they were collected, and only locally computed updates are transmitted. McMahan and colleagues describe leaving training data on devices and learning a shared model by aggregating local updates through iterative model averaging. That protects data from collection, not from inference.
 
-A deployment hears "privacy-preserving" and assumes the problem is solved. Three properties are worth separating. Data locality is what federation delivers directly — raw examples are never copied to a server. Update privacy is different: it asks whether a transmitted gradient or parameter delta reveals something about the examples behind it, and it needs additional mechanisms. Inference privacy is different again: it asks what the finished model reveals about the population it learned from, and it survives training. They are independent. Satisfying the first says nothing about the second or third. Write down which one a control actually buys before using the word "private".
+A deployment hears "privacy-preserving" and assumes the problem is solved.
+
+Three properties are worth separating.
+
+Data locality is what federation delivers directly — raw examples are never copied to a server.
+
+Update privacy is different: it asks whether a transmitted gradient or parameter delta reveals something about the examples behind it, and it needs additional mechanisms.
+
+Inference privacy is different again: it asks what the finished model reveals about the population it learned from, and it survives training.
+
+They are independent.
+
+Satisfying the first says nothing about the second or third.
+
+Write down which one a control actually buys before using the word "private".
 
 ## Why does centralisation fail, and how does federation respond?
 
 The standard pipeline assumes data can move to where compute lives. The founding paper names three breaks: the data is privacy-sensitive, too large to transfer efficiently, or generated on intermittently connected devices. Federation flips the direction — send the model to the data, train locally, return an update — so the constraint is a design input, not a compliance afterthought.
 
-A keyboard model improves from the text people type; a photo model improves from images they take. Copying those examples into a data centre is an ethical and legal decision as much as an engineering one. Once the data cannot be pooled, the question stops being "which model is most accurate on our warehouse?" and becomes "what is the best model we can certify under this constraint?" That reframing is the lens here: decide honestly with the evidence the constraint permits, rather than assuming an unconstrained baseline you do not have. The systems details below are the price of that constraint.
+A keyboard model improves from the text people type; a photo model improves from images they take.
+
+Copying those examples into a data centre is an ethical and legal decision as much as an engineering one.
+
+Once the data cannot be pooled, the question stops being "which model is most accurate on our warehouse?" and becomes "what is the best model we can certify under this constraint?" That reframing is the lens here: decide honestly with the evidence the constraint permits, rather than assuming an unconstrained baseline you do not have.
+
+The systems details below are the price of that constraint.
 
 ## How does federated averaging work?
 
 The founding method is iterative model averaging: a server sends the current global model to selected clients, each trains locally, and the server aggregates the results — typically averaging weighted by each client's local data volume. The simplicity is the appeal and the difficulty. Averaging is clean when clients' data follow one distribution; in practice they do not.
 
-A phone used mainly in Japanese produces different language data from one used in English; one hospital's patient mix differs from another's. This non-IID condition is the field's central technical problem, because averaging updates from heterogeneous clients can yield a global model worse than locally trained ones. Li and colleagues' FedProx adds a proximal term that keeps local updates closer to the global model, one concrete response to client drift. The practitioner's question is not "does the algorithm converge?" in the abstract but "converge to what, on clients that look like mine?" — a question the papers frame but cannot answer for your population.
+A phone used mainly in Japanese produces different language data from one used in English; one hospital's patient mix differs from another's.
+
+This non-IID condition is the field's central technical problem, because averaging updates from heterogeneous clients can yield a global model worse than locally trained ones.
+
+Li and colleagues' FedProx adds a proximal term that keeps local updates closer to the global model, one concrete response to client drift.
+
+The practitioner's question is not "does the algorithm converge?" in the abstract but "converge to what, on clients that look like mine?" — a question the papers frame but cannot answer for your population.
 
 ## Can model updates leak the data behind them?
 
 Yes, in some settings. Updates are functions of training examples, and a determined analyst can sometimes reconstruct information from gradients. Zhu and colleagues demonstrate this with gradient leakage. The literature treats it as an open problem, which is why secure aggregation, differential privacy, and metadata handling are combined with the basic protocol rather than assumed away.
 
-A useful separation is data locality, update privacy, and inference privacy. The first is structural; the second needs cryptographic or noise-based mechanisms; the third needs model-level analysis that continues after training ends. A design that claims privacy solely because training was federated has answered only the first. The governance framing in [AI Ethics: Responsible Use of Artificial Intelligence](/articles/ai-ethics-responsible-use-of-artificial-intelligence) applies: state the property you actually provide, and let the reader judge whether it is enough.
+A useful separation is data locality, update privacy, and inference privacy.
+
+The first is structural; the second needs cryptographic or noise-based mechanisms; the third needs model-level analysis that continues after training ends.
+
+A design that claims privacy solely because training was federated has answered only the first.
+
+The governance framing in [AI Ethics: Responsible Use of Artificial Intelligence](/articles/ai-ethics-responsible-use-of-artificial-intelligence) applies: state the property you actually provide, and let the reader judge whether it is enough.
 
 ## What does a communication budget look like?
 
 Communication, not local compute, dominates the design. Illustrative arithmetic, not a measurement: one million parameters at 32 bits is about four megabytes per update. With ten million devices and one percent selected per round, that is 100,000 × 4 MB = 400 GB of upstream traffic in one round, before compression or retries.
 
-These figures are chosen inputs, not observed traffic, and they are shown so the arithmetic is inspectable. They explain why the founding paper emphasises communication efficiency and why real systems train locally for many steps between rounds. Two levers follow. Reduce what is sent through quantisation, sparsification, or partial layers, accepting approximation error in the aggregate. Reduce how often it is sent through more local epochs, accepting more client drift on non-IID data. Before choosing an architecture, write down both the bytes needed to reach a target accuracy and the wall-clock time implied by the slowest clients; a design that is optimal on accuracy and infeasible on either is not a design.
+These figures are chosen inputs, not observed traffic, and they are shown so the arithmetic is inspectable.
+
+They explain why the founding paper emphasises communication efficiency and why real systems train locally for many steps between rounds.
+
+Two levers follow.
+
+Reduce what is sent through quantisation, sparsification, or partial layers, accepting approximation error in the aggregate.
+
+Reduce how often it is sent through more local epochs, accepting more client drift on non-IID data.
+
+Before choosing an architecture, write down both the bytes needed to reach a target accuracy and the wall-clock time implied by the slowest clients; a design that is optimal on accuracy and infeasible on either is not a design.
 
 ## How do cross-device and cross-silo settings differ?
 
 The term covers two settings whose constraints differ enough that methods do not transfer cleanly. Cross-device means millions of intermittent clients with small data and no control over participation; the hard problems are selection bias, stragglers, and communication cost. Cross-silo means a few reliable institutions with substantial data; the hard problems are organisational.
 
-Kairouz and colleagues treat these as distinct in their survey, and the distinction changes how you read any reported result. A cross-silo technique that requires every participant to finish each round is simply unavailable across millions of phones. Conversely, machinery built for unreliable clients is usually over-engineered for five hospitals with stable links. Because the author ran no federation experiment, this article cannot tell you which setting you are in; only your own inventory of clients, connectivity, and governance can do that.
+Kairouz and colleagues treat these as distinct in their survey, and the distinction changes how you read any reported result.
+
+A cross-silo technique that requires every participant to finish each round is simply unavailable across millions of phones.
+
+Conversely, machinery built for unreliable clients is usually over-engineered for five hospitals with stable links.
+
+Because the author ran no federation experiment, this article cannot tell you which setting you are in; only your own inventory of clients, connectivity, and governance can do that.
 
 ## What should change your mind about a privacy claim?
 
 Treat a green check as consistency evidence, not validity evidence. A public study I worked on published a 193-check audit comparing dashboard and report numbers with pipeline outputs; all passed (figures read 18 November 2026). The study explicitly called it a guarantee of consistency, not of method validity — a boundary worth copying whenever a control turns green.
 
-That discipline transfers directly. An audit can confirm that your report matches the files it came from, which is genuinely useful for reproducibility. It cannot confirm that federating was the right method, that your threat model is complete, or that the privacy property you advertise is the one you built. The repository and case study behind that audit are public, which is why the figure is traceable rather than asserted. When a vendor or paper reports a privacy guarantee, ask what would have to be wrong for the check to still pass. If nothing in the check's design could detect the failure you care about, you have consistency, and you should call it that.
+That discipline transfers directly.
+
+An audit can confirm that your report matches the files it came from, which is genuinely useful for reproducibility.
+
+It cannot confirm that federating was the right method, that your threat model is complete, or that the privacy property you advertise is the one you built.
+
+The repository and case study behind that audit are public, which is why the figure is traceable rather than asserted.
+
+When a vendor or paper reports a privacy guarantee, ask what would have to be wrong for the check to still pass.
+
+If nothing in the check's design could detect the failure you care about, you have consistency, and you should call it that.
 
 ## When is federated learning the right choice?
 
@@ -65,7 +141,19 @@ A decision sequence follows from the evidence available: state the constraint th
 
 This is a method synthesis, not a measured comparison. No federated system was trained, no clients were simulated, and no accuracy or privacy figure here is my own measurement. Every claim about the method is attributed to a named paper, and the single first-hand number appears only as an illustration of an evidence standard.
 
-That limit is the point. Under a constraint that prevents centralisation, the honest decision is not the globally most accurate model but the best-supported claim you can make about a model you are allowed to build. Papers tell you the mechanisms and their known failure modes; your own inventory tells you the constraint; a narrowly scoped audit tells you whether your artifacts agree. None of those is a substitute for a threat model or a live evaluation on your clients. Treat the absence of a measurement here as a reason to run one, not as a gap to paper over with the slogan.
+That limit is the point.
+
+Under a constraint that prevents centralisation, the honest decision is not the globally most accurate model but the best-supported claim you can make about a model you are allowed to build.
+
+Papers tell you the mechanisms and their known failure modes; your own inventory tells you the constraint; a narrowly scoped audit tells you whether your artifacts agree.
+
+None of those is a substitute for a threat model or a live evaluation on your clients.
+
+Treat the absence of a measurement here as a reason to run one, not as a gap to paper over with the slogan.
+
+<KeyPoint>
+Specify whether you need data locality, update privacy, or inference privacy before calling a federated system private.
+</KeyPoint>
 
 ## References & Further Reading
 

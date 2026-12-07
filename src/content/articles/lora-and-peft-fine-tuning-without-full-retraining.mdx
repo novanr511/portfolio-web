@@ -9,49 +9,125 @@ tags:
   - Data Engineering
 ---
 
+<Lead>
+LoRA freezes the base matrices and trains a pair of small rank-decomposition matrices per layer, which can be folded back at deployment with no extra inference latency.
+</Lead>
+
+## In short
+
+The sharp drop in trainable parameters lowers optimizer state and checkpoint cost, but a low-rank update cannot express everything full fine-tuning can. No fine-tuning run is reported here.
+
+{/* note-style:batch570 */}
+
 LoRA freezes the base weights and trains small low-rank adapters, trading what an update can express for far fewer trainable parameters.
 
-Full fine-tuning updates every weight in a model. For a large model that means optimizer state, gradients, and checkpoints sized to the whole network, which puts it out of reach for many teams. Parameter-efficient fine-tuning (PEFT) freezes the base and trains a small add-on; LoRA is the best-known method. This article explains the mechanism from the published source. I have not run a fine-tuning experiment: the first-hand artifact I can speak for is the RAG retrieval agent built for a monthly market study, not an adapter.
+Full fine-tuning updates every weight in a model.
+
+For a large model that means optimizer state, gradients, and checkpoints sized to the whole network, which puts it out of reach for many teams.
+
+Parameter-efficient fine-tuning (PEFT) freezes the base and trains a small add-on; LoRA is the best-known method.
+
+This article explains the mechanism from the published source.
+
+I have not run a fine-tuning experiment: the first-hand artifact I can speak for is the RAG retrieval agent built for a monthly market study, not an adapter.
 
 ## What does LoRA actually change inside a model?
 
 LoRA freezes the pretrained weight matrices and injects a pair of trainable rank-decomposition matrices into each Transformer layer. Only the small pair is updated; the base stays fixed. At deployment the learned product can be folded back into the original weights, so the method reports no extra inference latency.
 
-The mechanism is a reparameterisation of the update, not a change to the architecture. Where full fine-tuning would learn a new matrix of the same shape as the weight, LoRA constrains that update to be the product of two thin matrices. The rank of that pair is the main capacity knob: a larger rank allows a wider family of changes and costs more trainable parameters and storage.
+The mechanism is a reparameterisation of the update, not a change to the architecture.
 
-Hu and colleagues report that injecting these matrices into each layer of the Transformer, while freezing the pretrained weights, greatly reduces the number of trainable parameters for downstream tasks. On GPT-3 175B they report 10,000 times fewer trainable parameters and three times lower GPU memory than full fine-tuning with Adam, with higher training throughput. They report on-par or better model quality on RoBERTa, DeBERTa, GPT-2, and GPT-3. Every figure in this paragraph is source-reported from the paper; none is a measurement from a run I performed.
+Where full fine-tuning would learn a new matrix of the same shape as the weight, LoRA constrains that update to be the product of two thin matrices.
+
+The rank of that pair is the main capacity knob: a larger rank allows a wider family of changes and costs more trainable parameters and storage.
+
+Hu and colleagues report that injecting these matrices into each layer of the Transformer, while freezing the pretrained weights, greatly reduces the number of trainable parameters for downstream tasks.
+
+On GPT-3 175B they report 10,000 times fewer trainable parameters and three times lower GPU memory than full fine-tuning with Adam, with higher training throughput.
+
+They report on-par or better model quality on RoBERTa, DeBERTa, GPT-2, and GPT-3.
+
+Every figure in this paragraph is source-reported from the paper; none is a measurement from a run I performed.
 
 ## Why do the trainable parameters drop so sharply?
 
 The saving comes from replacing a full-size update with a product of two thin matrices. A change to a d-by-d weight would normally need d squared entries. LoRA represents it with a d-by-r and an r-by-d matrix, so the count scales with r instead of d when r is much smaller.
 
-An arithmetic example makes the shape of the saving visible. ASSUMED: a weight matrix with d of 4,096 and a chosen rank r of 16. DERIVED: a full update would hold 4,096 × 4,096 = 16,777,216 entries; the LoRA pair holds 2 × 4,096 × 16 = 131,072 entries, a ratio of roughly 128 to one. Those dimensions are invented, and the calculation demonstrates scaling only.
+An arithmetic example makes the shape of the saving visible.
 
-The paper's headline of 10,000 times fewer trainable parameters is larger than the 128-to-one figure above for a reason worth naming: it aggregates across every injected layer of a specific model, rather than describing a single matrix. A per-matrix ratio and a whole-model headline are different quantities. Treating the headline as a constant that applies to any layer, any rank, or any model would misread what the source actually reports.
+ASSUMED: a weight matrix with d of 4,096 and a chosen rank r of 16.
+
+DERIVED: a full update would hold 4,096 × 4,096 = 16,777,216 entries; the LoRA pair holds 2 × 4,096 × 16 = 131,072 entries, a ratio of roughly 128 to one.
+
+Those dimensions are invented, and the calculation demonstrates scaling only.
+
+The paper's headline of 10,000 times fewer trainable parameters is larger than the 128-to-one figure above for a reason worth naming: it aggregates across every injected layer of a specific model, rather than describing a single matrix.
+
+A per-matrix ratio and a whole-model headline are different quantities.
+
+Treating the headline as a constant that applies to any layer, any rank, or any model would misread what the source actually reports.
 
 ## What does a worked resource comparison actually show?
 
 A comparison is useful only if it lists the same four columns: trainable parameters, optimizer memory, checkpoint size, and measured task accuracy. Without the last column the efficiency numbers describe storage, not usefulness. The comparison below uses invented inputs and is arithmetic on those inputs, not a training run I performed.
 
-ASSUMED: a model with 7 billion parameters and a classification task. Full fine-tuning would update all 7 billion parameters. LoRA at an ASSUMED rank of 16 trains about 20 million parameters. DERIVED: 20 million ÷ 7 billion is about 0.29%, or roughly 0.3% of the base. ASSUMED checkpoint magnitudes: a full-precision copy of the base is on the order of tens of gigabytes, while an adapter of that size is on the order of tens of megabytes. These are illustrative magnitudes, not file listings from any run.
+ASSUMED: a model with 7 billion parameters and a classification task.
 
-The decision the table cannot make is whether the adapter reaches the accuracy target on a held-out set. If it does not, the storage saving is irrelevant. If the gap is missing knowledge rather than a thin update, the alternative is continued pretraining, covered in [Continued Pretraining for Domain Adaptation](/articles/continued-pretraining-for-domain-adaptation). The comparison is a prompt to measure four things together, not a verdict in advance.
+Full fine-tuning would update all 7 billion parameters.
+
+LoRA at an ASSUMED rank of 16 trains about 20 million parameters.
+
+DERIVED: 20 million ÷ 7 billion is about 0.29%, or roughly 0.3% of the base.
+
+ASSUMED checkpoint magnitudes: a full-precision copy of the base is on the order of tens of gigabytes, while an adapter of that size is on the order of tens of megabytes.
+
+These are illustrative magnitudes, not file listings from any run.
+
+The decision the table cannot make is whether the adapter reaches the accuracy target on a held-out set.
+
+If it does not, the storage saving is irrelevant.
+
+If the gap is missing knowledge rather than a thin update, the alternative is continued pretraining, covered in [Continued Pretraining for Domain Adaptation](/articles/continued-pretraining-for-domain-adaptation).
+
+The comparison is a prompt to measure four things together, not a verdict in advance.
 
 ## Where does a low-rank update stop being enough?
 
 Rank bounds the family of changes an adapter can express. If the task needs behaviour the base model never learned, a thin update cannot invent it; a higher rank or continued pretraining may be needed. The source reports strong results on its own models and tasks, and that scope is not a guarantee for a different one.
 
-The paper includes an empirical investigation of rank deficiency in language-model adaptation, offered as an explanation for why a low-rank update can work at all. That is a reported observation about the settings studied, not a law about all fine-tuning. A task whose useful update is genuinely high-rank will not be served by shrinking r; the rank choice has to be tested against the task rather than assumed from a successful paper.
+The paper includes an empirical investigation of rank deficiency in language-model adaptation, offered as an explanation for why a low-rank update can work at all.
 
-The no-extra-latency claim also has a deployment condition. It holds when the learned product is merged back into the base weights before serving. If you keep the adapter separate so it can be swapped between tasks, you give up that merge and keep a second matrix in the inference path. That is a deployment choice, not a result the paper measured across every serving setup.
+That is a reported observation about the settings studied, not a law about all fine-tuning.
+
+A task whose useful update is genuinely high-rank will not be served by shrinking r; the rank choice has to be tested against the task rather than assumed from a successful paper.
+
+The no-extra-latency claim also has a deployment condition.
+
+It holds when the learned product is merged back into the base weights before serving.
+
+If you keep the adapter separate so it can be swapped between tasks, you give up that merge and keep a second matrix in the inference path.
+
+That is a deployment choice, not a result the paper measured across every serving setup.
 
 ## What does the first-hand artifact in this article establish?
 
 I have not trained a LoRA adapter or compared one with full fine-tuning. The first-hand artifact I can describe is a retrieval agent built for a monthly market study, where an audit layer checked each generated figure against retrieved files. That system was run and tested; the adapter comparison here is a source report and worked arithmetic.
 
-The agent used lexical retrieval and reciprocal-rank fusion because every figure had to trace to an exact artifact string. An audit module then checked the numbers in generated memos against the text that was retrieved. The transferable lesson is about evidence: a number is only as trustworthy as the check that ties it to its source. [RAG Explained](/articles/rag-explained) covers that pipeline, and [Fine-Tuning vs Continued Pretraining vs RAG: A Decision Guide](/articles/fine-tuning-vs-continued-pretraining-vs-rag-a-decision-guide) sets out when an adapter is the right intervention at all.
+The agent used lexical retrieval and reciprocal-rank fusion because every figure had to trace to an exact artifact string.
 
-That standard is applied to this article. The 10,000-times reduction is attributed to Hu and colleagues, and the 0.3% trainable fraction is labelled as derived from assumed inputs. Neither is presented as something I observed. The first-hand work establishes a habit of checking figures, not a fine-tuning result.
+An audit module then checked the numbers in generated memos against the text that was retrieved.
+
+The transferable lesson is about evidence: a number is only as trustworthy as the check that ties it to its source.
+
+[RAG Explained](/articles/rag-explained) covers that pipeline, and [Fine-Tuning vs Continued Pretraining vs RAG: A Decision Guide](/articles/fine-tuning-vs-continued-pretraining-vs-rag-a-decision-guide) sets out when an adapter is the right intervention at all.
+
+That standard is applied to this article.
+
+The 10,000-times reduction is attributed to Hu and colleagues, and the 0.3% trainable fraction is labelled as derived from assumed inputs.
+
+Neither is presented as something I observed.
+
+The first-hand work establishes a habit of checking figures, not a fine-tuning result.
 
 ## How should you decide whether an adapter is worth it?
 
@@ -66,13 +142,31 @@ A sequence that can be run on a Monday follows from that:
 5. Increase the rank if the result plateaus below target.
 6. Switch method if the gap is knowledge the base never had.
 
-Then treat the adapter as a versioned artifact. Record the base-model version next to it, run it through the evaluation set before swapping it into service, and test combinations when several adapters share a base. The small checkpoint is an advantage only if it is managed with the same care as a large one. QLoRA is one reported way to push the memory saving further; it is described in the reading list, not evaluated here.
+Then treat the adapter as a versioned artifact.
+
+Record the base-model version next to it, run it through the evaluation set before swapping it into service, and test combinations when several adapters share a base.
+
+The small checkpoint is an advantage only if it is managed with the same care as a large one.
+
+QLoRA is one reported way to push the memory saving further; it is described in the reading list, not evaluated here.
 
 ## What is the honest limit of this article?
 
 Every quantitative claim here is either attributed to the LoRA paper or derived from explicitly assumed inputs. I ran no fine-tuning experiment, so there is no accuracy curve, memory reading, or latency figure of my own to report. The decision the article supports is which question to test, not which adapter will win.
 
-That boundary is the point of the exercise. A source-reported 10,000-times reduction is a reason to run a small experiment, not a substitute for one. An assumed 0.3% trainable fraction is a way to think about checkpoints, not an observation about a model you have not loaded. If you can name the task, the rank, the held-out set, and the memory budget before starting, the experiment will answer something concrete. If you cannot, no choice of rank will make the result interpretable.
+That boundary is the point of the exercise.
+
+A source-reported 10,000-times reduction is a reason to run a small experiment, not a substitute for one.
+
+An assumed 0.3% trainable fraction is a way to think about checkpoints, not an observation about a model you have not loaded.
+
+If you can name the task, the rank, the held-out set, and the memory budget before starting, the experiment will answer something concrete.
+
+If you cannot, no choice of rank will make the result interpretable.
+
+<KeyPoint>
+Test whether a low-rank update can express the change you need.
+</KeyPoint>
 
 ## References & Further Reading
 

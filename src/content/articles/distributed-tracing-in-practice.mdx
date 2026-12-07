@@ -8,29 +8,69 @@ tags:
   - Data Engineering
 ---
 
+<Lead>
+A 404, a robots.txt response with cache directives, a 304 revalidation, and a 308 draft redirect are the evidence available here; none records how long a request spent at any stage.
+</Lead>
+
+## In short
+
+Tracing is useful when requests cross services you control and propagated spans let you see both work and the waits between it. Sampling determines which traces remain available, while this static site's curl captures answer delivery questions, not latency or uptime.
+
+{/* note-style:batch150 */}
+
 It earns its cost when a request crosses services you control and sampling preserves the path you need to investigate; this static site has neither.
 
-Distributed tracing promises that following one request across every service will reveal the slow hop. The promise is conditional on a system with services to cross and instrumentation that participates. This site is a static Next.js application deployed on Vercel: no distributed services, no tracing backend, and no trace data collected for this article. The only first-hand artifacts are wire-level curl captures — a real 404 with its matched path, a 200 on robots.txt with cache directives, a 304 on revalidation, and a held draft returning 308. The method below comes from published OpenTelemetry documentation and the W3C Trace Context specification, not from the author's operations. The decision is narrow: when does tracing change what you can decide, and what does it leave you guessing?
+Distributed tracing promises that following one request across every service will reveal the slow hop.
+
+The promise is conditional on a system with services to cross and instrumentation that participates.
+
+This site is a static Next.js application deployed on Vercel: no distributed services, no tracing backend, and no trace data collected for this article.
+
+The only first-hand artifacts are wire-level curl captures — a real 404 with its matched path, a 200 on robots.txt with cache directives, a 304 on revalidation, and a held draft returning 308.
+
+The method below comes from published OpenTelemetry documentation and the W3C Trace Context specification, not from the author's operations.
+
+The decision is narrow: when does tracing change what you can decide, and what does it leave you guessing?
 
 ## What does a distributed trace add that logs cannot?
 
 A trace follows one logical request across components and presents it as a tree of timed units called spans. Logs describe what each component did alone; a trace shows the sequence, nesting, and waiting between calls. The addition is relational: which slow parent was delayed by which child, and where time passed with no work recorded.
 
-The W3C Trace Context specification describes a distributed trace as a set of events triggered by a single logical operation, consolidated across an application's components. OpenTelemetry models the same idea as a tree of spans: each span is a unit of work, and parent-child edges let a backend rebuild the path one request took. A response can be slow in every service yet slower in the waits between them, which per-service logs will not show.
+The W3C Trace Context specification describes a distributed trace as a set of events triggered by a single logical operation, consolidated across an application's components.
 
-That view depends on context propagation. The W3C Trace Context specification standardises `traceparent` and `tracestate` headers so a request carries the same identifiers across boundaries. If one component drops them, the tree fragments and the relational advantage disappears.
+OpenTelemetry models the same idea as a tree of spans: each span is a unit of work, and parent-child edges let a backend rebuild the path one request took.
 
-On this site there is one deployment unit. The edge-to-asset path has no service hops the author controls, so a trace would mostly describe the platform, not an architecture under test. That limit is stated rather than dressed up as an investigation.
+A response can be slow in every service yet slower in the waits between them, which per-service logs will not show.
+
+That view depends on context propagation.
+
+The W3C Trace Context specification standardises `traceparent` and `tracestate` headers so a request carries the same identifiers across boundaries.
+
+If one component drops them, the tree fragments and the relational advantage disappears.
+
+On this site there is one deployment unit.
+
+The edge-to-asset path has no service hops the author controls, so a trace would mostly describe the platform, not an architecture under test.
+
+That limit is stated rather than dressed up as an investigation.
 
 ## What does a span actually contain?
 
 A span records an operation's name, its parent and trace identifiers, a start time and duration, a status, and attributes or events describing what happened. Those fields let a backend rebuild the tree and measure each unit. The diagnostic value usually lies less in any single span than in the gap between a child's end and its parent's next action.
 
-Identifiers connect spans: a shared trace ID plus a parent ID place the unit in the tree. Timing gives start and duration; status says whether the operation succeeded; attributes and events add detail useful for diagnosis without becoming a store of sensitive data. The W3C specification is explicit that trace context fields must not carry personally identifiable information.
+Identifiers connect spans: a shared trace ID plus a parent ID place the unit in the tree.
+
+Timing gives start and duration; status says whether the operation succeeded; attributes and events add detail useful for diagnosis without becoming a store of sensitive data.
+
+The W3C specification is explicit that trace context fields must not carry personally identifiable information.
 
 The gap between spans is often where time hides. A child ending before its parent resumes can indicate queuing, a slow dependency, or an asynchronous handoff — and reading it requires the whole tree, which a single log line cannot provide.
 
-The artifacts here are response fields — status line, `cache-control`, etag, `x-vercel-cache`, `x-matched-path` — describing what the edge returned at one moment. They carry no per-stage timing and are not spans. Treating them as such would invent a measurement.
+The artifacts here are response fields — status line, `cache-control`, etag, `x-vercel-cache`, `x-matched-path` — describing what the edge returned at one moment.
+
+They carry no per-stage timing and are not spans.
+
+Treating them as such would invent a measurement.
 
 ## What do this site's captures actually show?
 
@@ -38,9 +78,19 @@ On 22 November 2026, curl showed this site's robots.txt returning HTTP/2 200 wit
 
 The 200 on robots.txt carried `cache-control: public, max-age=0, must-revalidate`, an etag, `server: Vercel` and `x-vercel-cache: HIT`: a deliverable permission signal with revalidation metadata. The missing URL returned a genuine 404 with `x-matched-path: /404`, so the error layout was served with an error status rather than a friendly page wearing a 200.
 
-A follow-up request with the etag returned HTTP/2 304 with no body, the expected shape of conditional revalidation. The held draft's 308 is a publishing control — an unpublished page redirecting to `/articles` — not a fault. None of these exposes how long a stage took, which is what a trace would add in a system with stages to separate.
+A follow-up request with the etag returned HTTP/2 304 with no body, the expected shape of conditional revalidation.
 
-These captures are the ceiling of first-hand evidence here. They answer delivery questions: was the status correct, was the route cacheable, did the permission file stay reachable. They cannot answer uptime, latency-distribution, or incident-history questions, because those data were not collected. The habit of classifying a response before interpreting it is developed in [Website Uptime, 5xx Errors, and Crawl Reliability](/articles/website-uptime-5xx-errors-and-crawl-reliability).
+The held draft's 308 is a publishing control — an unpublished page redirecting to `/articles` — not a fault.
+
+None of these exposes how long a stage took, which is what a trace would add in a system with stages to separate.
+
+These captures are the ceiling of first-hand evidence here.
+
+They answer delivery questions: was the status correct, was the route cacheable, did the permission file stay reachable.
+
+They cannot answer uptime, latency-distribution, or incident-history questions, because those data were not collected.
+
+The habit of classifying a response before interpreting it is developed in [Website Uptime, 5xx Errors, and Crawl Reliability](/articles/website-uptime-5xx-errors-and-crawl-reliability).
 
 ## Why does sampling decide what you can investigate?
 
@@ -48,7 +98,11 @@ Sampling decides which traces are kept, and therefore which failures you can exa
 
 OpenTelemetry's sampling documentation describes the trade-off directly. Head sampling is easy to configure and can run anywhere in the pipeline, but it cannot guarantee that every error-containing trace is retained — a poor fit for a request that fails deep in a call chain after passing the edge as healthy.
 
-Tail sampling decides after the spans are complete, so rules can always keep traces with errors, select on latency, or favour traffic from a newly deployed service. The sampler is stateful, can be difficult to operate at volume, and is often tied to a vendor. A common compromise is a low head-sampled baseline protecting the pipeline, then tail rules refining what is exported.
+Tail sampling decides after the spans are complete, so rules can always keep traces with errors, select on latency, or favour traffic from a newly deployed service.
+
+The sampler is stateful, can be difficult to operate at volume, and is often tied to a vendor.
+
+A common compromise is a low head-sampled baseline protecting the pipeline, then tail rules refining what is exported.
 
 The same documentation lists when not to sample: very low volume, aggregate-only analysis, or rules forbidding data loss. No traces are generated here, so none of this describes a measured workload — it is guidance for a reader whose services do produce them.
 
@@ -56,19 +110,39 @@ The same documentation lists when not to sample: very low volume, aggregate-only
 
 The following is hypothetical, not an observation from this site. A checkout request takes four seconds while every service logs sub-200-millisecond operations. The trace would show a long root span with a two-second gap before a child call, the child itself lasting 150 milliseconds. Three checks — gap type, repetition, and retention — decide what the evidence means.
 
-The numbers are invented to make the method concrete; no checkout was traced here. Check one asks whether the gap is queuing or network delay by reading timing across the tree. Check two asks whether the same gap recurs in other traces — a pattern is different evidence from a single occurrence.
+The numbers are invented to make the method concrete; no checkout was traced here.
 
-Check three asks whether the slow request was retained at all. Head-based sampling may have dropped the slow tail before any rule saw it, which is why retention must be designed before the incident. Only if the trace exists can the first two checks run.
+Check one asks whether the gap is queuing or network delay by reading timing across the tree.
 
-The conclusion is bounded. A trace localises where delay accumulated — at the boundary — but not why the dependency was slow or what it cost the business. Claiming more turns a timing diagram into a story it does not support.
+Check two asks whether the same gap recurs in other traces — a pattern is different evidence from a single occurrence.
+
+Check three asks whether the slow request was retained at all.
+
+Head-based sampling may have dropped the slow tail before any rule saw it, which is why retention must be designed before the incident.
+
+Only if the trace exists can the first two checks run.
+
+The conclusion is bounded.
+
+A trace localises where delay accumulated — at the boundary — but not why the dependency was slow or what it cost the business.
+
+Claiming more turns a timing diagram into a story it does not support.
 
 ## What can tracing not tell you?
 
 A trace shows where time went, not why a dependency was slow. It does not replace logs or metrics, and it fails when components do not propagate context. It also cannot describe a system that has no service boundaries to cross. On a static site like this one, tracing would mostly observe the platform rather than code the author controls.
 
-Business causes need different evidence. A trace can show that a payment call stalled; whether the cause was a provider incident, a rate limit, or bad configuration is not encoded in span timing. Treating the diagram as the explanation repeats the error of reading a 200 as proof of indexing.
+Business causes need different evidence.
 
-Propagation is shared work. The W3C specification requires a vendor receiving `traceparent` to forward it, and warns that trace context must not carry sensitive information. One component that drops or restarts context turns one trace into unrelated fragments.
+A trace can show that a payment call stalled; whether the cause was a provider incident, a rate limit, or bad configuration is not encoded in span timing.
+
+Treating the diagram as the explanation repeats the error of reading a 200 as proof of indexing.
+
+Propagation is shared work.
+
+The W3C specification requires a vendor receiving `traceparent` to forward it, and warns that trace context must not carry sensitive information.
+
+One component that drops or restarts context turns one trace into unrelated fragments.
 
 Proportionality is sensible: instrument the boundaries that matter, expand as the system grows, and accept that a single-unit application may never need tracing. Here the curl captures already answer the delivery questions tracing would be bought to answer; the remaining unknowns would need availability or latency collection.
 
@@ -86,9 +160,19 @@ A usable decision test follows from that:
 6. Review retention after an incident or a change in architecture.
 7. If a trace would not change a decision, do not buy one — use the wire captures you already have.
 
-That last step is the lens this article applies. The available evidence is a handful of dated response captures, and it supports a decision about delivery and evidence limits. It does not support a trace investigation, an uptime claim, or a latency distribution. Naming that boundary is what makes the decision honest.
+That last step is the lens this article applies.
+
+The available evidence is a handful of dated response captures, and it supports a decision about delivery and evidence limits.
+
+It does not support a trace investigation, an uptime claim, or a latency distribution.
+
+Naming that boundary is what makes the decision honest.
 
 For the broader signal model, see [Observability: Logging, Metrics, Tracing, Alerting](/articles/observability-logging-metrics-tracing-alerting); for the asynchronous boundary that breaks context, see [Message Queues Explained](/articles/message-queues-explained).
+
+<KeyPoint>
+Adopt tracing only when a trace could change a decision, and plan how important failures will be retained.
+</KeyPoint>
 
 ## References & Further Reading
 

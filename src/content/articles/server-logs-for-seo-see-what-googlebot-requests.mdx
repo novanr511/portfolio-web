@@ -9,17 +9,43 @@ tags:
   - Web Performance
 ---
 
+<Lead>
+A log line says `Googlebot`, but any client can send that user-agent string. Verify the source with reverse DNS or Google's published IP ranges before attributing the request to Google.
+</Lead>
+
+## In short
+
+Verify Googlebot through reverse DNS and published IP ranges, parse useful access-log fields and read real curl headers from novandri.com. The article also explains what logs cannot prove.
+
+{/* note-style:batch60 */}
+
 A log line claiming to be Googlebot is only a claim until you verify it against reverse DNS and Google's published IP ranges.
 
-Server access logs record what actually reached a server, but a `User-Agent` naming Googlebot is only a claim. Google documents out-of-band verification through reverse DNS and published IP ranges. On my own site a captured response shows cache and redirect behavior that a log line alone cannot explain, and a failed TLS handshake produced no HTTP request at all.
+Server access logs record what actually reached a server, but a `User-Agent` naming Googlebot is only a claim.
+
+Google documents out-of-band verification through reverse DNS and published IP ranges.
+
+On my own site a captured response shows cache and redirect behavior that a log line alone cannot explain, and a failed TLS handshake produced no HTTP request at all.
 
 ## Can you trust a Googlebot User-Agent in a log line?
 
 RFC 9110 defines `User-Agent` as a request field the client sends to describe itself. Nothing in that definition makes it an identity proof, so any script can put the Googlebot string in a header. Google's verification documentation is explicit about this: it lists three ways a request identifies itself — the `user-agent` header, the source IP address, and the reverse DNS hostname of that IP. The header is one clue in a set of three, not the answer.
 
-The source IP alone is also easy to misread. Google says its crawlers run simultaneously on thousands of machines across many datacentres, egress primarily from United States addresses, and may crawl from other countries if a site blocks US traffic. Seeing many source IPs is normal. Expecting one stable address is the mistake.
+The source IP alone is also easy to misread.
 
-For a one-off lookup, Google documents a bidirectional DNS check. Take the client IP from the log, run a reverse lookup, confirm the hostname ends in a Google-controlled domain, then run a forward lookup on that hostname and confirm it resolves back to the same IP. The documented patterns include `crawl-***-***-***-***.googlebot.com` and the geo variant `geo-crawl-***-***-***-***.geo.googlebot.com` for common crawlers, `rate-limited-proxy-***-***-***-***.google.com` for special-case crawlers, and `googleusercontent.com` or `google.com` patterns for user-triggered fetchers. The category matters because Google publishes a different range file for each one.
+Google says its crawlers run simultaneously on thousands of machines across many datacentres, egress primarily from United States addresses, and may crawl from other countries if a site blocks US traffic.
+
+Seeing many source IPs is normal.
+
+Expecting one stable address is the mistake.
+
+For a one-off lookup, Google documents a bidirectional DNS check.
+
+Take the client IP from the log, run a reverse lookup, confirm the hostname ends in a Google-controlled domain, then run a forward lookup on that hostname and confirm it resolves back to the same IP.
+
+The documented patterns include `crawl-***-***-***-***.googlebot.com` and the geo variant `geo-crawl-***-***-***-***.geo.googlebot.com` for common crawlers, `rate-limited-proxy-***-***-***-***.google.com` for special-case crawlers, and `googleusercontent.com` or `google.com` patterns for user-triggered fetchers.
+
+The category matters because Google publishes a different range file for each one.
 
 ```text
 # Template — replace the placeholders with values from your own log line
@@ -27,9 +53,19 @@ host CLIENT_IP
 host RETURNED_HOSTNAME
 ```
 
-At scale, matching every request against a published CIDR list is more practical than running two DNS lookups per line. Google publishes the common-crawler ranges as JSON. A request whose header says Googlebot but whose IP fails both the range match and the reverse check should be excluded from any "what Googlebot did" analysis. It is still traffic; it just is not evidence about Google.
+At scale, matching every request against a published CIDR list is more practical than running two DNS lookups per line.
 
-I did not export bot traffic from a live server or run those DNS checks against captured IPs. The method above comes from Google's documentation. Reporting a verified Googlebot visit without doing the verification would be exactly the fabrication this kind of article should avoid.
+Google publishes the common-crawler ranges as JSON.
+
+A request whose header says Googlebot but whose IP fails both the range match and the reverse check should be excluded from any "what Googlebot did" analysis.
+
+It is still traffic; it just is not evidence about Google.
+
+I did not export bot traffic from a live server or run those DNS checks against captured IPs.
+
+The method above comes from Google's documentation.
+
+Reporting a verified Googlebot visit without doing the verification would be exactly the fabrication this kind of article should avoid.
 
 ## Which fields in an access line are worth parsing?
 
@@ -39,11 +75,37 @@ The Combined Log Format gives a workable starting layout. Field numbers shift wi
 CLIENT_IP - - [TIMESTAMP +0000] "METHOD PATH?QUERY PROTOCOL" STATUS BYTES "REFERRER" "USER_AGENT" RESPONSE_TIME
 ```
 
-Each field answers a different question. The timestamp with its offset lets you align a crawl with a deploy or a cache purge. The client IP feeds the verification step above. Method and path with the query string reveal crawl traps, which usually live in parameters rather than in clean article URLs. Status tells you what your server answered; bytes tell you how much body was sent, excluding headers. The referrer is often empty for direct crawler hits. Response time becomes useful only when grouped, because a single slow line means little and a cluster of slow lines during a crawl burst can point at an origin bottleneck.
+Each field answers a different question.
 
-Keep status and bytes distinct. A redirect with a large body is odd; a `200` with a near-zero body may be a rendered shell rather than content. Googlebot follows `301` and `308` responses as strong signals that the target should be processed, while `429` and `5xx` slow crawling in proportion to failing URLs. The per-status interpretation is covered in [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx), and the point to carry back to logs is that the line records your response, not the crawler's later decision.
+The timestamp with its offset lets you align a crawl with a deploy or a cache purge.
 
-One more decision comes before analysis: which layer produced the log. This site runs on Vercel, and the captured headers show `server: Vercel`. Traffic answered at the edge may leave a line in an edge log but never reach an application log. Reading only the application log and concluding "Googlebot never visited" confuses absence of evidence with evidence of absence. The fetch chain and where each stage is observable are laid out in [How Crawlers Actually Fetch Pages](/articles/how-crawlers-actually-fetch-pages-protocol-limits-and-caching).
+The client IP feeds the verification step above.
+
+Method and path with the query string reveal crawl traps, which usually live in parameters rather than in clean article URLs.
+
+Status tells you what your server answered; bytes tell you how much body was sent, excluding headers.
+
+The referrer is often empty for direct crawler hits.
+
+Response time becomes useful only when grouped, because a single slow line means little and a cluster of slow lines during a crawl burst can point at an origin bottleneck.
+
+Keep status and bytes distinct.
+
+A redirect with a large body is odd; a `200` with a near-zero body may be a rendered shell rather than content.
+
+Googlebot follows `301` and `308` responses as strong signals that the target should be processed, while `429` and `5xx` slow crawling in proportion to failing URLs.
+
+The per-status interpretation is covered in [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx), and the point to carry back to logs is that the line records your response, not the crawler's later decision.
+
+One more decision comes before analysis: which layer produced the log.
+
+This site runs on Vercel, and the captured headers show `server: Vercel`.
+
+Traffic answered at the edge may leave a line in an edge log but never reach an application log.
+
+Reading only the application log and concluding "Googlebot never visited" confuses absence of evidence with evidence of absence.
+
+The fetch chain and where each stage is observable are laid out in [How Crawlers Actually Fetch Pages](/articles/how-crawlers-actually-fetch-pages-protocol-limits-and-caching).
 
 ## What does a real response from this site show?
 
@@ -60,9 +122,21 @@ server: Vercel
 strict-transport-security
 ```
 
-Read it field by field. `HTTP/2 200` confirms this origin answered over HTTP/2; Google's crawler documentation says HTTP/2 is supported and carries no ranking boost. The `200` means a body was delivered, not that any document was indexed. The `age` value describes time spent in a CDN cache, not time spent waiting in a crawler queue.
+Read it field by field.
 
-The `cache-control: public, max-age=0, must-revalidate` pairing with both `etag` and `last-modified` is a revalidate-on-every-visit setup. Google documents that when both validators are present its crawlers use the `ETag`, and that `max-age` is offered as a recrawl timing hint rather than a blanket instruction to ignore cache headers. `strict-transport-security` is an HSTS declaration at the transport layer; it says nothing about crawling. `server: Vercel` identifies the platform that produced the response.
+`HTTP/2 200` confirms this origin answered over HTTP/2; Google's crawler documentation says HTTP/2 is supported and carries no ranking boost.
+
+The `200` means a body was delivered, not that any document was indexed.
+
+The `age` value describes time spent in a CDN cache, not time spent waiting in a crawler queue.
+
+The `cache-control: public, max-age=0, must-revalidate` pairing with both `etag` and `last-modified` is a revalidate-on-every-visit setup.
+
+Google documents that when both validators are present its crawlers use the `ETag`, and that `max-age` is offered as a recrawl timing hint rather than a blanket instruction to ignore cache headers.
+
+`strict-transport-security` is an HSTS declaration at the transport layer; it says nothing about crawling.
+
+`server: Vercel` identifies the platform that produced the response.
 
 A second capture from the same date shows a URL that does not exist:
 
@@ -72,25 +146,67 @@ x-matched-path: /404
 x-vercel-cache: HIT
 ```
 
-The `x-matched-path` header points to the internal route that handled the request, and `x-vercel-cache: HIT` says the response came from the edge cache. A log line for this request records a `404`; it does not record whether the body was generated for that request or served from a cached copy. That distinction matters when you are chasing an error that appears in logs but not in a reproduction.
+The `x-matched-path` header points to the internal route that handled the request, and `x-vercel-cache: HIT` says the response came from the edge cache.
 
-The redirect behavior is the third piece. Plain HTTP on the apex returns `308` to HTTPS, and a request to the `www` host returns `308` to the apex host. That second redirect is implemented in `src/middleware.ts` as a host check: a request whose `host` equals `www.novandri.com` gets a `308` to `https://novandri.com`. A crawler that starts on `www` therefore records a redirect line, not the `200` that follows. Counting only final responses will misrepresent what the crawler actually fetched.
+A log line for this request records a `404`; it does not record whether the body was generated for that request or served from a cached copy.
 
-There is also a failure that produced no log line at all. Earlier in 2026, `https://www.novandri.com/` failed with curl error 60, a certificate name mismatch, because the certificate covered the apex domain. Registering the subdomain in Vercel fixed the TLS problem; the middleware redirect now applies to requests that reach it. A handshake that fails before HTTP exists has no status code and no access-log entry. If your question is "why did the crawler never request the page," the answer can live entirely before the layer your logs observe.
+That distinction matters when you are chasing an error that appears in logs but not in a reproduction.
+
+The redirect behavior is the third piece.
+
+Plain HTTP on the apex returns `308` to HTTPS, and a request to the `www` host returns `308` to the apex host.
+
+That second redirect is implemented in `src/middleware.ts` as a host check: a request whose `host` equals `www.novandri.com` gets a `308` to `https://novandri.com`.
+
+A crawler that starts on `www` therefore records a redirect line, not the `200` that follows.
+
+Counting only final responses will misrepresent what the crawler actually fetched.
+
+There is also a failure that produced no log line at all.
+
+Earlier in 2026, `https://www.novandri.com/` failed with curl error 60, a certificate name mismatch, because the certificate covered the apex domain.
+
+Registering the subdomain in Vercel fixed the TLS problem; the middleware redirect now applies to requests that reach it.
+
+A handshake that fails before HTTP exists has no status code and no access-log entry.
+
+If your question is "why did the crawler never request the page," the answer can live entirely before the layer your logs observe.
 
 ## What can a log line prove, and what can it not?
 
 A log line can establish that a request reached the layer doing the logging, with a given timestamp, path, status, byte count, and set of headers. After verification, it can establish that a request came from Google's infrastructure. It can show a cluster of `5xx` responses during a crawl burst, repeated `304` responses on a page you recently edited, or a surprising share of requests aimed at parameterised URLs.
 
-It cannot establish that a verified hit was indexed. A `200` is a delivery status. It cannot establish that content appeared in the rendered document, because rendering is a later stage with its own queue. It cannot establish that a request reached your origin when an edge answered it. And it cannot tell you that blocking a URL in `robots.txt` removed it from the index — crawling and indexing are separate, and a blocked page can still appear when other pages link to it.
+It cannot establish that a verified hit was indexed.
 
-That last boundary is why log findings are hypotheses rather than verdicts. A clean distribution of statuses in a verified subset is consistent with healthy crawling; it is not proof of indexing, and it certainly is not a traffic number. I have not measured crawl volume, rankings, or traffic for this site, and nothing in this article should be read as such a measurement.
+A `200` is a delivery status.
+
+It cannot establish that content appeared in the rendered document, because rendering is a later stage with its own queue.
+
+It cannot establish that a request reached your origin when an edge answered it.
+
+And it cannot tell you that blocking a URL in `robots.txt` removed it from the index — crawling and indexing are separate, and a blocked page can still appear when other pages link to it.
+
+That last boundary is why log findings are hypotheses rather than verdicts.
+
+A clean distribution of statuses in a verified subset is consistent with healthy crawling; it is not proof of indexing, and it certainly is not a traffic number.
+
+I have not measured crawl volume, rankings, or traffic for this site, and nothing in this article should be read as such a measurement.
 
 ## How do you turn a log into a decision?
 
 Start by deciding which log you are reading and fixing its field layout. Keep timestamps in UTC so a crawl can be lined up against a deploy. Filter candidate bot lines, then verify the source before aggregating anything. Group the verified lines by status and by path-with-query, and look for the two patterns that repay attention: repeated server errors during crawl bursts, and validators that never change while page bodies do. The second one is easy to miss because it looks like slow indexing in a reporting tool, not like a caching fault.
 
-Then cross-check. A hypothesis from logs is worth testing against Search Console's crawl reporting before you change `robots.txt`, add a redirect, or rebuild a cache layer. The order matters: the log tells you what the server saw, the search tool tells you what Google chose to do with it, and neither alone covers both. Registering the `www` subdomain, for instance, fixed a TLS failure that no amount of log filtering would have revealed.
+Then cross-check.
+
+A hypothesis from logs is worth testing against Search Console's crawl reporting before you change `robots.txt`, add a redirect, or rebuild a cache layer.
+
+The order matters: the log tells you what the server saw, the search tool tells you what Google chose to do with it, and neither alone covers both.
+
+Registering the `www` subdomain, for instance, fixed a TLS failure that no amount of log filtering would have revealed.
+
+<KeyPoint>
+Verify the request source before treating a log user-agent as Googlebot.
+</KeyPoint>
 
 ## References & Further Reading
 

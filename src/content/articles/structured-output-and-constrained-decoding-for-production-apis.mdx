@@ -9,25 +9,63 @@ tags:
   - RAG
 ---
 
+<Lead>
+The article's one structured-output artifact is a local audit, not a production API. Official documentation says completed output conforms to a schema, while refusals and errors remain the application's job.
+</Lead>
+
+## In short
+
+Constrained decoding restricts token choices to those that can still form a valid instance. That guarantees shape, not truth, business rules or correct handling of refusals.
+
+{/* note-style:batch540 */}
+
 Structured output constrains a model's answer to a schema, but the guarantee covers shape rather than truth or business rules.
 
-Parsing free-form model output with regular expressions is fragile: a stray sentence, a code fence, or a trailing comment breaks the parser. Structured output constrains generation so the result conforms to a supplied schema. I have not operated a production API that performs constrained decoding; the mechanism below is source-reported from OpenAI's guide, and the worked example is hypothetical. The one structured-output step I can speak for first-hand is the number-audit step in my [RAG research agent](/projects/rag-research-agent), which extracts numeric claims from a generated memo and checks them against retrieved chunks.
+Parsing free-form model output with regular expressions is fragile: a stray sentence, a code fence, or a trailing comment breaks the parser.
+
+Structured output constrains generation so the result conforms to a supplied schema.
+
+I have not operated a production API that performs constrained decoding; the mechanism below is source-reported from OpenAI's guide, and the worked example is hypothetical.
+
+The one structured-output step I can speak for first-hand is the number-audit step in my [RAG research agent](/projects/rag-research-agent), which extracts numeric claims from a generated memo and checks them against retrieved chunks.
 
 ## What does constrained decoding actually change?
 
 It restricts each token choice to tokens that could still produce a valid instance of the schema. OpenAI's guide states that Structured Outputs constrains completed, non-refusal output to the supplied JSON Schema, while the application still handles refusals, incomplete responses, API errors, and business rules the schema does not express. The guarantee is about shape.
 
-At generation time the model samples one token from a vocabulary-wide distribution. If the schema requires an integer in the next field, tokens that would begin a string are excluded from that distribution. By the last token the object necessarily parses and contains the declared required fields. Parsing failures for format reasons disappear, which removes a class of retry logic from the client.
+At generation time the model samples one token from a vocabulary-wide distribution.
 
-What remains is a contract. Field names, types, required properties, and enumerations become part of the interface between the model and the application, so a rename is a breaking change for every consumer. Constraints also remove freedom: a tight enum can force a wrong choice when the input does not fit any option. The schema is therefore a design decision, not a neutral description of the data — the same point that governs [API design: the contract between systems](/articles/api-design-the-contract-between-systems).
+If the schema requires an integer in the next field, tokens that would begin a string are excluded from that distribution.
+
+By the last token the object necessarily parses and contains the declared required fields.
+
+Parsing failures for format reasons disappear, which removes a class of retry logic from the client.
+
+What remains is a contract.
+
+Field names, types, required properties, and enumerations become part of the interface between the model and the application, so a rename is a breaking change for every consumer.
+
+Constraints also remove freedom: a tight enum can force a wrong choice when the input does not fit any option.
+
+The schema is therefore a design decision, not a neutral description of the data — the same point that governs [API design: the contract between systems](/articles/api-design-the-contract-between-systems).
 
 ## How is schema enforcement different from JSON mode?
 
 Both produce valid JSON; only schema enforcement makes the fields match the schema. OpenAI's comparison table states that JSON mode guarantees parseable JSON but not schema adherence, while Structured Outputs adheres to the supported JSON Schema. The guide also separates function calling, which supplies tool arguments, from a structured text format, which shapes the response shown to the user.
 
-The supported subset matters. The guide points readers to its list of supported schemas and to model compatibility, so a schema using an unsupported construct is not covered by the guarantee. Refusals and incomplete responses are also outside it: the documentation explicitly leaves those to the application. A client that assumes every response will be a completed, schema-valid object has misread what the source says.
+The supported subset matters.
 
-Vendor documentation also evolves. The registry entry for this article records the guide as a 2026 source, and the live page recommends a current model for new projects. The durable claim is narrower than any model name: constrain the shape, keep the error paths, and re-read the guide when you upgrade.
+The guide points readers to its list of supported schemas and to model compatibility, so a schema using an unsupported construct is not covered by the guarantee.
+
+Refusals and incomplete responses are also outside it: the documentation explicitly leaves those to the application.
+
+A client that assumes every response will be a completed, schema-valid object has misread what the source says.
+
+Vendor documentation also evolves.
+
+The registry entry for this article records the guide as a 2026 source, and the live page recommends a current model for new projects.
+
+The durable claim is narrower than any model name: constrain the shape, keep the error paths, and re-read the guide when you upgrade.
 
 ## What does the worked invoice example look like?
 
@@ -45,49 +83,115 @@ Consider an invoice extractor with these fields: vendor, date, total, currency, 
 }
 ```
 
-Even with generation constrained, three checks belong in your code. Validate the shape on receipt, because a provider update or a different model may behave differently and a validation failure should be handled explicitly. Check the semantic rule that `total` equals the sum of `line_items`: a model can emit a perfectly formed object whose numbers do not reconcile. And give the currency field an escape value such as `other`, or a clear failure path, so a currency outside the three listed values does not get forced into a wrong one.
+Even with generation constrained, three checks belong in your code.
 
-Two other habits matter in the same example. Keep the schema minimal, because every field is a decision the model has to make. Keep the raw invoice text beside the stored object, so a disputed value can be traced to the source instead of being argued about as an unfalsifiable record.
+Validate the shape on receipt, because a provider update or a different model may behave differently and a validation failure should be handled explicitly.
+
+Check the semantic rule that `total` equals the sum of `line_items`: a model can emit a perfectly formed object whose numbers do not reconcile.
+
+And give the currency field an escape value such as `other`, or a clear failure path, so a currency outside the three listed values does not get forced into a wrong one.
+
+Two other habits matter in the same example.
+
+Keep the schema minimal, because every field is a decision the model has to make.
+
+Keep the raw invoice text beside the stored object, so a disputed value can be traced to the source instead of being argued about as an unfalsifiable record.
 
 ## Why is a valid object not a correct object?
 
 Because a schema encodes types and allowed values, not facts. A field typed as a date can hold the wrong date; a number with two decimals can be the wrong amount. The OpenAI guide says explicitly that business rules the schema does not express still need application-side validation. Format validity and value correctness are separate properties.
 
-Checking the value needs a source the model did not invent. For extraction, that means comparing the field against a span in the original document. For arithmetic, it means recomputing the total. For classification, it means a labelled set that can tell a plausible label from the right one. Without such a check, a clean JSON object is evidence only that the interface worked.
+Checking the value needs a source the model did not invent.
 
-The RAG agent I built is a first-hand example of the boundary. Its number-audit step extracts numeric claims from a generated memo and checks each against the chunks that were retrieved. That is a structured-output step I wrote and can describe, but it compares prose to artifacts; it does not compare artifacts to reality. If a retrieved artifact contains a wrong number, the audit passes as long as the memo repeats it faithfully. The audit narrows one failure mode and leaves validity alone. This is the same distinction behind [AI for document processing](/articles/ai-for-document-processing-classification-extraction-redaction): extraction and truth are different jobs.
+For extraction, that means comparing the field against a span in the original document.
+
+For arithmetic, it means recomputing the total.
+
+For classification, it means a labelled set that can tell a plausible label from the right one.
+
+Without such a check, a clean JSON object is evidence only that the interface worked.
+
+The RAG agent I built is a first-hand example of the boundary.
+
+Its number-audit step extracts numeric claims from a generated memo and checks each against the chunks that were retrieved.
+
+That is a structured-output step I wrote and can describe, but it compares prose to artifacts; it does not compare artifacts to reality.
+
+If a retrieved artifact contains a wrong number, the audit passes as long as the memo repeats it faithfully.
+
+The audit narrows one failure mode and leaves validity alone.
+
+This is the same distinction behind [AI for document processing](/articles/ai-for-document-processing-classification-extraction-redaction): extraction and truth are different jobs.
 
 ## Where does structured output fit?
 
 It fits wherever the next stage of a pipeline needs data rather than prose. Extraction turns text into records, classification returns a label from a defined set, tool calls supply arguments that must match a declared schema, and routing decisions can carry a reason field that is logged and audited later.
 
-The gain is consistent across those cases: downstream code stops guessing at the shape of a response. A classifier that returns an enumerated label can be branched on directly. A router that returns a decision plus a reason leaves a record a reviewer can read. A tool call whose arguments match the declared schema can be dispatched without a repair step that reinterprets malformed text.
+The gain is consistent across those cases: downstream code stops guessing at the shape of a response.
 
-The fit is weaker for exploratory work. When you do not yet know what the output should contain, a strict schema can encode your current guess too early. Free text is more expressive in that setting, and the cost of parsing it is a price worth paying until the shape of the answer is stable.
+A classifier that returns an enumerated label can be branched on directly.
+
+A router that returns a decision plus a reason leaves a record a reviewer can read.
+
+A tool call whose arguments match the declared schema can be dispatched without a repair step that reinterprets malformed text.
+
+The fit is weaker for exploratory work.
+
+When you do not yet know what the output should contain, a strict schema can encode your current guess too early.
+
+Free text is more expressive in that setting, and the cost of parsing it is a price worth paying until the shape of the answer is stable.
 
 ## What breaks when the schema changes?
 
 A schema is an interface, so changes propagate to consumers. Adding an optional field is usually safe; removing or renaming one breaks anything that reads it. Recording which schema version produced a stored result is what lets a later reader interpret an old record correctly.
 
-Two practices make the change survivable. Keep raw input with the result: when a value is disputed, the original text shows whether the model extracted it wrongly or the schema forced a wrong choice. And re-run a labelled set through the new schema before shipping it; a field that looks harmless in isolation can reduce accuracy on a specific class of input.
+Two practices make the change survivable.
 
-The scope depends on how many services consume the output. A schema used by one function can change with a deploy. A schema used by a pipeline needs a migration plan, because stored records and downstream consumers will outlive the version that wrote them. Versioning is not overhead here; it is the cost of treating model output as data other code depends on.
+Keep raw input with the result: when a value is disputed, the original text shows whether the model extracted it wrongly or the schema forced a wrong choice.
+
+And re-run a labelled set through the new schema before shipping it; a field that looks harmless in isolation can reduce accuracy on a specific class of input.
+
+The scope depends on how many services consume the output.
+
+A schema used by one function can change with a deploy.
+
+A schema used by a pipeline needs a migration plan, because stored records and downstream consumers will outlive the version that wrote them.
+
+Versioning is not overhead here; it is the cost of treating model output as data other code depends on.
 
 ## What can structured output not do?
 
 It cannot make the model right, replace retrieval, or fix a badly designed schema. It constrains how an answer is expressed, not whether the information is present or true, and a schema with twenty loosely defined fields yields twenty plausible but untrustworthy values.
 
-Retrieval is a separate problem. If the model never saw the relevant fact, the schema only makes the absence tidy: the field will be filled with something well-formed. The design question should start with the decision the output supports and work backwards to the smallest set of fields that serves it, with an explicit escape for cases the schema cannot represent.
+Retrieval is a separate problem.
 
-None of this is a claim that I measured provider behaviour in production. I did not. The mechanism is documented by OpenAI, the worked invoice is ASSUMED, and the first-hand artifact is the local audit step in the RAG agent. Those are different kinds of evidence, and mixing them would overstate what any of them shows.
+If the model never saw the relevant fact, the schema only makes the absence tidy: the field will be filled with something well-formed.
+
+The design question should start with the decision the output supports and work backwards to the smallest set of fields that serves it, with an explicit escape for cases the schema cannot represent.
+
+None of this is a claim that I measured provider behaviour in production.
+
+I did not.
+
+The mechanism is documented by OpenAI, the worked invoice is ASSUMED, and the first-hand artifact is the local audit step in the RAG agent.
+
+Those are different kinds of evidence, and mixing them would overstate what any of them shows.
 
 ## What decision test should I run before adopting it?
 
 Define the downstream decision first, then design the smallest schema that serves it. Include an escape value for cases the schema cannot represent, validate the format on receipt even when generation is constrained, check semantic rules against the source, log the raw input beside the result, and re-test after any model or schema change.
 
-Run the test on real inputs before wiring the output into a pipeline. Take a labelled sample that includes awkward cases — an unknown currency, a missing field, a total that does not add up — and see what the system does. If the escape value is never used on that sample, it may be too easy to avoid; if it is used on everything, the schema is wrong for the task.
+Run the test on real inputs before wiring the output into a pipeline.
+
+Take a labelled sample that includes awkward cases — an unknown currency, a missing field, a total that does not add up — and see what the system does.
+
+If the escape value is never used on that sample, it may be too easy to avoid; if it is used on everything, the schema is wrong for the task.
 
 Treat the result as a decision about an interface, not a one-time configuration. Schemas drift as requirements change, models change as providers update them, and the validation layer is what keeps those changes from silently turning a shape guarantee into a wrong answer that parses cleanly.
+
+<KeyPoint>
+Validate business rules separately even when the schema is enforced.
+</KeyPoint>
 
 ## References & Further Reading
 

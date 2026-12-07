@@ -8,15 +8,37 @@ tags:
   - Crawlability
 ---
 
+<Lead>
+A crawler sees `http`, `https`, `www`, apex paths and query strings as distinct addresses. Real captures from novandri.com show why host and scheme decisions come before a canonical hint.
+</Lead>
+
+## In short
+
+A decision table for host, scheme, path, and parameters, worked against real HTTP, www, and apex captures from novandri.com, plus what a canonical hint can and cannot do.
+
+{/* note-style:batch90 */}
+
 A crawler starts with strings, not intent, so any difference in scheme, host, path or query is a different address until something consolidates it.
 
-On 22 November 2026 I audited the URL surface of novandri.com, my own site. The archive held 1,007 article files on disk, 64 curated slugs were published, and 943 de-listed URLs were sent to `/articles` with a 308. What follows is the decision table and the wire captures behind that state. It is a record of structure and configuration, not a ranking report.
+On 22 November 2026 I audited the URL surface of novandri.com, my own site.
+
+The archive held 1,007 article files on disk, 64 curated slugs were published, and 943 de-listed URLs were sent to `/articles` with a 308.
+
+What follows is the decision table and the wire captures behind that state.
+
+It is a record of structure and configuration, not a ranking report.
 
 ## What does a crawler actually treat as a distinct URL?
 
 A crawler begins with strings, not intent. Scheme, host, path, and query are separate components; a difference in any of them produces a different address until something consolidates them. The fragment is stripped before the request, so it cannot create a server-side duplicate. Two strings that look equivalent to a person are therefore two URLs to a robot.
 
-RFC 3986 gives the vocabulary: scheme, authority, path, query, fragment. HTTP semantics, including how redirects and headers behave, live in RFC 9110. The mechanics are simple: until a redirect or a canonical signal intervenes, `http://` and `https://`, `www` and apex, `/Articles` and `/articles`, and a URL with or without `?utm_source=` are separate addresses. A crawler may discover all of them and must choose which one represents the page.
+RFC 3986 gives the vocabulary: scheme, authority, path, query, fragment.
+
+HTTP semantics, including how redirects and headers behave, live in RFC 9110.
+
+The mechanics are simple: until a redirect or a canonical signal intervenes, `http://` and `https://`, `www` and apex, `/Articles` and `/articles`, and a URL with or without `?utm_source=` are separate addresses.
+
+A crawler may discover all of them and must choose which one represents the page.
 
 Rendering does not settle addressing. If the layer exposes four versions of one article, the crawl has four jobs where one would do, and a signal can land on a version nobody intended to promote.
 
@@ -24,17 +46,41 @@ Rendering does not settle addressing. If the layer exposes four versions of one 
 
 Fix the host and the scheme before touching slashes or slugs. A request that lands on the wrong hostname or an unencrypted scheme never reaches your path rule, so cosmetic cleanup there changes nothing. The working order is DNS and TLS, then scheme, then host, then route, then parameters. Each layer is only testable once the one below it resolves.
 
-This ordering is the part most URL checklists invert. They start with slug style, because slugs are visible in a browser, and treat the host as settled. But a browser only reaches the slug after TLS has terminated and the host has been resolved. If the certificate does not cover the hostname being requested, the visitor sees a name-mismatch warning and no HTTP status exists to inspect. If the host is served on two names, the clean slug is duplicated across both.
+This ordering is the part most URL checklists invert.
 
-One canonical host and one scheme therefore matter more than any cosmetic path tweak. They are the shared prefix of every URL you will ever publish. A path convention applies to one folder; a host convention applies to the entire archive, the sitemap, the canonical tags, and the AI-facing files at once.
+They start with slug style, because slugs are visible in a browser, and treat the host as settled.
+
+But a browser only reaches the slug after TLS has terminated and the host has been resolved.
+
+If the certificate does not cover the hostname being requested, the visitor sees a name-mismatch warning and no HTTP status exists to inspect.
+
+If the host is served on two names, the clean slug is duplicated across both.
+
+One canonical host and one scheme therefore matter more than any cosmetic path tweak.
+
+They are the shared prefix of every URL you will ever publish.
+
+A path convention applies to one folder; a host convention applies to the entire archive, the sitemap, the canonical tags, and the AI-facing files at once.
 
 ## What did the real HTTP, www, and apex captures show?
 
 Three captures from 22 November 2026 define the worked case. A plain HTTP request to the apex returned 308 to the HTTPS apex in one hop. The www host returned 308 to the apex through middleware, but only after a TLS fix: www had A records and no CNAME, and its hostname was absent from the certificate until registration.
 
-The www failure came before HTTP. Because the subdomain had A records but no CNAME to the platform, the host was not registered where the certificate was issued, so the certificate did not cover `www.novandri.com`. Registering the subdomain fixed the name mismatch. Only then could middleware read the `Host` header, see the www value, and issue a 308 to the apex with the protocol set to HTTPS.
+The www failure came before HTTP.
 
-I wrote up the resolution mechanics in [DNS for SEO](/articles/dns-for-seo-how-domain-resolution-works); the relevant point here is the sequence. Both observed redirects were single hop. HTTP apex went straight to HTTPS apex, and www went straight to apex. Neither capture showed a chain through an intermediate host, which is the state you want when you are trying to make one address authoritative.
+Because the subdomain had A records but no CNAME to the platform, the host was not registered where the certificate was issued, so the certificate did not cover `www.novandri.com`.
+
+Registering the subdomain fixed the name mismatch.
+
+Only then could middleware read the `Host` header, see the www value, and issue a 308 to the apex with the protocol set to HTTPS.
+
+I wrote up the resolution mechanics in [DNS for SEO](/articles/dns-for-seo-how-domain-resolution-works); the relevant point here is the sequence.
+
+Both observed redirects were single hop.
+
+HTTP apex went straight to HTTPS apex, and www went straight to apex.
+
+Neither capture showed a chain through an intermediate host, which is the state you want when you are trying to make one address authoritative.
 
 ## How do I turn those captures into a decision table?
 
@@ -50,39 +96,93 @@ A decision table converts each observed variant into one mechanical rule, with t
 | Tracking query | `?utm_source=newsletter` | strip before cache lookup | canonical points to the clean URL |
 | Functional query | `?sort=recent` | retain | changes the document |
 
-A table like this is useful because it separates observation from policy. The first two rows are captures; I saw those responses. The rest are decisions, and a different site could choose the opposite slash convention without breaking anything. What matters is that the choice is written down, applied uniformly, and checkable with a single request per row.
+A table like this is useful because it separates observation from policy.
+
+The first two rows are captures; I saw those responses.
+
+The rest are decisions, and a different site could choose the opposite slash convention without breaking anything.
+
+What matters is that the choice is written down, applied uniformly, and checkable with a single request per row.
 
 ## Where do path and parameter rules fit once the host is coherent?
 
 After the host is fixed, path design is a maintenance decision. Keep slugs lowercase, descriptive, and shallow, and store dates in frontmatter rather than the URL so an evergreen page does not rot when updated. Parameters split in two: functional ones change the document and survive; tracking tags do not change it and are stripped before the cache key.
 
-The slash question is genuinely arbitrary, which is why it belongs below the host decision in the table. Whether you serve `/articles/foo` or `/articles/foo/` matters far less than whether both return 200. If both do, the site has two live copies of one page by its own configuration. Pick one, redirect the other in a single hop, and verify that internal links and the sitemap carry the chosen form.
+The slash question is genuinely arbitrary, which is why it belongs below the host decision in the table.
 
-For parameters, the test is whether the value changes the document a reader receives. `?sort=recent` produces a different ordering and may deserve its own indexable address. `?utm_source=newsletter` produces the same article with a label attached, so it should not become a separate URL in the index. Pointing the canonical at the clean form is the signal; stripping the tag before cache lookup is the mechanism. Cosmetic tidying of slugs cannot compensate for getting either of these wrong.
+Whether you serve `/articles/foo` or `/articles/foo/` matters far less than whether both return 200.
+
+If both do, the site has two live copies of one page by its own configuration.
+
+Pick one, redirect the other in a single hop, and verify that internal links and the sitemap carry the chosen form.
+
+For parameters, the test is whether the value changes the document a reader receives.
+
+`?sort=recent` produces a different ordering and may deserve its own indexable address.
+
+`?utm_source=newsletter` produces the same article with a label attached, so it should not become a separate URL in the index.
+
+Pointing the canonical at the clean form is the signal; stripping the tag before cache lookup is the mechanism.
+
+Cosmetic tidying of slugs cannot compensate for getting either of these wrong.
 
 ## What can a canonical hint do, and what can it not do?
 
 A canonical is a signal about which address represents a page, not a mechanism that removes other addresses. It can consolidate signals around a preferred URL when variants are legitimate, such as tracking-parameter copies. It cannot repair a broken certificate, stop a crawler from fetching a variant, erase a page, or substitute for a redirect when a resource genuinely moved.
 
-That boundary is why I used 308 redirects rather than canonicals for the de-listed archive. Those URLs were not alternate representations of a live page; their publication status had been withdrawn, and a hub redirect was the honest destination. I discuss the signal-versus-command distinction in [Canonical Tags and Duplicate URLs](/articles/canonical-tags-and-duplicate-urls-signals-not-commands), including the failure mode of pointing a canonical at a destination that redirects again.
+That boundary is why I used 308 redirects rather than canonicals for the de-listed archive.
 
-A canonical also needs a stable target. If the preferred URL later moves, or returns something that does not represent the group, the signal actively misleads. So the audit has four surfaces that must agree: internal links, the sitemap `<loc>`, the canonical, and the redirect rules. They are generated from different places in this project, which is exactly why they can drift, and why a URL normalization pass has to compare all four rather than trusting any one of them.
+Those URLs were not alternate representations of a live page; their publication status had been withdrawn, and a hub redirect was the honest destination.
+
+I discuss the signal-versus-command distinction in [Canonical Tags and Duplicate URLs](/articles/canonical-tags-and-duplicate-urls-signals-not-commands), including the failure mode of pointing a canonical at a destination that redirects again.
+
+A canonical also needs a stable target.
+
+If the preferred URL later moves, or returns something that does not represent the group, the signal actively misleads.
+
+So the audit has four surfaces that must agree: internal links, the sitemap `<loc>`, the canonical, and the redirect rules.
+
+They are generated from different places in this project, which is exactly why they can drift, and why a URL normalization pass has to compare all four rather than trusting any one of them.
 
 ## How did the sitemap and AI-facing files stay aligned?
 
 The sitemap is generated from the curated allowlist, so it dropped from 1,004 article URLs to 64 without manual bookkeeping. llms.txt is generated from the same data, and llms-full.txt reads the same corpus at request time. A live robots.txt returned HTTP/2 200 with cache-control and an etag; a nonexistent URL returned HTTP/2 404 with `x-vercel-cache: HIT` and `x-matched-path: /404`.
 
-Those captures are structural evidence. The 200 confirms robots.txt is served and cacheable; the 404 confirms the error layout is a real status line, not a soft 200 with an error page drawn inside it. The `x-vercel-cache` and `x-matched-path` headers identify which layer answered, which matters when a redirect looks right in configuration but wrong on the wire.
+Those captures are structural evidence.
 
-The deeper point is shared derivation. The curated allowlist gates the content loader, the sitemap, the article index, and the AI-facing files from one place. A de-listed slug is removed from the XML on the next build and gets a generated 308 to `/articles`, because both behaviors read the same list. There is no second URL inventory to update and no opportunity for a forgotten sitemap entry to advertise a page that now redirects.
+The 200 confirms robots.txt is served and cacheable; the 404 confirms the error layout is a real status line, not a soft 200 with an error page drawn inside it.
+
+The `x-vercel-cache` and `x-matched-path` headers identify which layer answered, which matters when a redirect looks right in configuration but wrong on the wire.
+
+The deeper point is shared derivation.
+
+The curated allowlist gates the content loader, the sitemap, the article index, and the AI-facing files from one place.
+
+A de-listed slug is removed from the XML on the next build and gets a generated 308 to `/articles`, because both behaviors read the same list.
+
+There is no second URL inventory to update and no opportunity for a forgotten sitemap entry to advertise a page that now redirects.
 
 ## What did this normalization not measure?
 
 No traffic, ranking, or duplicate-URL outcome was measured. I have counts, status codes, and headers dated 22 November 2026, but no baseline, no observation window, and no Search Console export. So the claim is limited to structure: one host, one scheme, a smaller sitemap, and consistent AI-facing files. Any visibility effect remains unobserved.
 
-This matters because the language of URL cleanup invites outcome claims. It is tempting to say that consolidating variants improved crawl efficiency or recovered signals, but that would require observing crawl stats or rankings before and after. I did not capture either. The honest artifact is the decision table, the dated captures, and the observation that the generated surfaces agree with one another.
+This matters because the language of URL cleanup invites outcome claims.
 
-The measurement I would add next is a dated before-and-after from server logs and Search Console: requests by host and scheme, redirect hops, and which variant Google actually selected. Until that exists, this article reports configuration and responses only. The table and the captures are reproducible; the benefit is not quantified.
+It is tempting to say that consolidating variants improved crawl efficiency or recovered signals, but that would require observing crawl stats or rankings before and after.
+
+I did not capture either.
+
+The honest artifact is the decision table, the dated captures, and the observation that the generated surfaces agree with one another.
+
+The measurement I would add next is a dated before-and-after from server logs and Search Console: requests by host and scheme, redirect hops, and which variant Google actually selected.
+
+Until that exists, this article reports configuration and responses only.
+
+The table and the captures are reproducible; the benefit is not quantified.
+
+<KeyPoint>
+Normalize scheme and host first, then decide how paths and parameters identify a resource.
+</KeyPoint>
 
 ## References & Further Reading
 

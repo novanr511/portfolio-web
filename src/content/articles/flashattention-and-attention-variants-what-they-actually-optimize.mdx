@@ -9,31 +9,91 @@ tags:
   - Data Engineering
 ---
 
+<Lead>
+For an illustrative calculation, the article assumes 32,000 tokens, 32 heads and 2-byte values, yielding roughly 65 GB for a full score matrix per layer. That arithmetic explains the memory problem, but it is not a benchmark or a prediction of service performance.
+</Lead>
+
+## In short
+
+FlashAttention reduces memory traffic through tiling while computing the same attention function, up to numerical differences; it does not remove quadratic arithmetic or settle latency, throughput or cost for a particular workload. The papers' speed figures apply to their tested hardware and baselines, so local benefit requires checking the framework, workload and bottleneck.
+
+{/* note-style:batch360 */}
+
 It cuts memory traffic by tiling attention so the full score matrix is never written to high-bandwidth memory, while computing the same function.
 
-FlashAttention changes where attention reads and writes data, not the function attention computes, so the useful question is which performance claim the algorithm licenses. Dao and colleagues' [FlashAttention paper](https://arxiv.org/abs/2205.14135) argues for IO-aware tiling and reports speedups on the hardware and baselines the authors tested; [FlashAttention-2](https://arxiv.org/abs/2307.08691) reports work partitioning across thread blocks and warps. The [BTC monthly study](https://novandri.com/projects/btc-monthly-ml) is the local discipline: a 92.5% model lost to a zero-parameter rule at 94.0%, so a source-reported number was held against an honest baseline. Here the numbers stay paper-reported for their stated setting, and the decision is which claim survives when that setting changes. A small-team framing is in [FlashAttention for Small Teams](/articles/flashattention-for-small-teams).
+FlashAttention changes where attention reads and writes data, not the function attention computes, so the useful question is which performance claim the algorithm licenses.
+
+Dao and colleagues' [FlashAttention paper](https://arxiv.org/abs/2205.14135) argues for IO-aware tiling and reports speedups on the hardware and baselines the authors tested; [FlashAttention-2](https://arxiv.org/abs/2307.08691) reports work partitioning across thread blocks and warps.
+
+The [BTC monthly study](https://novandri.com/projects/btc-monthly-ml) is the local discipline: a 92.5% model lost to a zero-parameter rule at 94.0%, so a source-reported number was held against an honest baseline.
+
+Here the numbers stay paper-reported for their stated setting, and the decision is which claim survives when that setting changes.
+
+A small-team framing is in [FlashAttention for Small Teams](/articles/flashattention-for-small-teams).
 
 ## What is actually being optimised?
 
 Attention cost has two faces: the arithmetic grows quadratically with sequence length, and the data has to move between levels of GPU memory. FlashAttention targets the second. It is an IO-aware algorithm that tiles the computation so the full score matrix is never written to high-bandwidth memory, while computing the same function.
 
-A standard implementation computes an n-by-n score matrix for a sequence of length n, writes it to memory, applies softmax and reads it back to form the output. For long sequences that matrix is enormous. The original paper argues that a missing principle is making attention IO-aware — accounting for reads and writes between levels of GPU memory — and reports that tiling reduces accesses to high-bandwidth memory and is optimal for a range of on-chip SRAM sizes. That is a source-reported claim about the algorithm's IO complexity, not a measurement of any service. The argument is partly asymptotic — fewer high-bandwidth-memory accesses for a range of on-chip memory sizes — and partly empirical on the benchmarks the paper ran. Both parts stay inside the paper's setting until someone reproduces them elsewhere.
+A standard implementation computes an n-by-n score matrix for a sequence of length n, writes it to memory, applies softmax and reads it back to form the output.
 
-An illustrative calculation keeps the scale concrete. Assume, for arithmetic only, 32,000 tokens, 32 heads and 2-byte values: the full score matrix works out to roughly 65 GB per layer. Every input in that figure is assumed, and the result is a multiplication, not a benchmark. It explains why long sequences were impractical even when compute was available; it says nothing about how any particular implementation behaves.
+For long sequences that matrix is enormous.
+
+The original paper argues that a missing principle is making attention IO-aware — accounting for reads and writes between levels of GPU memory — and reports that tiling reduces accesses to high-bandwidth memory and is optimal for a range of on-chip SRAM sizes.
+
+That is a source-reported claim about the algorithm's IO complexity, not a measurement of any service.
+
+The argument is partly asymptotic — fewer high-bandwidth-memory accesses for a range of on-chip memory sizes — and partly empirical on the benchmarks the paper ran.
+
+Both parts stay inside the paper's setting until someone reproduces them elsewhere.
+
+An illustrative calculation keeps the scale concrete.
+
+Assume, for arithmetic only, 32,000 tokens, 32 heads and 2-byte values: the full score matrix works out to roughly 65 GB per layer.
+
+Every input in that figure is assumed, and the result is a multiplication, not a benchmark.
+
+It explains why long sequences were impractical even when compute was available; it says nothing about how any particular implementation behaves.
 
 ## What does FlashAttention change, and what does it leave alone?
 
 It changes memory traffic, not the function computed. Tiled blocks fit in fast on-chip memory, softmax is applied incrementally and the output is accumulated without materialising the n-by-n matrix. The result is the same attention up to numerical differences, so enabling it is an implementation choice, not a model-quality decision.
 
-Fewer memory round trips are the mechanism. The softmax is accumulated block by block with a running normaliser, so no complete row of scores has to be stored. The paper frames attention as limited by movement between memory levels rather than by arithmetic alone; the follow-up restructures work partitioning across thread blocks and warps to use the hardware more evenly. Both are claims about mechanism reported by their authors. Neither is a claim about your deployment. If a workload is bound by moving data rather than computing it, reducing movement can help; if it is bound elsewhere, the same change may do little. Identifying which bound applies is a local investigation.
+Fewer memory round trips are the mechanism.
 
-Two qualifications matter. The original paper also describes a block-sparse extension that is approximate — a separate contribution from the exact algorithm, and not the same claim. And "exact" is up to numerical differences: PyTorch's documentation notes that fused kernels can produce outputs that differ by backend, with the C++ implementation supporting float64 when higher precision is needed. The arithmetic background is covered in [LLM Inference Cost Pitfalls](/articles/llm-inference-cost-pitfalls).
+The softmax is accumulated block by block with a running normaliser, so no complete row of scores has to be stored.
+
+The paper frames attention as limited by movement between memory levels rather than by arithmetic alone; the follow-up restructures work partitioning across thread blocks and warps to use the hardware more evenly.
+
+Both are claims about mechanism reported by their authors.
+
+Neither is a claim about your deployment.
+
+If a workload is bound by moving data rather than computing it, reducing movement can help; if it is bound elsewhere, the same change may do little.
+
+Identifying which bound applies is a local investigation.
+
+Two qualifications matter.
+
+The original paper also describes a block-sparse extension that is approximate — a separate contribution from the exact algorithm, and not the same claim.
+
+And "exact" is up to numerical differences: PyTorch's documentation notes that fused kernels can produce outputs that differ by backend, with the C++ implementation supporting float64 when higher precision is needed.
+
+The arithmetic background is covered in [LLM Inference Cost Pitfalls](/articles/llm-inference-cost-pitfalls).
 
 ## What do the papers' speed figures actually support?
 
 They support claims about the authors' setups, not yours. The FlashAttention paper reports 15% end-to-end wall-clock speedup on BERT-large at sequence length 512 versus the MLPerf 1.1 record, 3× on GPT-2 at 1K and 2.4× on long-range arena; FlashAttention-2 reports about 2× over FlashAttention and 50–73% of theoretical maximum FLOPs per second on A100. All source-reported.
 
-Those numbers mix end-to-end training speedups with kernel efficiency, and they come with particular hardware, precision, sequence lengths and baselines attached. The comparison baseline matters as much as the kernel: a ratio measured against an optimised baseline says little about the same kernel measured against a different one. The same paper reports quality results from longer-context experiments, including perplexity and long-document classification lifts; those belong to the experiments that produced them, not to a general claim that attention optimisation improves model quality. A reported improvement is evidence for the tested configuration until someone establishes the resemblance to yours. Nobody has established it here.
+Those numbers mix end-to-end training speedups with kernel efficiency, and they come with particular hardware, precision, sequence lengths and baselines attached.
+
+The comparison baseline matters as much as the kernel: a ratio measured against an optimised baseline says little about the same kernel measured against a different one.
+
+The same paper reports quality results from longer-context experiments, including perplexity and long-document classification lifts; those belong to the experiments that produced them, not to a general claim that attention optimisation improves model quality.
+
+A reported improvement is evidence for the tested configuration until someone establishes the resemblance to yours.
+
+Nobody has established it here.
 
 | Claim | Status | What it licenses |
 | --- | --- | --- |
@@ -47,15 +107,37 @@ The third row is the one a reader most wants filled. I left it empty on purpose,
 
 In most frameworks it is a backend, not a project. PyTorch's scaled dot product attention selects among FlashAttention-2, memory-efficient attention and a C++ implementation, and exposes controls to enable or disable them. The practical decision is which stack you run and whether its kernels match your workload — not whether to hand-write one.
 
-The official documentation says all implementations are enabled by default and selection is based on the inputs; a context manager lets you force a particular backend, and fused kernels each carry input limitations. That is a procurement question more than a research one. A team that writes its own kernel takes on maintenance, correctness and portability obligations the papers do not remove, and it does so to obtain something its serving framework may already ship. Backend selection can also change with input shape, so the configuration worth recording is the one your traffic actually produces, not the one in a kernel benchmark. I inspected no running framework for this article, so this describes a choice a team would make, not a configuration I chose or a backend I measured.
+The official documentation says all implementations are enabled by default and selection is based on the inputs; a context manager lets you force a particular backend, and fused kernels each carry input limitations.
 
-The KV cache is a separate memory consumer. The PagedAttention paper reports that key-value cache memory grows and shrinks dynamically and is easily wasted through fragmentation; its vLLM system reports 2–4× throughput at comparable latency, source-reported for the systems it compared. That is a different problem from the temporary score matrix FlashAttention avoids. Conflating the two leads to a design note that optimises one cost while leaving the other unexamined; see [Serving Frameworks: What vLLM-Style Batching Changes](/articles/serving-frameworks-what-vllm-style-batching-changes).
+That is a procurement question more than a research one.
+
+A team that writes its own kernel takes on maintenance, correctness and portability obligations the papers do not remove, and it does so to obtain something its serving framework may already ship.
+
+Backend selection can also change with input shape, so the configuration worth recording is the one your traffic actually produces, not the one in a kernel benchmark.
+
+I inspected no running framework for this article, so this describes a choice a team would make, not a configuration I chose or a backend I measured.
+
+The KV cache is a separate memory consumer.
+
+The PagedAttention paper reports that key-value cache memory grows and shrinks dynamically and is easily wasted through fragmentation; its vLLM system reports 2–4× throughput at comparable latency, source-reported for the systems it compared.
+
+That is a different problem from the temporary score matrix FlashAttention avoids.
+
+Conflating the two leads to a design note that optimises one cost while leaving the other unexamined; see [Serving Frameworks: What vLLM-Style Batching Changes](/articles/serving-frameworks-what-vllm-style-batching-changes).
 
 ## What do the attention variants not settle?
 
 Quadratic arithmetic remains: tiling reduces memory traffic without making attention linear in sequence length. Accuracy is preserved, not improved, by the exact algorithm. Latency, throughput and cost depend on hardware, precision and baseline, so a paper's number cannot stand in for your own measurement of a service you operate.
 
-The prefill and decoding stages need separating. Attention dominates the parallel pass over a long prompt, while generation is governed by the KV cache and memory for weights. Short prompts give the kernel little to work with, and a framework without an IO-aware path removes the reason to expect a benefit. The objection that faster compute makes IO-awareness unnecessary points the wrong way: faster arithmetic makes memory movement relatively more important, which is why these algorithms persist. The transformer background is in [NLP Fundamentals: Tokenization, Embeddings and Transformers](/articles/nlp-fundamentals-tokenization-embeddings-and-transformers).
+The prefill and decoding stages need separating.
+
+Attention dominates the parallel pass over a long prompt, while generation is governed by the KV cache and memory for weights.
+
+Short prompts give the kernel little to work with, and a framework without an IO-aware path removes the reason to expect a benefit.
+
+The objection that faster compute makes IO-awareness unnecessary points the wrong way: faster arithmetic makes memory movement relatively more important, which is why these algorithms persist.
+
+The transformer background is in [NLP Fundamentals: Tokenization, Embeddings and Transformers](/articles/nlp-fundamentals-tokenization-embeddings-and-transformers).
 
 ## How do I decide, and what do I refuse to claim?
 
@@ -69,7 +151,15 @@ Decide on the stack, confirm the workload shape, and write down what you did not
 6. Label each claim as source-reported, verifiable in configuration, or not measured.
 7. Set a recheck trigger — a model, hardware or framework change — and revisit the decision then.
 
-I ran no attention experiment for this article, so the only ready claim I can make is about how to decide. The papers explain what changes inside the kernel; your own workload determines whether it matters. Keep those two statements in separate columns and the decision survives scrutiny.
+I ran no attention experiment for this article, so the only ready claim I can make is about how to decide.
+
+The papers explain what changes inside the kernel; your own workload determines whether it matters.
+
+Keep those two statements in separate columns and the decision survives scrutiny.
+
+<KeyPoint>
+Check your framework and separate long-prompt prefill from decoding before expecting an IO-aware attention kernel to help.
+</KeyPoint>
 
 ## References & Further Reading
 

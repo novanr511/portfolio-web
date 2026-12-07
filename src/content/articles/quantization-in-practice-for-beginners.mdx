@@ -8,41 +8,103 @@ tags:
   - Evaluation
 ---
 
+<Lead>
+Two familiar compression papers answer different questions: Jacob et al. address integer-arithmetic inference, while Deep Compression combines pruning, quantization, and Huffman coding for storage. Neither tells a beginner how much accuracy loss their particular task can tolerate.
+</Lead>
+
+## In short
+
+Quantization is a trade between numerical precision and efficiency, so the method should follow the binding constraint and a tolerance defined by the product. The sources describe techniques and limitations, but provide no author-measured accuracy, size, latency, or energy result for a model here.
+
+{/* note-style:batch210 */}
+
 Set the error you can tolerate and how you will measure it before choosing a bit-width or a compression method.
 
-A beginner's quantization guide often reads like a list of formats. That is the wrong starting point. The useful questions are what error you can tolerate, what evidence you actually have, and which published method addresses your real constraint. The methods are well documented; the tolerance is yours to set, and no paper supplies it.
+A beginner's quantization guide often reads like a list of formats.
+
+That is the wrong starting point.
+
+The useful questions are what error you can tolerate, what evidence you actually have, and which published method addresses your real constraint.
+
+The methods are well documented; the tolerance is yours to set, and no paper supplies it.
 
 ## What decision does quantization ask you to make?
 
 Quantization lowers the numerical precision of weights and activations to save memory and compute. The real decision is not which bit-width to pick but which error you can tolerate on your task. Set a tolerance and a measurement plan before compressing, or there is no way to tell a harmless saving from a broken model.
 
-Precision here means the number of bits used to store a value. Floating-point weights are accurate but expensive to move and multiply. Lowering that precision shrinks the model and can make each operation cheaper, but it also changes the output. That makes quantization a decision under uncertainty: you accept a known kind of error in exchange for a saving, and you need a threshold that tells you when the trade went wrong. Set that threshold from the product, not from a paper.
+Precision here means the number of bits used to store a value.
+
+Floating-point weights are accurate but expensive to move and multiply.
+
+Lowering that precision shrinks the model and can make each operation cheaper, but it also changes the output.
+
+That makes quantization a decision under uncertainty: you accept a known kind of error in exchange for a saving, and you need a threshold that tells you when the trade went wrong.
+
+Set that threshold from the product, not from a paper.
 
 ## What do the two source methods establish?
 
 Jacob et al. describe integer-arithmetic-only inference with scale and zero-point, co-designed with training so accuracy survives. Han et al. describe Deep Compression: pruning, trained quantization, and Huffman coding for storage. One targets efficient execution; the other targets compact storage. Neither defines an acceptable accuracy loss for your task.
 
-The 2018 paper by Jacob and colleagues targets execution. It stores weights and activations as integers with scale and zero-point parameters, runs inference with integer arithmetic, and trains with quantization simulated in the loop so the network adapts. The 2015 Deep Compression paper by Han, Mao, and Dally targets storage: prune weak connections, quantize the remainder to share weights, then apply Huffman coding, retraining after the first two steps. These are different goals. Fast integer math and compact storage are not the same deliverable, and choosing between them starts with the constraint.
+The 2018 paper by Jacob and colleagues targets execution.
 
-A beginner who compresses these two goals into one step tends to ship the wrong artifact. Integer-only inference is about how arithmetic is performed at runtime; Deep Compression is about how few bytes the weights occupy in storage. The first can make a model faster on capable hardware, the second can make it cheaper to download, and neither guarantees the other. The LiteRT guidance makes the same separation when it lists size reduction and latency reduction as distinct outcomes with distinct techniques.
+It stores weights and activations as integers with scale and zero-point parameters, runs inference with integer arithmetic, and trains with quantization simulated in the loop so the network adapts.
+
+The 2015 Deep Compression paper by Han, Mao, and Dally targets storage: prune weak connections, quantize the remainder to share weights, then apply Huffman coding, retraining after the first two steps.
+
+These are different goals.
+
+Fast integer math and compact storage are not the same deliverable, and choosing between them starts with the constraint.
+
+A beginner who compresses these two goals into one step tends to ship the wrong artifact.
+
+Integer-only inference is about how arithmetic is performed at runtime; Deep Compression is about how few bytes the weights occupy in storage.
+
+The first can make a model faster on capable hardware, the second can make it cheaper to download, and neither guarantees the other.
+
+The LiteRT guidance makes the same separation when it lists size reduction and latency reduction as distinct outcomes with distinct techniques.
 
 ## What does official guidance warn about?
 
 Google's LiteRT model-optimization guidance states that accuracy changes depend on the individual model and are difficult to predict ahead of time. It also separates size reduction from latency reduction and notes that accelerator support can require a specific quantization format. The warning is the same: a format choice is a hypothesis, not a guarantee.
 
-The guidance warns that quantized models can lose accuracy, with rare cases of a gain, and that accelerators may require a specific quantization format. Its size-versus-latency split is a practical cue: pick the technique for the outcome you actually need. A published table of results belongs to the models and hardware it was measured on, not to yours.
+The guidance warns that quantized models can lose accuracy, with rare cases of a gain, and that accelerators may require a specific quantization format.
+
+Its size-versus-latency split is a practical cue: pick the technique for the outcome you actually need.
+
+A published table of results belongs to the models and hardware it was measured on, not to yours.
 
 ## What is the first-hand artifact here?
 
 The author built a local research agent with an offline fallback and SQLite checkpoints. That artifact is offered as a decision model, not as evidence about quantization. It shows a concrete response to an unreliable dependency: keep a local path, and persist state so the work survives a restart. No quantized model was measured for it.
 
-The fallback is a small, verifiable pattern: an unreliable remote dependency, a local path that keeps the system useful, and SQLite checkpoints that make progress resumable. It is the one first-hand artifact in this article, and it is not a quantization experiment. Its relevance is methodological. When a dependency fails, the system needs a defined local response and a durable record. A quantized model needs the same: a defined tolerance and a recorded validation result. Neither the fallback nor the checkpointing tells us how well any network tolerates lower precision.
+The fallback is a small, verifiable pattern: an unreliable remote dependency, a local path that keeps the system useful, and SQLite checkpoints that make progress resumable.
+
+It is the one first-hand artifact in this article, and it is not a quantization experiment.
+
+Its relevance is methodological.
+
+When a dependency fails, the system needs a defined local response and a durable record.
+
+A quantized model needs the same: a defined tolerance and a recorded validation result.
+
+Neither the fallback nor the checkpointing tells us how well any network tolerates lower precision.
 
 ## Which method fits which constraint?
 
 Choose by the binding constraint, not by novelty. If the goal is cheap inference on modest hardware, the integer-only path is the direct fit. If storage or download size binds, the compression pipeline is relevant. If a runtime lacks the chosen format, the saving may never be realized, so verify support before committing.
 
-Start with the binding constraint. Cheap inference on modest hardware points to the integer-only path; storage or download limits point to the compression pipeline. Training access matters too: quantization-aware training needs labelled data and a modified loop, while post-training approaches need less. Runtime support decides whether the saving is real, because a format the deployment runtime cannot execute forces a slower fallback or a conversion. Treat the choice as a chain: constraint, method, data, runtime, validation. A break anywhere invalidates the plan.
+Start with the binding constraint.
+
+Cheap inference on modest hardware points to the integer-only path; storage or download limits point to the compression pipeline.
+
+Training access matters too: quantization-aware training needs labelled data and a modified loop, while post-training approaches need less.
+
+Runtime support decides whether the saving is real, because a format the deployment runtime cannot execute forces a slower fallback or a conversion.
+
+Treat the choice as a chain: constraint, method, data, runtime, validation.
+
+A break anywhere invalidates the plan.
 
 ## What has not been measured here?
 
@@ -57,15 +119,35 @@ This article reports no accuracy retention figure, no model-size reduction, and 
 | Accepting a modest accuracy loss for cheaper inference is a product input | `ASSUMED` | Illustrative only |
 | The author built an offline fallback with SQLite checkpoints | `first-hand` | The local research agent |
 
-Here `source-reported` means the source says it, not that this article reproduced it. `DERIVED` and `ASSUMED` mark reasoning and planning inputs; neither is a measured result. The `first-hand` row is the artifact actually built, and it concerns availability, not precision. A beginner should read this table as a map of evidence quality before treating any number as a target.
+Here `source-reported` means the source says it, not that this article reproduced it. `DERIVED` and `ASSUMED` mark reasoning and planning inputs; neither is a measured result.
+
+The `first-hand` row is the artifact actually built, and it concerns availability, not precision.
+
+A beginner should read this table as a map of evidence quality before treating any number as a target.
 
 ## Where does quantization stop?
 
 Quantization cannot preserve behavior exactly, and it cannot decide what accuracy is good enough. A uniform scheme can damage sensitive layers while the average looks fine, and validation on the training distribution hides the errors that matter. The boundary is the task and its tolerance, which no compression method supplies.
 
-Uniform precision is rarely uniform in effect. Some layers are more sensitive, and averaging across a dataset can hide a serious loss on a small group. A second failure is validating on the training distribution, which hides the errors the deployed model will meet. A third is a format mismatch between training and runtime, which can quietly force slower code. Hardware changes also change the answer: a new accelerator with better integer support can make one method worthwhile where another was not. Keep a held-out set and recheck when the model, the runtime, or the device changes.
+Uniform precision is rarely uniform in effect.
 
-None of this is a reason to avoid quantization. It is a reason to treat the validation as part of the method rather than an afterthought. The offline fallback is useful precisely because it was built with its failure mode in mind: a known trigger, a local path, and a resumable record. A quantization plan with the same three elements — a defined tolerance, a held-out test, and a recheck rule — is a plan you can defend when the model or the hardware changes.
+Some layers are more sensitive, and averaging across a dataset can hide a serious loss on a small group.
+
+A second failure is validating on the training distribution, which hides the errors the deployed model will meet.
+
+A third is a format mismatch between training and runtime, which can quietly force slower code.
+
+Hardware changes also change the answer: a new accelerator with better integer support can make one method worthwhile where another was not.
+
+Keep a held-out set and recheck when the model, the runtime, or the device changes.
+
+None of this is a reason to avoid quantization.
+
+It is a reason to treat the validation as part of the method rather than an afterthought.
+
+The offline fallback is useful precisely because it was built with its failure mode in mind: a known trigger, a local path, and a resumable record.
+
+A quantization plan with the same three elements — a defined tolerance, a held-out test, and a recheck rule — is a plan you can defend when the model or the hardware changes.
 
 ## What is a defensible decision test?
 
@@ -79,7 +161,17 @@ State the constraint and the tolerance first. Map it to a method, check that tra
 6. Check per-class or per-slice error, not only the average.
 7. Record the format, tolerance, and recheck trigger; revisit on model, runtime, or device change.
 
-Quantization is a maintained decision, not a one-off conversion. For the deployment side of the same choice, see [Getting Started with On-device Inference](/articles/getting-started-with-on-device-inference); for what a smaller model can and cannot inherit from a larger one, see [Distillation in Practice](/articles/distillation-in-practice-teacher-to-student-on-your-task). The papers give you the mechanism. The tolerance, the held-out set, and the recheck rule are yours to supply.
+Quantization is a maintained decision, not a one-off conversion.
+
+For the deployment side of the same choice, see [Getting Started with On-device Inference](/articles/getting-started-with-on-device-inference); for what a smaller model can and cannot inherit from a larger one, see [Distillation in Practice](/articles/distillation-in-practice-teacher-to-student-on-your-task).
+
+The papers give you the mechanism.
+
+The tolerance, the held-out set, and the recheck rule are yours to supply.
+
+<KeyPoint>
+Set an accuracy tolerance before choosing a method, then test it on held-out data.
+</KeyPoint>
 
 ## References & Further Reading
 

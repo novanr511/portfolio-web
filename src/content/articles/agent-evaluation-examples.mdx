@@ -9,15 +9,47 @@ tags:
   - RAG
 ---
 
-Do not judge an AI agent by its final answer alone — look at what it did to get there. An agent's final answer is one observation from a run you cannot replay without its history. Evaluation should score the trajectory — which tools were called, what came back, how failure was handled — and keep that separate from whether the answer happens to be right. A correct answer reached by luck is a different result from a correct answer reached by a sound path.
+<Lead>
+An agent reaches the right answer after a failed tool call and a recovery. Scoring only the final response hides that path; tool use and provenance show what happened, while `number_audit` checks consistency, not truth.
+</Lead>
+
+## In short
+
+Concrete agent evaluation examples drawn from a real research agent: tool calls, recovery, provenance, and a number_audit that checks consistency, not validity.
+
+{/* note-style:batch30 */}
+
+Do not judge an AI agent by its final answer alone — look at what it did to get there.
+
+An agent's final answer is one observation from a run you cannot replay without its history.
+
+Evaluation should score the trajectory — which tools were called, what came back, how failure was handled — and keep that separate from whether the answer happens to be right.
+
+A correct answer reached by luck is a different result from a correct answer reached by a sound path.
 
 ## What does evaluating a whole trajectory mean?
 
 A trajectory is the ordered record of a run: the user request, each tool call with its arguments, each tool result, any intermediate steps the system exposes, and the final answer. Scoring only the last item collapses many different runs into one label.
 
-Consider two runs that both end with the right figure. In the first, the agent queried the right artifact, read the relevant line, and wrote the figure down. In the second, it queried the wrong artifact, got an irrelevant result, and guessed a number that happened to match. Both pass an answer-only check. Only the first gives you a system you can trust with a different question.
+Consider two runs that both end with the right figure.
 
-Trajectory evaluation asks separate questions: was the right tool chosen? Were the arguments valid? Did the agent notice a stale or malformed result? Did it recover, escalate, or charge ahead? Those are properties of the run, and they are measurable without judging the quality of the final prose.
+In the first, the agent queried the right artifact, read the relevant line, and wrote the figure down.
+
+In the second, it queried the wrong artifact, got an irrelevant result, and guessed a number that happened to match.
+
+Both pass an answer-only check.
+
+Only the first gives you a system you can trust with a different question.
+
+Trajectory evaluation asks separate questions: was the right tool chosen?
+
+Were the arguments valid?
+
+Did the agent notice a stale or malformed result?
+
+Did it recover, escalate, or charge ahead?
+
+Those are properties of the run, and they are measurable without judging the quality of the final prose.
 
 ## Which properties should a test set record?
 
@@ -33,23 +65,51 @@ Provenance asks whether a reviewer can trace which source and which tool result 
 
 Alongside these, record the cost of each run — calls, tokens, latency — because a trajectory that succeeds at ten times the price is a different engineering outcome. The multi-metric precedent in HELM ([Liang et al., 2022](https://arxiv.org/abs/2211.09110)) is the right model: measure several properties rather than one aggregate score.
 
-Two additions pay for themselves quickly. Log the exact arguments of every call so a failure can be replayed without re-running the model; a bad date format or an unauthorised identifier is otherwise invisible in the final text. And keep a small deterministic fixture — a stubbed tool that always returns the same stale record — so recovery is tested on purpose rather than waiting for production to produce a convenient failure.
+Two additions pay for themselves quickly.
+
+Log the exact arguments of every call so a failure can be replayed without re-running the model; a bad date format or an unauthorised identifier is otherwise invisible in the final text.
+
+And keep a small deterministic fixture — a stubbed tool that always returns the same stale record — so recovery is tested on purpose rather than waiting for production to produce a convenient failure.
 
 ## What did the number_audit in the Bitcoin research agent actually check?
 
 The [BTC Monthly ML case study](/projects/btc-monthly-ml) produced a research agent built with LangGraph. Its retrieval layer was lexical — BM25 and TF-IDF over project artifacts, merged with reciprocal rank fusion — because the material required exact matches: `0.980 ROC-AUC`, `outputs/model_metrics.json`, `mtd_z_remaining`. An OpenAI-compatible model with an offline fallback generated the narrative, with SQLite checkpoints and a run registry so any run could be inspected afterwards.
 
-The agent's job was automated narrative: writing summaries of results from the project's own artifacts. A generator drawing on parametric memory will invent a plausible percentage, and a fabricated number in a research memo is indistinguishable from a real one to a reader. So the agent retrieved the artifact containing each figure before writing it, and a `number_audit` module checked every percentage in a generated memo against the retrieved context. If a number could not be found in a source artifact, the check failed.
+The agent's job was automated narrative: writing summaries of results from the project's own artifacts.
 
-That is trajectory scoring in practice. The audit did not judge whether the memo read well. It examined the path: was the right artifact retrieved, and does every percentage in the output trace back to text that was actually fetched? The published status was 193 checks with 0 failed, alongside 55 tests passed and 1 skipped.
+A generator drawing on parametric memory will invent a plausible percentage, and a fabricated number in a research memo is indistinguishable from a real one to a reader.
+
+So the agent retrieved the artifact containing each figure before writing it, and a `number_audit` module checked every percentage in a generated memo against the retrieved context.
+
+If a number could not be found in a source artifact, the check failed.
+
+That is trajectory scoring in practice.
+
+The audit did not judge whether the memo read well.
+
+It examined the path: was the right artifact retrieved, and does every percentage in the output trace back to text that was actually fetched?
+
+The published status was 193 checks with 0 failed, alongside 55 tests passed and 1 skipped.
 
 ## Where does a number audit stop being evidence?
 
 Here is the limit, and it is the most important thing to carry away from that example. The audit answers "does this memo match the outputs?" It does not answer "is the method correct?" Consistency and validity are different properties, and a green checkmark makes them easy to conflate.
 
-The study's central result makes the gap concrete. At day 25 the walk-forward model reaches 92.5% accuracy and 0.980 ROC-AUC across 133 out-of-sample months, but a zero-parameter rule, `sign(mtd_ret)`, reaches 94.0%. Every model-versus-rule comparison carries a Holm-adjusted p-value of 1.0. A number audit can verify that every one of those figures matches its source file. It cannot tell you that comparing against the sign rule was the right experimental design, or that 92.5% is `P(GREEN | move so far this month)` rather than an executable edge.
+The study's central result makes the gap concrete.
 
-So the audit is a consistency gate, not scientific evidence. Treat it as one signal in the trajectory — provenance — and leave the judgement about what the numbers mean with the people reading them. An evaluator that reports "193 checks passed" without that qualification is describing a spelling check and calling it peer review.
+At day 25 the walk-forward model reaches 92.5% accuracy and 0.980 ROC-AUC across 133 out-of-sample months, but a zero-parameter rule, `sign(mtd_ret)`, reaches 94.0%.
+
+Every model-versus-rule comparison carries a Holm-adjusted p-value of 1.0.
+
+A number audit can verify that every one of those figures matches its source file.
+
+It cannot tell you that comparing against the sign rule was the right experimental design, or that 92.5% is `P(GREEN | move so far this month)` rather than an executable edge.
+
+So the audit is a consistency gate, not scientific evidence.
+
+Treat it as one signal in the trajectory — provenance — and leave the judgement about what the numbers mean with the people reading them.
+
+An evaluator that reports "193 checks passed" without that qualification is describing a spelling check and calling it peer review.
 
 ## How do you build a task set that does not flatter the agent?
 
@@ -66,9 +126,25 @@ For the broader harness — question sets, retrieval metrics, LLM judges — see
 
 A fixed task set covers the tasks in it, not every future request. It says nothing about behaviour after a tool's schema changes or the underlying data drifts. And it cannot prove safety: an absence of failures in the sample is not a guarantee about untested conditions.
 
-One more boundary belongs in the report: evaluation measures the system you tested, including its prompts, tools and model version. Swap any of those and the task set is measuring a different system. Record the versions beside the scores, so a regression after an upgrade can be attributed rather than merely noticed.
+One more boundary belongs in the report: evaluation measures the system you tested, including its prompts, tools and model version.
 
-None of that makes evaluation optional. It makes the scope of the claim narrower and more honest. Report the set, the repeat count, the per-property scores and the failures grouped by cause. Then say what the result does not cover. That is more useful than a single completion percentage presented as proof the agent works.
+Swap any of those and the task set is measuring a different system.
+
+Record the versions beside the scores, so a regression after an upgrade can be attributed rather than merely noticed.
+
+None of that makes evaluation optional.
+
+It makes the scope of the claim narrower and more honest.
+
+Report the set, the repeat count, the per-property scores and the failures grouped by cause.
+
+Then say what the result does not cover.
+
+That is more useful than a single completion percentage presented as proof the agent works.
+
+<KeyPoint>
+Evaluate the trace as well as the answer, and do not confuse consistency checks with validation.
+</KeyPoint>
 
 ## References & Further Reading
 

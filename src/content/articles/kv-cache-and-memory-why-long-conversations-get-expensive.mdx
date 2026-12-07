@@ -8,45 +8,115 @@ tags:
   - Evaluation
 ---
 
+<Lead>
+A long message feels cheap, but the model carries the whole history in a key-value cache that grows with context and exists for every request. No serving benchmark was run here.
+</Lead>
+
+## In short
+
+The cache holds earlier key and value vectors so later tokens need not recompute them. It grows linearly with context and concurrency, making a large window a capacity to budget.
+
+{/* note-style:batch540 */}
+
 A long conversation costs more because the model carries the whole history in a growing key-value cache.
 
-A long conversation feels cheap because each new message is short. The model, however, has been carrying the whole history in a growing key-value cache, and that cache occupies accelerator memory for every token in the context. The decision a team faces is where that growth stops being affordable. I have not measured inference cost or run a serving benchmark for this article, so every figure in the worked example is labelled ASSUMED or DERIVED. The only first-hand items here are a documented build-time decision for llms-full.txt and a `number_audit` artifact from an unrelated study.
+A long conversation feels cheap because each new message is short.
+
+The model, however, has been carrying the whole history in a growing key-value cache, and that cache occupies accelerator memory for every token in the context.
+
+The decision a team faces is where that growth stops being affordable.
+
+I have not measured inference cost or run a serving benchmark for this article, so every figure in the worked example is labelled ASSUMED or DERIVED.
+
+The only first-hand items here are a documented build-time decision for llms-full.txt and a `number_audit` artifact from an unrelated study.
 
 ## What does the KV cache actually hold?
 
 The KV cache holds the key and value vectors computed for earlier tokens at every layer, so a later token can attend to them without recomputation. It grows linearly with context length and exists separately for each request. A large context window is therefore capacity to budget, not a free resource.
 
-During generation, each transformer layer produces a key and a value vector for every token seen so far. Scaled dot-product attention compares the current query against those keys and weights the corresponding values; storing them avoids repeating that projection at each step (source-reported from [Attention Is All You Need](https://arxiv.org/abs/1706.03762)). Because one more token adds one more key and value per layer, the cache grows roughly in proportion to tokens. Because the state belongs to a conversation, a server holding a hundred conversations holds a hundred separate caches. And because it is working state rather than weights, it exists only for the lifetime of a session; weights stay fixed after training.
+During generation, each transformer layer produces a key and a value vector for every token seen so far.
+
+Scaled dot-product attention compares the current query against those keys and weights the corresponding values; storing them avoids repeating that projection at each step (source-reported from [Attention Is All You Need](https://arxiv.org/abs/1706.03762)).
+
+Because one more token adds one more key and value per layer, the cache grows roughly in proportion to tokens.
+
+Because the state belongs to a conversation, a server holding a hundred conversations holds a hundred separate caches.
+
+And because it is working state rather than weights, it exists only for the lifetime of a session; weights stay fixed after training.
 
 ## How large is the cache for a long conversation?
 
 The size follows from architecture, not from the text. In the worked example below, an ASSUMED 32 layers, 32 heads, 128 dimensions per head and 2-byte elements give 524,288 bytes per token. Multiplying by context and concurrency gives DERIVED totals of roughly 2 GB at 4k tokens, 16 GB at 32k, and 200 GB for 100 requests at 4k.
 
-The arithmetic for one token is 2 (K and V) × 32 layers × 32 heads × 128 dimensions × 2 bytes = 524,288 bytes, about half a megabyte. Every input in that product is ASSUMED for illustration; none is a specification of a named model, and the resulting totals are DERIVED from them. A 4,000-token context then needs about 2 GB per request, a 32,000-token context about 16 GB, and a hundred simultaneous 4,000-token conversations about 200 GB before a single weight is loaded. Precision and memory layout change the constant, and grouped-query or multi-query attention shares keys and values across heads, which changes the multiplier — but the linear relationship between tokens and cache does not depend on those details. The useful output is the shape of the budget, not the 200 GB.
+The arithmetic for one token is 2 (K and V) × 32 layers × 32 heads × 128 dimensions × 2 bytes = 524,288 bytes, about half a megabyte.
+
+Every input in that product is ASSUMED for illustration; none is a specification of a named model, and the resulting totals are DERIVED from them.
+
+A 4,000-token context then needs about 2 GB per request, a 32,000-token context about 16 GB, and a hundred simultaneous 4,000-token conversations about 200 GB before a single weight is loaded.
+
+Precision and memory layout change the constant, and grouped-query or multi-query attention shares keys and values across heads, which changes the multiplier — but the linear relationship between tokens and cache does not depend on those details.
+
+The useful output is the shape of the budget, not the 200 GB.
 
 ## Does FlashAttention remove the KV cache?
 
 No. FlashAttention is an IO-aware exact attention algorithm that uses tiling to cut reads and writes between high-bandwidth memory and on-chip SRAM, avoiding the full attention matrix. The per-token keys and values still have to be stored for future steps. It reduces the cost of computing attention, not the cache that holds its results.
 
-Dao and colleagues frame the problem as memory access, not arithmetic: standard attention's time and memory complexity are quadratic in sequence length, and approximate methods often fail to deliver wall-clock speedup. Their answer tiles the computation so fewer accesses cross the HBM boundary, and they derive an IO-complexity result that is optimal for a range of SRAM sizes (all source-reported). The paper reports 15% end-to-end wall-clock speedup on BERT-large at sequence length 512 against the MLPerf 1.1 training record, 3× on GPT-2 at 1K, and 2.4× on long-range arena at 1K–4K. Those denominators matter: they are training benchmarks on named models and lengths, not inference latency on a serving stack, and none of them was reproduced here. The paper's Path-X result at 16K tokens shows that longer context became reachable; it says nothing about how much memory the decoded history consumes.
+Dao and colleagues frame the problem as memory access, not arithmetic: standard attention's time and memory complexity are quadratic in sequence length, and approximate methods often fail to deliver wall-clock speedup.
+
+Their answer tiles the computation so fewer accesses cross the HBM boundary, and they derive an IO-complexity result that is optimal for a range of SRAM sizes (all source-reported).
+
+The paper reports 15% end-to-end wall-clock speedup on BERT-large at sequence length 512 against the MLPerf 1.1 training record, 3× on GPT-2 at 1K, and 2.4× on long-range arena at 1K–4K.
+
+Those denominators matter: they are training benchmarks on named models and lengths, not inference latency on a serving stack, and none of them was reproduced here.
+
+The paper's Path-X result at 16K tokens shows that longer context became reachable; it says nothing about how much memory the decoded history consumes.
 
 ## What breaks first as context and concurrency grow?
 
 The cache competes with weights for the same accelerator memory, so a single long request may fit while a batch of them does not. Paged allocation and sharing reduce waste without removing the linear term. The author did not observe a cache-miss or an out-of-memory event on any serving stack; that limit has to be measured locally.
 
-The PagedAttention paper states the serving problem directly: each request's KV cache is huge and grows and shrinks dynamically, and inefficient management wastes memory through fragmentation and redundant duplication, which limits batch size. Its response borrows virtual memory and paging from operating systems; the accompanying vLLM system is reported to reach near-zero waste and flexible sharing within and across requests, with 2–4× throughput at comparable latency against FasterTransformer and Orca (source-reported, SOSP 2023). The authors add that the improvement is more pronounced with longer sequences, larger models, and more complex decoding algorithms. That last qualification is the caveat worth carrying: the reported multiple belongs to those systems, models and workloads. It is evidence that allocation matters, not a constant you can apply to a different stack, and it is not a measurement made for this article.
+The PagedAttention paper states the serving problem directly: each request's KV cache is huge and grows and shrinks dynamically, and inefficient management wastes memory through fragmentation and redundant duplication, which limits batch size.
+
+Its response borrows virtual memory and paging from operating systems; the accompanying vLLM system is reported to reach near-zero waste and flexible sharing within and across requests, with 2–4× throughput at comparable latency against FasterTransformer and Orca (source-reported, SOSP 2023).
+
+The authors add that the improvement is more pronounced with longer sequences, larger models, and more complex decoding algorithms.
+
+That last qualification is the caveat worth carrying: the reported multiple belongs to those systems, models and workloads.
+
+It is evidence that allocation matters, not a constant you can apply to a different stack, and it is not a measurement made for this article.
 
 ## What is the first-hand evidence behind this article?
 
 I have not measured inference cost, cache utilisation, or latency, and no serving benchmark was run. The two first-hand items are a documented build-time decision for llms-full.txt and a `number_audit` that checked generated prose against retrieved files. Both are evidence-discipline artifacts; neither measures GPU memory or tokens per second.
 
-The llms-full.txt decision is recorded in the 22 November 2026 migration note: the historical route assembled roughly 7 MB of templated content on every request with no `Cache-Control` header, and the current route prerenders at build time. That is a documented change in where work happens, with a cost and a staleness trade-off; it is not a benchmark. The `number_audit` comes from the BTC monthly study, whose public reproduction package records 193 checks with no failures alongside 55 tests passed and one skipped (figures read 18 November 2026, source-reported). It compared numbers in a memo with the artifacts retrieved to write it. It would have reproduced a wrong figure faithfully if that figure sat in the source file, because it checked prose against files rather than files against the world. What transfers here is the habit: attach the provenance of a number to the number, and state which measurement is still missing.
+The llms-full.txt decision is recorded in the 22 November 2026 migration note: the historical route assembled roughly 7 MB of templated content on every request with no `Cache-Control` header, and the current route prerenders at build time.
+
+That is a documented change in where work happens, with a cost and a staleness trade-off; it is not a benchmark.
+
+The `number_audit` comes from the BTC monthly study, whose public reproduction package records 193 checks with no failures alongside 55 tests passed and one skipped (figures read 18 November 2026, source-reported).
+
+It compared numbers in a memo with the artifacts retrieved to write it.
+
+It would have reproduced a wrong figure faithfully if that figure sat in the source file, because it checked prose against files rather than files against the world.
+
+What transfers here is the habit: attach the provenance of a number to the number, and state which measurement is still missing.
 
 ## Which mitigations change the decision?
 
 Bound the history by summarising old turns, keep only a recent window, move cold caches to cheaper memory, or route long conversations away from short ones. Grouped-query attention changes the architecture's multiplier but requires a different model. Each trades information, latency, or capacity; none was tested here, so the choice depends on which constraint you can observe.
 
-Summarisation works when older turns matter only through their gist: it lowers token count, and a summary is itself lossy. A sliding window keeps recent tokens directly available and makes older ones unreachable without retrieval; that is a policy decision about the task, not a memory trick. Offloading less-used state trades latency for capacity, which helps batch size but hurts the tail. Separating long-context traffic into its own pool protects short requests from being starved. Grouped-query and multi-query attention reduce cache size by sharing keys and values across heads, but that is fixed at model design time and cannot be switched on in an application. The honest comparison is against a measured constraint: if free memory after weights is the binding limit, capacity fixes come first; if time to first token is the limit, latency costs dominate.
+Summarisation works when older turns matter only through their gist: it lowers token count, and a summary is itself lossy.
+
+A sliding window keeps recent tokens directly available and makes older ones unreachable without retrieval; that is a policy decision about the task, not a memory trick.
+
+Offloading less-used state trades latency for capacity, which helps batch size but hurts the tail.
+
+Separating long-context traffic into its own pool protects short requests from being starved.
+
+Grouped-query and multi-query attention reduce cache size by sharing keys and values across heads, but that is fixed at model design time and cannot be switched on in an application.
+
+The honest comparison is against a measured constraint: if free memory after weights is the binding limit, capacity fixes come first; if time to first token is the limit, latency costs dominate.
 
 ## What test can I run before changing anything?
 
@@ -61,6 +131,10 @@ Compute cache bytes per token from your model's actual architecture, multiply by
 7. Re-estimate after a model, precision or serving change, because each moves the multiplier.
 
 For the attention computation itself, see [FlashAttention](/articles/flashattention-and-attention-variants-what-they-actually-optimize); for the pricing side of repeated context, see [Prompt Caching](/articles/prompt-caching-reducing-cost-on-repeated-context). For the batching layer that decides whether the cache is used well, see [Serving Frameworks](/articles/serving-frameworks-what-vllm-style-batching-changes).
+
+<KeyPoint>
+Budget cache memory by context length and concurrent requests before extending limits.
+</KeyPoint>
 
 ## References & Further Reading
 

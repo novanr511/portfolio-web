@@ -8,43 +8,103 @@ tags:
   - Evaluation
 ---
 
-A prediction interval is a range that is supposed to contain the real value; conformal prediction is a way to make that promise hold up. Conformal calibration wraps a model's raw interval in a finite-sample coverage guarantee under exchangeability, not a promise that every subgroup is right. In a 133-month Bitcoin study, a conformalized quantile-range model lost to a conformally calibrated Gaussian band at both published cut-offs. Coverage on average is a weaker claim than it sounds.
+<Lead>
+A conformal interval comes with a coverage guarantee, but that alone does not make its range useful. In the 133-month Bitcoin study, learned bands lost to a calibrated Gaussian baseline at both cut-offs.
+</Lead>
+
+## In short
+
+Conformal calibration adds a coverage guarantee to a quantile model. In a 133-month Bitcoin study, the learned bands lost to a calibrated Gaussian baseline at both cut-offs.
+
+{/* note-style:batch30 */}
+
+A prediction interval is a range that is supposed to contain the real value; conformal prediction is a way to make that promise hold up.
+
+Conformal calibration wraps a model's raw interval in a finite-sample coverage guarantee under exchangeability, not a promise that every subgroup is right.
+
+In a 133-month Bitcoin study, a conformalized quantile-range model lost to a conformally calibrated Gaussian band at both published cut-offs.
+
+Coverage on average is a weaker claim than it sounds.
 
 ## What does a prediction interval promise?
 
 A regression model minimises a loss and returns a point. A decision maker usually needs a range: what is plausible, what is unlikely, and how confident to be. The common workaround assumes Gaussian errors and builds a band from a mean and a variance. That band can be badly wrong when errors are skewed, fat-tailed, or heteroskedastic, which covers much of the data people actually care about.
 
-A quantile model closes part of the gap. It predicts the 10th, 50th, and 90th percentiles directly, producing an asymmetric interval that can widen when uncertainty rises. What it does not supply by itself is a guarantee that the interval contains the outcome 80% of the time. That guarantee is what conformal calibration adds, under stated assumptions.
+A quantile model closes part of the gap.
+
+It predicts the 10th, 50th, and 90th percentiles directly, producing an asymmetric interval that can widen when uncertainty rises.
+
+What it does not supply by itself is a guarantee that the interval contains the outcome 80% of the time.
+
+That guarantee is what conformal calibration adds, under stated assumptions.
 
 ## How does conformal calibration work?
 
 The data is split into a fitting set and a calibration set that the fitting process never sees. A model is trained on the first part and asked to produce raw intervals — in conformalized quantile regression, quantiles at several levels. On the calibration set, a nonconformity score measures how far each observation sits outside its raw interval. The empirical quantile of those scores, with a finite-sample correction, becomes the width added to every future interval.
 
-The result has a marginal coverage guarantee: over future data from the same process, the interval contains the outcome at least `1 - alpha` of the time. The guarantee does not require normal errors, which is why it is attractive, and it holds at finite sample size rather than only asymptotically. Romano, Patterson, and Candès introduced conformalized quantile regression in 2019; the idea applies the conformal wrapper to a quantile model while keeping the interval's asymmetric shape.
+The result has a marginal coverage guarantee: over future data from the same process, the interval contains the outcome at least `1 - alpha` of the time.
+
+The guarantee does not require normal errors, which is why it is attractive, and it holds at finite sample size rather than only asymptotically.
+
+Romano, Patterson, and Candès introduced conformalized quantile regression in 2019; the idea applies the conformal wrapper to a quantile model while keeping the interval's asymmetric shape.
 
 ## What exactly is a nonconformity score?
 
 A nonconformity score turns "how wrong was this interval?" into a single number. For a raw interval with lower and upper bounds, a common score is how far the observed value sits outside those bounds — zero when the value is inside, positive when it is outside, larger for a bigger miss. The calibration set supplies one such score per held-out observation.
 
-The conformal step is then mechanical. Sort the calibration scores and take the empirical quantile at the requested level, applying a finite-sample correction so the guarantee holds at the stated sample size rather than only in the limit. That quantile becomes the amount added to each future interval's upper bound and subtracted from its lower bound. The shape still comes from the model; the width comes from calibration.
+The conformal step is then mechanical.
 
-Two practical details decide whether this works. The calibration rows must be excluded from fitting, otherwise the scores are optimistic and the coverage guarantee is void. And the calibration rows should resemble the future rows: if volatility regimes differ, a single global width will under-cover in the turbulent periods and over-cover in the calm ones. Refitting and re-calibrating before each evaluation origin, as the Bitcoin study does for its path forecast, is a direct response to that risk.
+Sort the calibration scores and take the empirical quantile at the requested level, applying a finite-sample correction so the guarantee holds at the stated sample size rather than only in the limit.
+
+That quantile becomes the amount added to each future interval's upper bound and subtracted from its lower bound.
+
+The shape still comes from the model; the width comes from calibration.
+
+Two practical details decide whether this works.
+
+The calibration rows must be excluded from fitting, otherwise the scores are optimistic and the coverage guarantee is void.
+
+And the calibration rows should resemble the future rows: if volatility regimes differ, a single global width will under-cover in the turbulent periods and over-cover in the calm ones.
+
+Refitting and re-calibrating before each evaluation origin, as the Bitcoin study does for its path forecast, is a direct response to that risk.
 
 ## What does the coverage guarantee not promise?
 
 The assumption behind the guarantee is exchangeability — roughly, that calibration data and future data come from the same distribution. Under distribution shift, coverage can degrade, often without warning. A rolling backtest that refits before each origin is one way to keep the calibration distribution close to the evaluation distribution; the Bitcoin study's path forecast used 24 origins with a refit before each one for exactly this reason.
 
-Marginal coverage is not conditional coverage. An interval can contain 90% of outcomes overall and still miss badly in a particular regime — a high-volatility stretch, for instance. Checking coverage by subgroup or regime is part of the work, not an optional extra. The guarantee also says nothing about interval width: a trivially wide interval satisfies coverage and carries no information. Sharpness has to be measured separately, and it is what a scoring rule such as CRPS captures.
+Marginal coverage is not conditional coverage.
 
-Finally, a coverage guarantee is not an economic claim. The study makes no PnL, Sharpe, slippage, or transaction-cost evaluation, and therefore claims no tradable edge from its intervals. Keeping the statistical promise distinct from the trading claim is what lets the negative result be reported plainly.
+An interval can contain 90% of outcomes overall and still miss badly in a particular regime — a high-volatility stretch, for instance.
+
+Checking coverage by subgroup or regime is part of the work, not an optional extra.
+
+The guarantee also says nothing about interval width: a trivially wide interval satisfies coverage and carries no information.
+
+Sharpness has to be measured separately, and it is what a scoring rule such as CRPS captures.
+
+Finally, a coverage guarantee is not an economic claim.
+
+The study makes no PnL, Sharpe, slippage, or transaction-cost evaluation, and therefore claims no tradable edge from its intervals.
+
+Keeping the statistical promise distinct from the trading claim is what lets the negative result be reported plainly.
 
 ## Why is conditional coverage so hard?
 
 Marginal coverage averages over the whole calibration distribution. Conditional coverage asks for the same guarantee inside each meaningful subgroup — each volatility regime, each month of the year, each side of a release event. These are different claims. An interval can cover 90% of all outcomes and only 70% of the high-volatility ones, with the shortfall hidden by the easier majority.
 
-Getting conditional coverage without assumptions is difficult; with finite samples and no distributional model, exact guarantees for every subgroup are generally out of reach. The practical response is to choose the subgroups that matter before looking at the results and report empirical coverage for each, alongside the overall figure. That report is a diagnostic, not a second guarantee. If a regime under-covers, the choices are to widen intervals there, to re-calibrate more locally, or to admit that the model is not reliable in that regime.
+Getting conditional coverage without assumptions is difficult; with finite samples and no distributional model, exact guarantees for every subgroup are generally out of reach.
 
-The same distinction applies to point probabilities. The Bitcoin study's 12-month forecast keeps probability bias between −0.32 and +0.01 percentage points, which is a statement about averages, while directional accuracy sits at 30–65%. Aggregate calibration and useful conditional information are not the same thing.
+The practical response is to choose the subgroups that matter before looking at the results and report empirical coverage for each, alongside the overall figure.
+
+That report is a diagnostic, not a second guarantee.
+
+If a regime under-covers, the choices are to widen intervals there, to re-calibrate more locally, or to admit that the model is not reliable in that regime.
+
+The same distinction applies to point probabilities.
+
+The Bitcoin study's 12-month forecast keeps probability bias between −0.32 and +0.01 percentage points, which is a statement about averages, while directional accuracy sits at 30–65%.
+
+Aggregate calibration and useful conditional information are not the same thing.
 
 ## How do you score a distribution rather than a point?
 
@@ -52,7 +112,11 @@ Mean absolute error throws away most of a distributional forecast. CRPS — the 
 
 The protocol that matters is a fair contest: both methods calibrated on the same held-out data, both scored on the same chronological splits, with empirical coverage reported alongside the score. Without that, a model can look good because it was calibrated on easier periods.
 
-A proper scoring rule is arranged so that a forecaster minimises its expected value by reporting the distribution they actually believe. That property is why CRPS is preferred to ad hoc interval scores: a model cannot improve its score by hiding uncertainty or by inflating a band to look safe. Reporting CRPS next to empirical coverage keeps the two goals honest — coverage tells you whether the promise was kept, and the score tells you whether the promise was kept with a useful interval.
+A proper scoring rule is arranged so that a forecaster minimises its expected value by reporting the distribution they actually believe.
+
+That property is why CRPS is preferred to ad hoc interval scores: a model cannot improve its score by hiding uncertainty or by inflating a band to look safe.
+
+Reporting CRPS next to empirical coverage keeps the two goals honest — coverage tells you whether the promise was kept, and the score tells you whether the promise was kept with a useful interval.
 
 ## What happened when a quantile model met a simple band?
 
@@ -63,19 +127,47 @@ The price-range component of the case study used LightGBM quantile regression at
 | D13 | 8.547 | 8.204 | naive band |
 | D25 | 3.542 | 3.481 | naive band |
 
-The learned model lost at both published timings, so the deployed baseline is the Gaussian band. An earlier version of the project README showed only the cut-off where the model won; that was corrected. Reporting both is the difference between a case study and cherry-picking.
+The learned model lost at both published timings, so the deployed baseline is the Gaussian band.
 
-This is not an argument against conformal calibration — both bands carried the same coverage correction. It is a result about where the signal was not: with a few hundred observations, a gradient-boosted quantile model can spend its capacity learning noise, while a band with few parameters has little to get wrong. The decision rule is unglamorous: let both methods compete on identical splits, then ship the baseline when the learned model loses.
+An earlier version of the project README showed only the cut-off where the model won; that was corrected.
 
-The comparison is also a reminder of what conformal calibration does not do. Both methods received the same coverage correction, so the difference was in the shape and placement of the bands, not in their nominal promise. A gradient-boosted quantile model at seven levels can express asymmetry that a Gaussian band cannot, but it needs enough data to estimate those levels stably. Over 133 out-of-sample months that flexibility was not an advantage. The result is reported because it is informative about the task, not because it vindicates a preferred algorithm.
+Reporting both is the difference between a case study and cherry-picking.
+
+This is not an argument against conformal calibration — both bands carried the same coverage correction.
+
+It is a result about where the signal was not: with a few hundred observations, a gradient-boosted quantile model can spend its capacity learning noise, while a band with few parameters has little to get wrong.
+
+The decision rule is unglamorous: let both methods compete on identical splits, then ship the baseline when the learned model loses.
+
+The comparison is also a reminder of what conformal calibration does not do.
+
+Both methods received the same coverage correction, so the difference was in the shape and placement of the bands, not in their nominal promise.
+
+A gradient-boosted quantile model at seven levels can express asymmetry that a Gaussian band cannot, but it needs enough data to estimate those levels stably.
+
+Over 133 out-of-sample months that flexibility was not an advantage.
+
+The result is reported because it is informative about the task, not because it vindicates a preferred algorithm.
 
 ## What did the 12-month path forecast reveal?
 
 A second model generated 300 Monte Carlo paths from a 30-day block bootstrap of log returns, with de-meaning after volatility scaling and macro features carried forward. Across 24 origins, with a refit before each, directional accuracy landed between 30% and 65% — close to a coin flip — while probability bias stayed between −0.32 and +0.01 percentage points.
 
-Those two numbers sit together for a reason. The predicted probabilities were, on average, close to the observed GREEN share, yet the direction calls were barely better than chance. A well-calibrated probability can still be uninformative if the underlying signal is weak; conformal calibration cannot manufacture signal that is not in the features. In the study only the price ranges were used; the directional probabilities were not.
+Those two numbers sit together for a reason.
 
-The construction matters for interpretation. A 30-day block bootstrap preserves short-range dependence that an i.i.d. resampling of daily returns would destroy, and de-meaning is applied after volatility scaling so the resampled paths do not inherit a spurious drift. Carrying macro features forward preserves the information available at each origin. These are careful choices, but they change the distribution the calibration must cover; a conformal wrapper calibrated under a different construction would not transfer automatically.
+The predicted probabilities were, on average, close to the observed GREEN share, yet the direction calls were barely better than chance.
+
+A well-calibrated probability can still be uninformative if the underlying signal is weak; conformal calibration cannot manufacture signal that is not in the features.
+
+In the study only the price ranges were used; the directional probabilities were not.
+
+The construction matters for interpretation.
+
+A 30-day block bootstrap preserves short-range dependence that an i.i.d. resampling of daily returns would destroy, and de-meaning is applied after volatility scaling so the resampled paths do not inherit a spurious drift.
+
+Carrying macro features forward preserves the information available at each origin.
+
+These are careful choices, but they change the distribution the calibration must cover; a conformal wrapper calibrated under a different construction would not transfer automatically.
 
 ## When should you ship the baseline instead?
 
@@ -90,6 +182,10 @@ Before using prediction intervals in a decision, ask:
 - Has anyone checked interval width, so that coverage is not bought with useless width?
 
 The full protocol, figures, and reproduction commands are in the [case study](/projects/btc-monthly-ml). The parallel problem on classification outputs is covered in [Classification Metrics Beyond Accuracy](/articles/classification-metrics-beyond-accuracy).
+
+<KeyPoint>
+Read coverage together with interval quality; a guarantee alone does not establish a useful forecast.
+</KeyPoint>
 
 ## References & Further Reading
 

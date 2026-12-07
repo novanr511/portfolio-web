@@ -9,15 +9,39 @@ tags:
   - Machine Learning
 ---
 
+<Lead>
+Retrieval returned chunks whose exact tokens matched the question, and two lexical rankings were merged. That was a design choice for literal-heavy artifacts, not a measured advantage.
+</Lead>
+
+## In short
+
+A second stage can reorder candidates but cannot add a document never retrieved. The article's audit checked percentages against retrieved files, not ranking quality, and no reranker experiment was run.
+
+{/* note-style:batch690 */}
+
 A second stage can reorder the candidates a retriever already found, but it cannot add a document that was never retrieved.
 
-Reranking reorders the candidates a retriever already found; it cannot add a missing one. In our research agent the retrieval stage used BM25 and TF-IDF merged by reciprocal rank fusion over project artifacts ([build log](https://novandri.com/projects/rag-research-agent)), and a `number_audit` checked 193 percentages against retrieved files with 0 failed (source-reported, 18 November 2026). The BTC study's 92.5% at D25 lost to a 94.0% zero-parameter rule with Holm-adjusted p = 1.0 ([study](https://novandri.com/projects/btc-monthly-ml)). Those records set the limits of any worked example below.
+Reranking reorders the candidates a retriever already found; it cannot add a missing one.
+
+In our research agent the retrieval stage used BM25 and TF-IDF merged by reciprocal rank fusion over project artifacts ([build log](https://novandri.com/projects/rag-research-agent)), and a `number_audit` checked 193 percentages against retrieved files with 0 failed (source-reported, 18 November 2026).
+
+The BTC study's 92.5% at D25 lost to a 94.0% zero-parameter rule with Holm-adjusted p = 1.0 ([study](https://novandri.com/projects/btc-monthly-ml)).
+
+Those records set the limits of any worked example below.
 
 ## What does retrieval return in our artifact search?
 
 Retrieval returned chunks whose exact tokens matched the question: `p_Holm`, `mtd_ret`, `D25`, `EOM`, and file names such as `information_curve.csv`. BM25 and TF-IDF produced two ranked lists, merged by reciprocal rank fusion. That was a design decision for literal-heavy artifacts, not a measured advantage over semantic search.
 
-The choice followed the corpus. Values like `0.980 ROC-AUC` and `outputs/model_metrics.json` change meaning when one digit or token changes, so approximate similarity is the wrong tool for a lookup where near-identical is still wrong. Lexical scoring rewards exact overlap; reciprocal rank fusion combines two rankings without requiring their scores to be calibrated against each other. The build log records the trade plainly: paraphrased questions degrade when no token overlaps, and that limitation was accepted in exchange for a ranking that could be inspected line by line. No comparison against dense retrieval was run, so no superiority claim is attached to it.
+The choice followed the corpus.
+
+Values like `0.980 ROC-AUC` and `outputs/model_metrics.json` change meaning when one digit or token changes, so approximate similarity is the wrong tool for a lookup where near-identical is still wrong.
+
+Lexical scoring rewards exact overlap; reciprocal rank fusion combines two rankings without requiring their scores to be calibrated against each other.
+
+The build log records the trade plainly: paraphrased questions degrade when no token overlaps, and that limitation was accepted in exchange for a ranking that could be inspected line by line.
+
+No comparison against dense retrieval was run, so no superiority claim is attached to it.
 
 This is the starting state for every example that follows. A reranker receives this ranked set, not the whole index.
 
@@ -25,57 +49,161 @@ This is the starting state for every example that follows. A reranker receives t
 
 Take the question "what did the ablation show at D25?" Suppose retrieval returns the ablation table at rank nine and a near-duplicate summary at rank one. A reranker scores each query-document pair jointly and can promote the table to the top. It cannot add a document that fell outside the candidate set.
 
-The example is illustrative, and every figure in it is ASSUMED rather than measured. Rank nine and rank one describe a plausible ordering, not an output we logged. The mechanism is the part that is documented: Cohere's rerank documentation describes a second model scoring query-document pairs after an initial retrieval pass. Joint scoring sees the overlap between the question and the table that a static embedding smoothed away, which is why a buried passage can rise. The near-duplicate summary can also be pushed down, because the second stage reads the actual clause rather than a compressed vector.
+The example is illustrative, and every figure in it is ASSUMED rather than measured.
 
-What the example cannot show is a lift we achieved. We did not run this query through a reranker and record the new order. The value of the example is that it makes the boundary visible: the candidate set is fixed when retrieval finishes, and the second stage only reorders what is already inside it. For the pipeline context this example sits in, see [Retrieval-Augmented Generation](/articles/rag-explained).
+Rank nine and rank one describe a plausible ordering, not an output we logged.
+
+The mechanism is the part that is documented: Cohere's rerank documentation describes a second model scoring query-document pairs after an initial retrieval pass.
+
+Joint scoring sees the overlap between the question and the table that a static embedding smoothed away, which is why a buried passage can rise.
+
+The near-duplicate summary can also be pushed down, because the second stage reads the actual clause rather than a compressed vector.
+
+What the example cannot show is a lift we achieved.
+
+We did not run this query through a reranker and record the new order.
+
+The value of the example is that it makes the boundary visible: the candidate set is fixed when retrieval finishes, and the second stage only reorders what is already inside it.
+
+For the pipeline context this example sits in, see [Retrieval-Augmented Generation](/articles/rag-explained).
 
 ## Why does a second stage change order but not membership?
 
 A first stage retrieves broadly; a second stage scores query-document pairs together. Cohere's rerank documentation describes that retrieve-then-score shape. The joint score sees overlap a static embedding smoothed away, which is why a buried passage can rise. Membership is fixed when the candidate set is returned.
 
-This asymmetry is the design. The first stage optimises for a broad net, because a document that is never retrieved is unrecoverable downstream. The second stage optimises for the survivors, because a generator that reads only the top few passages will never see a correct document sitting at rank eighteen. The two stages also fail differently: a weak first stage produces a candidate set no ordering can salvage, while a weak second stage leaves the right document buried. Diagnosing which failure is present decides where effort belongs, and the two diagnoses call for opposite fixes.
+This asymmetry is the design.
 
-A worked example helps here. If the ablation table is absent from the top twenty retrieved chunks, a perfect reranker still cannot surface it — the example becomes a retrieval problem, not a ranking one. If the table is present at rank nine, ordering is the problem and a second stage is worth testing. Same question, different diagnosis, different spend.
+The first stage optimises for a broad net, because a document that is never retrieved is unrecoverable downstream.
+
+The second stage optimises for the survivors, because a generator that reads only the top few passages will never see a correct document sitting at rank eighteen.
+
+The two stages also fail differently: a weak first stage produces a candidate set no ordering can salvage, while a weak second stage leaves the right document buried.
+
+Diagnosing which failure is present decides where effort belongs, and the two diagnoses call for opposite fixes.
+
+A worked example helps here.
+
+If the ablation table is absent from the top twenty retrieved chunks, a perfect reranker still cannot surface it — the example becomes a retrieval problem, not a ranking one.
+
+If the table is present at rank nine, ordering is the problem and a second stage is worth testing.
+
+Same question, different diagnosis, different spend.
 
 ## What can the 193-check audit tell you about a reranking example?
 
 The audit reports 193 checks with 0 failed (source-reported, 18 November 2026): generated numbers matched retrieved artifacts. That is consistency, not validity. It says nothing about whether the ordering was good, whether the right artifact was retrieved, or whether the generated answer helped anyone decide.
 
-The build log draws the line carefully. The audit extracts numeric claims from a memo and checks each against retrieved context. If an artifact contains a wrong number, the audit passes as long as the memo repeats it faithfully; if retrieval pulls the wrong artifact, the audit can pass with a well-cited wrong answer. It narrows one failure mode — drift between the write-up and the files — and leaves the larger ones alone. The same limit applies when the write-up includes an ordering claim: a consistent memo can describe a poor ranking without contradiction.
+The build log draws the line carefully.
 
-Treating the green audit as evidence that retrieval was sound would collapse two different questions. One asks whether the prose matches the artifacts. The other asks whether the pipeline returned the right artifacts and put them in a useful order. The audit answers only the first. [Agent evaluation examples](/articles/agent-evaluation-examples) separate trajectory scoring from a final-answer judgement for the same reason.
+The audit extracts numeric claims from a memo and checks each against retrieved context.
+
+If an artifact contains a wrong number, the audit passes as long as the memo repeats it faithfully; if retrieval pulls the wrong artifact, the audit can pass with a well-cited wrong answer.
+
+It narrows one failure mode — drift between the write-up and the files — and leaves the larger ones alone.
+
+The same limit applies when the write-up includes an ordering claim: a consistent memo can describe a poor ranking without contradiction.
+
+Treating the green audit as evidence that retrieval was sound would collapse two different questions.
+
+One asks whether the prose matches the artifacts.
+
+The other asks whether the pipeline returned the right artifacts and put them in a useful order.
+
+The audit answers only the first.
+
+[Agent evaluation examples](/articles/agent-evaluation-examples) separate trajectory scoring from a final-answer judgement for the same reason.
 
 ## What does the BTC result show about a better-looking score?
 
 The study's D25 accuracy of 92.5% lost by 1.5 percentage points to `sign(mtd_ret)` at 94.0%, with Holm-adjusted p = 1.0 (source-reported, 18 November 2026). A more impressive score is not a better result. Reranking examples should name the comparator before celebrating a lift in position.
 
-The number was real and still not a capability claim. By day 25 most of the month had already happened, so 92.5% describes `P(GREEN | move so far this month)` rather than a forecast made at the prior month-end price. Against "always predict GREEN" the model looked strong; against a zero-parameter sign rule it lost. The frozen twelve-month holdout gave 91.7% with an edge of 0.0 (source-reported, 18 November 2026). None of this was evaluated for PnL, slippage, or costs, so the study made no tradability claim.
+The number was real and still not a capability claim.
 
-The transfer to ranking work is direct. A reranker can improve a relevance score while the generated answer stays wrong, just as a model can improve accuracy while losing to a rule. The honest example includes the simpler alternative in the same table. A lift in rank nine to rank one means little if a plain keyword search already put the right answer first.
+By day 25 most of the month had already happened, so 92.5% describes `P(GREEN | move so far this month)` rather than a forecast made at the prior month-end price.
+
+Against "always predict GREEN" the model looked strong; against a zero-parameter sign rule it lost.
+
+The frozen twelve-month holdout gave 91.7% with an edge of 0.0 (source-reported, 18 November 2026).
+
+None of this was evaluated for PnL, slippage, or costs, so the study made no tradability claim.
+
+The transfer to ranking work is direct.
+
+A reranker can improve a relevance score while the generated answer stays wrong, just as a model can improve accuracy while losing to a rule.
+
+The honest example includes the simpler alternative in the same table.
+
+A lift in rank nine to rank one means little if a plain keyword search already put the right answer first.
 
 ## How would you test a reranker on your own retrieval set?
 
 Measure recall at your candidate depth first, then top-of-list precision, then add a reranker over a bounded set and re-measure the final answer. Label every illustrative percentage ASSUMED or DERIVED. Without a controlled before-and-after on your own queries, no ordering gain is measured.
 
-Here is the shape of such a test with invented inputs. Assume 300 test queries (ASSUMED). Suppose relevant material appears within the top twenty candidates in 94% of them and within the top five in 61% (ASSUMED). A reranker that lifts top-five presence to 78% produces a DERIVED 17-percentage-point ordering gain, with a hard ceiling at 94% — a perfect reranker cannot exceed the candidate set's recall. At 10,000 queries a day, twenty extra pairwise scores per query is a DERIVED 200,000 scoring operations. Every number in this paragraph is a template, not a result; the arithmetic only shows which inputs decide the answer.
+Here is the shape of such a test with invented inputs.
 
-The decision comes after the measurement, not before it. If recall at twenty is low, improve chunking or the first stage first. If latency is the binding constraint, measure it at the candidate depth you plan to use rather than at a documentation default. If one document is obviously correct, promotion changes nothing a user notices. The [Reranking in Retrieval Pipelines](/articles/reranking-in-retrieval-pipelines-when-and-why-it-pays) treatment covers the cost test in more depth; this article keeps the worked examples.
+Assume 300 test queries (ASSUMED).
+
+Suppose relevant material appears within the top twenty candidates in 94% of them and within the top five in 61% (ASSUMED).
+
+A reranker that lifts top-five presence to 78% produces a DERIVED 17-percentage-point ordering gain, with a hard ceiling at 94% — a perfect reranker cannot exceed the candidate set's recall.
+
+At 10,000 queries a day, twenty extra pairwise scores per query is a DERIVED 200,000 scoring operations.
+
+Every number in this paragraph is a template, not a result; the arithmetic only shows which inputs decide the answer.
+
+The decision comes after the measurement, not before it.
+
+If recall at twenty is low, improve chunking or the first stage first.
+
+If latency is the binding constraint, measure it at the candidate depth you plan to use rather than at a documentation default.
+
+If one document is obviously correct, promotion changes nothing a user notices.
+
+The [Reranking in Retrieval Pipelines](/articles/reranking-in-retrieval-pipelines-when-and-why-it-pays) treatment covers the cost test in more depth; this article keeps the worked examples.
 
 ## When does a reranking example stop being informative?
 
 When the relevant document was never retrieved, when latency dominates, or when one document is obviously correct. Those failures sit outside what a second stage can repair. The remedy is diagnosis first: measure recall, inspect latency at your chosen depth, and only then spend on scoring.
 
-In the first case the reranker reorders the wrong documents more confidently, which is worse than leaving the order alone because a generator tends to trust the top result. In the second, the extra inference breaches a fixed response window and the ordering gain never reaches a user. In the third, the example proves a mechanism but decides nothing: if the correct passage was already first, there is no error to fix. Each case produces a clean-looking demonstration of scoring and no decision value.
+In the first case the reranker reorders the wrong documents more confidently, which is worse than leaving the order alone because a generator tends to trust the top result.
 
-A useful example therefore states its precondition before the result. It names the candidate depth, the failure being fixed, and the measure that would change. Without those three lines an example is a diagram, not evidence. That is the distinction between a reranking demo and a reranking decision.
+In the second, the extra inference breaches a fixed response window and the ordering gain never reaches a user.
+
+In the third, the example proves a mechanism but decides nothing: if the correct passage was already first, there is no error to fix.
+
+Each case produces a clean-looking demonstration of scoring and no decision value.
+
+A useful example therefore states its precondition before the result.
+
+It names the candidate depth, the failure being fixed, and the measure that would change.
+
+Without those three lines an example is a diagram, not evidence.
+
+That is the distinction between a reranking demo and a reranking decision.
 
 ## What did we actually decide about retrieval and reranking?
 
 We chose lexical retrieval for exact-token matching and did not run a reranker A/B test, so no measured lift is claimed. The curation decision on 22 November 2026 records the same habit: state what changed, say what was not measured, and leave the outcome cell empty.
 
-The curation case reported 1,004 templated articles reduced to roughly 34 curated ones behind an allowlist, with no traffic outcome measured (source-reported, 22 November 2026 snapshot). That is a documentation standard rather than a retrieval finding, and it is the reason the examples above are labelled rather than presented as wins. The build log records the retrieval choice as a design decision, the audit as a consistency result, and method validity as outside what the tool can establish. Those three categories — decision, check, outcome — are also the categories a reranking report should use.
+The curation case reported 1,004 templated articles reduced to roughly 34 curated ones behind an allowlist, with no traffic outcome measured (source-reported, 22 November 2026 snapshot).
 
-The decision test is short. Measure recall at your depth, confirm that ordering rather than discovery is the problem, add a reranker over a bounded set, and evaluate the final answer. Price the extra inference at your volume, then write down which numbers came from a run and which came from an estimate. A reranker cannot recover a missing document, cannot interpret the answer, and is never free; every example is a trade against those three facts.
+That is a documentation standard rather than a retrieval finding, and it is the reason the examples above are labelled rather than presented as wins.
+
+The build log records the retrieval choice as a design decision, the audit as a consistency result, and method validity as outside what the tool can establish.
+
+Those three categories — decision, check, outcome — are also the categories a reranking report should use.
+
+The decision test is short.
+
+Measure recall at your depth, confirm that ordering rather than discovery is the problem, add a reranker over a bounded set, and evaluate the final answer.
+
+Price the extra inference at your volume, then write down which numbers came from a run and which came from an estimate.
+
+A reranker cannot recover a missing document, cannot interpret the answer, and is never free; every example is a trade against those three facts.
+
+<KeyPoint>
+Check candidate recall before judging a reranker's reordering.
+</KeyPoint>
 
 ## References & Further Reading
 

@@ -9,13 +9,39 @@ tags:
   - AI Search
 ---
 
-A crawler request does not end at the response body. It ends in a decision: follow the published rules, discard the page, slow down, or try again later. That decision is made from a short chain — the robots fetch, the status class, and a few response fields — and on this site the chain can be observed without running a crawler at all. This article uses a curl request and the site's own robots.txt as evidence. No crawl telemetry is reported: no crawler was operated for it.
+<Lead>
+The chain is observable through a command-line request and the site's own rules file, without operating a crawler. The first fetch decides whether the page request happens at all.
+</Lead>
+
+## In short
+
+An honouring crawler checks the rules file, then reads status and response fields before deciding to follow, discard, slow down or retry. No crawl telemetry is reported here.
+
+{/* note-style:batch600 */}
+
+A crawler request does not end at the response body.
+
+It ends in a decision: follow the published rules, discard the page, slow down, or try again later.
+
+That decision is made from a short chain — the robots fetch, the status class, and a few response fields — and on this site the chain can be observed without running a crawler at all.
+
+This article uses a curl request and the site's own robots.txt as evidence.
+
+No crawl telemetry is reported: no crawler was operated for it.
 
 ## What does the crawler ask for first?
 
 Before requesting a page, an honouring crawler asks for `/robots.txt`. RFC 9309 requires that path, UTF-8 encoding and a `text/plain` media type, and treats that URI as implicitly allowed. The outcome of this one fetch decides whether the page request happens at all. Group selection and path matching are parsing questions; the access result is the decision that matters here.
 
-The specification is explicit about the shape of the exchange. The rules live at the top-level path, in one file, and a crawler that successfully downloads it must follow the parseable rules. A product token — the crawler's own short name — is matched case-insensitively against the file's groups, with a `*` group as the fallback. The grammar for choosing a group and matching paths is a parsing subject, treated in [robots.txt Is a Parsing Specification](/articles/robots-txt-is-a-parsing-specification-the-rules-your-crawler-follows). This account starts after the parse, at the access result: what the crawler is permitted to do once it has read the file.
+The specification is explicit about the shape of the exchange.
+
+The rules live at the top-level path, in one file, and a crawler that successfully downloads it must follow the parseable rules.
+
+A product token — the crawler's own short name — is matched case-insensitively against the file's groups, with a `*` group as the fallback.
+
+The grammar for choosing a group and matching paths is a parsing subject, treated in [robots.txt Is a Parsing Specification](/articles/robots-txt-is-a-parsing-specification-the-rules-your-crawler-follows).
+
+This account starts after the parse, at the access result: what the crawler is permitted to do once it has read the file.
 
 ## What does this site's robots.txt actually say?
 
@@ -46,7 +72,17 @@ Host: https://novandri.com
 Sitemap: https://novandri.com/sitemap.xml
 ```
 
-Consecutive `User-Agent` lines form one group and share the rules beneath them, so the five training names are one policy, not five. For a request whose product token matches that group, the outcome is `Disallow: /` — the fetch of a page is not attempted. A token in the answer-surface group gets `Allow: /` with one path exception; an unmatched token falls to `*`. The `Host` and `Sitemap` lines are "other records" that RFC 9309 permits a crawler to interpret but does not define as part of the protocol. They change discovery, not this allow/disallow decision. This is one site's policy on a dated snapshot, not a general rule about which crawlers are welcome where.
+Consecutive `User-Agent` lines form one group and share the rules beneath them, so the five training names are one policy, not five.
+
+For a request whose product token matches that group, the outcome is `Disallow: /` — the fetch of a page is not attempted.
+
+A token in the answer-surface group gets `Allow: /` with one path exception; an unmatched token falls to `*`.
+
+The `Host` and `Sitemap` lines are "other records" that RFC 9309 permits a crawler to interpret but does not define as part of the protocol.
+
+They change discovery, not this allow/disallow decision.
+
+This is one site's policy on a dated snapshot, not a general rule about which crawlers are welcome where.
 
 ## What does a captured HTTP/2 200 response show?
 
@@ -73,21 +109,53 @@ x-vercel-id: sin1::mbr6c-1795351098974-1819db6b7563
 content-length: 350
 ```
 
-`HTTP/2` names the framing on the wire; the meaning of `200` comes from RFC 9110, which defines the semantics shared by HTTP versions. A 200 says the request succeeded and a representation follows — nothing more. Here the media type matches what RFC 9309 requires for a robots file, and the validator with `must-revalidate` means a returning client checks rather than silently reusing a copy. RFC 9309 separately says a crawler should not reuse a cached robots file for more than 24 hours unless it cannot reach the server.
+`HTTP/2` names the framing on the wire; the meaning of `200` comes from RFC 9110, which defines the semantics shared by HTTP versions.
 
-There is a wrinkle worth keeping. The body served on 22 November was the earlier, more permissive file; by 23 November the same endpoint still returned HTTP/2 200 and the same cache directives, but with a different ETag and a 381-byte body — the three groups shown above. A dated capture records one response, not a permanent policy. Treating the first header block as a description of today's file would be wrong even though the status code is identical.
+A 200 says the request succeeded and a representation follows — nothing more.
+
+Here the media type matches what RFC 9309 requires for a robots file, and the validator with `must-revalidate` means a returning client checks rather than silently reusing a copy.
+
+RFC 9309 separately says a crawler should not reuse a cached robots file for more than 24 hours unless it cannot reach the server.
+
+There is a wrinkle worth keeping.
+
+The body served on 22 November was the earlier, more permissive file; by 23 November the same endpoint still returned HTTP/2 200 and the same cache directives, but with a different ETag and a 381-byte body — the three groups shown above.
+
+A dated capture records one response, not a permanent policy.
+
+Treating the first header block as a description of today's file would be wrong even though the status code is identical.
 
 ## What happens when the robots fetch fails?
 
 RFC 9309 splits failure by status class. A 4xx means the rules are unavailable and the crawler MAY access any resource. A 5xx means unreachable: the crawler MUST assume complete disallow. More than five consecutive redirects MAY be treated as unavailable. A long unreachable period, 30 days in the text's example, may end with a cached copy or that reading.
 
-This is the counter-intuitive part of the mechanism. A server error is more restrictive to an honouring client than a not-found, because unreachable rules are undefined and the safe assumption is to stay out. A 403 on the robots file does not protect the rest of the site: "unavailable" explicitly permits access. The spec also says these rules are not a form of access authorization, and its security section notes that listing a path in robots.txt makes that path discoverable. So the `/keystatic` exception in this site's file is a request to honouring crawlers, not a barrier — a client that ignores the file still reaches it. If the robots endpoint starts returning 5xx, the effective policy flips to complete disallow without anyone editing a rule, which is a server problem before it is an SEO problem.
+This is the counter-intuitive part of the mechanism.
+
+A server error is more restrictive to an honouring client than a not-found, because unreachable rules are undefined and the safe assumption is to stay out.
+
+A 403 on the robots file does not protect the rest of the site: "unavailable" explicitly permits access.
+
+The spec also says these rules are not a form of access authorization, and its security section notes that listing a path in robots.txt makes that path discoverable.
+
+So the `/keystatic` exception in this site's file is a request to honouring crawlers, not a barrier — a client that ignores the file still reaches it.
+
+If the robots endpoint starts returning 5xx, the effective policy flips to complete disallow without anyone editing a rule, which is a server problem before it is an SEO problem.
 
 ## What does the page response tell the crawler next?
 
 RFC 9110 defines status codes as the recipient's signal for what to do next: 2xx success, 3xx redirection with a `Location`, 4xx client error, 5xx server error. The client examines the response and decides its next step from the code and the content. A 200 says the request succeeded; it does not promise that the document is useful.
 
-That last distinction is where most confusion starts. A response can succeed at the transfer layer and still carry no usable content once scripts run — a fact about the rendering stage, not about the status line. A `304 Not Modified` says the client's stored copy still stands, so no new bytes reach whatever consumes the response. Fields such as `Content-Type` describe the representation; vendor headers such as `X-Robots-Tag` are deployment-specific instructions, not part of the core HTTP semantics in RFC 9110. The per-status effect on crawl rate is a separate, wire-level treatment in [How Crawlers Actually Fetch Pages](/articles/how-crawlers-actually-fetch-pages-protocol-limits-and-caching). The point here is narrower: a code is an answer to the request, not a verdict on the page.
+That last distinction is where most confusion starts.
+
+A response can succeed at the transfer layer and still carry no usable content once scripts run — a fact about the rendering stage, not about the status line.
+
+A `304 Not Modified` says the client's stored copy still stands, so no new bytes reach whatever consumes the response.
+
+Fields such as `Content-Type` describe the representation; vendor headers such as `X-Robots-Tag` are deployment-specific instructions, not part of the core HTTP semantics in RFC 9110.
+
+The per-status effect on crawl rate is a separate, wire-level treatment in [How Crawlers Actually Fetch Pages](/articles/how-crawlers-actually-fetch-pages-protocol-limits-and-caching).
+
+The point here is narrower: a code is an answer to the request, not a verdict on the page.
 
 ## What can you verify without operating a crawler?
 
@@ -97,19 +165,43 @@ You can reproduce the request side with curl, not the crawler's scheduler. Send 
 curl -sS -D - -o /dev/null --http2 -A "GPTBot" https://novandri.com/robots.txt
 ```
 
-The static file returns the same bytes regardless of the User-Agent; what changes is the interpretation. A client presenting the `GPTBot` token matches the first group and reads `Disallow: /`, while one presenting `OAI-SearchBot` reads the answer-surface group. No crawler was run to produce this article, and no crawl schedule, queue, rate or rendering result is reported. Confirming that a request really comes from a named vendor is a different identity problem, because a User-Agent string is a claim rather than proof; the categories and their limits are laid out in [AI Crawlers Are Not Googlebot](/articles/ai-crawlers-are-not-googlebot-governing-crawlers-you-do-not-control).
+The static file returns the same bytes regardless of the User-Agent; what changes is the interpretation.
+
+A client presenting the `GPTBot` token matches the first group and reads `Disallow: /`, while one presenting `OAI-SearchBot` reads the answer-surface group.
+
+No crawler was run to produce this article, and no crawl schedule, queue, rate or rendering result is reported.
+
+Confirming that a request really comes from a named vendor is a different identity problem, because a User-Agent string is a claim rather than proof; the categories and their limits are laid out in [AI Crawlers Are Not Googlebot](/articles/ai-crawlers-are-not-googlebot-governing-crawlers-you-do-not-control).
 
 ## Where does this account stop being true?
 
 The RFCs define protocol semantics, not any vendor's implementation. They say what a crawler MUST do with a 5xx robots fetch; they do not say when a vendor recrawls, how long rendering waits, or whether a request happens. The three-group file is one site's policy on a dated snapshot. The 22 November capture body differed from the 23 November one.
 
-No measurement of crawl frequency, indexing latency or rendering delay was made here, so none can be claimed. The allowance for answer-surface crawlers is a policy choice made by this site, not a requirement of RFC 9309, and another site may reasonably make the opposite choice. The "not access authorization" point cuts both ways: a disallow is a request that an honouring client follows, and a mere presence in the file can expose a path that the owner would rather keep quiet. The RFCs supply the grammar and the mandatory reactions to success, unavailability and unreachability. They do not supply a crawler's priorities, and this article has no telemetry with which to second-guess them.
+No measurement of crawl frequency, indexing latency or rendering delay was made here, so none can be claimed.
+
+The allowance for answer-surface crawlers is a policy choice made by this site, not a requirement of RFC 9309, and another site may reasonably make the opposite choice.
+
+The "not access authorization" point cuts both ways: a disallow is a request that an honouring client follows, and a mere presence in the file can expose a path that the owner would rather keep quiet.
+
+The RFCs supply the grammar and the mandatory reactions to success, unavailability and unreachability.
+
+They do not supply a crawler's priorities, and this article has no telemetry with which to second-guess them.
 
 ## What decision does this support?
 
 When a page seems ignored, check the robots fetch and the status class on a dated capture before rewriting content. A 5xx on `/robots.txt` implies complete disallow to an honouring crawler; a 200 carrying the wrong group implies a policy problem. The distinction decides whether you fix the server, the file or the page — three different tickets.
 
-Crawl control is also not index control: a URL blocked from crawling can still appear when other pages link to it, because the crawler never reads the `noindex` it would need to see. That boundary is treated in [robots.txt vs noindex vs sitemap](/articles/robots-txt-vs-noindex-vs-sitemap). The evidence assembled here is two dated response captures and the RFC text; it supports a decision about the request chain, not a statement about what any particular crawler did next. That is the honest limit, and knowing it is what keeps the diagnosis aimed at the right layer.
+Crawl control is also not index control: a URL blocked from crawling can still appear when other pages link to it, because the crawler never reads the `noindex` it would need to see.
+
+That boundary is treated in [robots.txt vs noindex vs sitemap](/articles/robots-txt-vs-noindex-vs-sitemap).
+
+The evidence assembled here is two dated response captures and the RFC text; it supports a decision about the request chain, not a statement about what any particular crawler did next.
+
+That is the honest limit, and knowing it is what keeps the diagnosis aimed at the right layer.
+
+<KeyPoint>
+Verify the rules fetch and status class before blaming the page content.
+</KeyPoint>
 
 ## References & Further Reading
 

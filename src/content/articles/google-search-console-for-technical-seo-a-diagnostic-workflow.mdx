@@ -9,17 +9,43 @@ tags:
   - Evaluation
 ---
 
+<Lead>
+Search Console flags a URL, but the report is a delayed record of symptoms. A live URL test and raw server logs help separate what Google last saw from what the page does now.
+</Lead>
+
+## In short
+
+A developer's decision sequence for Search Console: classify the coverage status, run a live URL test, then confirm the cause in raw server logs.
+
+{/* note-style:batch30 */}
+
 Treat Search Console as a delayed queue of symptoms: classify the status, test the live URL, then confirm the cause in server logs.
 
-Search Console is not a live monitor and it is not a feature list. It is a queue of symptoms with a delay attached. The useful workflow classifies the status first, tests the current response second, and confirms the cause in server logs before anyone changes production. Reversing that order produces confident fixes for the wrong problem.
+Search Console is not a live monitor and it is not a feature list.
+
+It is a queue of symptoms with a delay attached.
+
+The useful workflow classifies the status first, tests the current response second, and confirms the cause in server logs before anyone changes production.
+
+Reversing that order produces confident fixes for the wrong problem.
 
 ## Why the order of checks matters
 
-The three instruments answer different questions. The Pages report says what Google currently believes about a group of URLs, based on crawls that may be days old. URL Inspection's live test says what your server returns right now. Server logs say what was actually requested, from which address, at what time.
+The three instruments answer different questions.
+
+The Pages report says what Google currently believes about a group of URLs, based on crawls that may be days old.
+
+URL Inspection's live test says what your server returns right now.
+
+Server logs say what was actually requested, from which address, at what time.
 
 A status from the first instrument cannot tell you the current state of your server, and a passing live test cannot tell you what the index contains. Logs carry no interpretation at all, which is exactly why they are the arbiter: a line with a timestamp and a status code is harder to misread than a dashboard category.
 
-The sequence below is deliberately short. Start broad with coverage, narrow to one representative URL, then corroborate. Stop as soon as the evidence rules out your leading explanation.
+The sequence below is deliberately short.
+
+Start broad with coverage, narrow to one representative URL, then corroborate.
+
+Stop as soon as the evidence rules out your leading explanation.
 
 ## Step 1: classify the coverage status
 
@@ -35,21 +61,49 @@ Open the Pages report and treat each status as a pointer to a layer of the stack
 | Crawled — currently not indexed | Evaluation and content | Uniqueness, thin text, canonical conflicts |
 | Duplicate, different canonical | Consolidation | Declared versus selected canonical |
 
-The first three are the ones to clear first, because they stop the crawler before content is evaluated. A host-wide 5xx spike explains a lot of statuses at once; a thin article does not explain a crawl drop. If you want the stage model behind this table, [Discovered, Crawled, Rendered, Indexed](/articles/discovered-crawled-rendered-indexed-why-stages-differ) sets out why a fetch failure outranks a content theory.
+The first three are the ones to clear first, because they stop the crawler before content is evaluated.
+
+A host-wide 5xx spike explains a lot of statuses at once; a thin article does not explain a crawl drop.
+
+If you want the stage model behind this table, [Discovered, Crawled, Rendered, Indexed](/articles/discovered-crawled-rendered-indexed-why-stages-differ) sets out why a fetch failure outranks a content theory.
 
 Pick one representative URL from the largest group rather than working through every row. If several statuses share a cause, one URL will usually reveal it.
 
 ## What Crawl Stats adds to the picture
 
-Crawl Stats is the one view here that describes the relationship between your server and the crawler rather than the state of a URL. Three readings are worth separating. Host status shows the proportion of requests that ended in a successful response, with DNS, connection and server-error failures broken out. Crawl requests over time shows the volume, useful when a drop coincides with a deployment. Average response time shows the latency the crawler experiences, not necessarily the number your application performance tool records.
+Crawl Stats is the one view here that describes the relationship between your server and the crawler rather than the state of a URL.
 
-A latency spike is the most actionable of the three. Crawlers adjust request concurrency when a host slows, so a rise in response time can reduce the number of URLs fetched without any change to the index. That makes it a candidate explanation for a discovered-not-indexed backlog and a poor explanation for crawled-not-indexed, because those URLs were already fetched.
+Three readings are worth separating.
 
-Requests by purpose is the finer-grained view. Discovery requests find new URLs; refresh requests revisit known ones. If refresh collapses while discovery continues, recently changed pages may be represented by stale content for longer than expected. If both fall, look at host health first.
+Host status shows the proportion of requests that ended in a successful response, with DNS, connection and server-error failures broken out.
+
+Crawl requests over time shows the volume, useful when a drop coincides with a deployment.
+
+Average response time shows the latency the crawler experiences, not necessarily the number your application performance tool records.
+
+A latency spike is the most actionable of the three.
+
+Crawlers adjust request concurrency when a host slows, so a rise in response time can reduce the number of URLs fetched without any change to the index.
+
+That makes it a candidate explanation for a discovered-not-indexed backlog and a poor explanation for crawled-not-indexed, because those URLs were already fetched.
+
+Requests by purpose is the finer-grained view.
+
+Discovery requests find new URLs; refresh requests revisit known ones.
+
+If refresh collapses while discovery continues, recently changed pages may be represented by stale content for longer than expected.
+
+If both fall, look at host health first.
 
 ## Step 2: separate the indexed view from the live test
 
-URL Inspection contains two views that look similar and mean different things. The indexed view is a historical snapshot from the last successful crawl. It shows the Google-selected canonical, the user-declared canonical, and which crawler last fetched the page. A fix deployed ten minutes ago will not appear there.
+URL Inspection contains two views that look similar and mean different things.
+
+The indexed view is a historical snapshot from the last successful crawl.
+
+It shows the Google-selected canonical, the user-declared canonical, and which crawler last fetched the page.
+
+A fix deployed ten minutes ago will not appear there.
 
 Clicking "Test Live URL" triggers a fresh request. The result exposes three things worth reading:
 
@@ -57,17 +111,35 @@ Clicking "Test Live URL" triggers a fresh request. The result exposes three thin
 - **View tested page** — a screenshot and the post-execution DOM, so you can search for main text and metadata that only appears after JavaScript runs.
 - **More info → Page resources** — scripts, stylesheets, images and API calls that failed, including those blocked by robots rules or lost to a timeout.
 
-A blank screenshot with an empty DOM and a failed bundle is a rendering diagnosis. A correct DOM paired with "Crawled — currently not indexed" is not; at that point the document was read and rejected on content or consolidation grounds. Mixing the two views is the single most common source of misdiagnosis here.
+A blank screenshot with an empty DOM and a failed bundle is a rendering diagnosis.
+
+A correct DOM paired with "Crawled — currently not indexed" is not; at that point the document was read and rejected on content or consolidation grounds.
+
+Mixing the two views is the single most common source of misdiagnosis here.
 
 Google documents how to verify that a request came from a genuine crawler, which matters when a 403 appears in the live test. A firewall rule that challenges a bot-looking user agent will show up as a live-test failure long before it shows up as a support ticket.
 
 ## Step 3: confirm in logs, not in the dashboard
 
-Once the live test suggests a cause, check the origin. Search Console aggregates and delays; an access log does neither. Correlate the timestamp from the live test with the corresponding request in the log and look at the status code, the user agent and the response time together.
+Once the live test suggests a cause, check the origin.
 
-Three patterns are worth recognising. A `200` in the log with a `noindex` in the HTML is a directive problem, not a routing problem. A `403` with a bot user agent points at a WAF or challenge page. A run of `5xx` entries clustered around the crawl drop points at the application tier, and the error log should be the next stop.
+Search Console aggregates and delays; an access log does neither.
 
-If the site sits behind a CDN, check both tiers. A cache can serve an old `301` after the origin was corrected, and a crawler will keep following the cached redirect. This is the case where a green live test and a stale log entry can coexist; the cache, not the application, is the thing to fix.
+Correlate the timestamp from the live test with the corresponding request in the log and look at the status code, the user agent and the response time together.
+
+Three patterns are worth recognising.
+
+A `200` in the log with a `noindex` in the HTML is a directive problem, not a routing problem.
+
+A `403` with a bot user agent points at a WAF or challenge page.
+
+A run of `5xx` entries clustered around the crawl drop points at the application tier, and the error log should be the next stop.
+
+If the site sits behind a CDN, check both tiers.
+
+A cache can serve an old `301` after the origin was corrected, and a crawler will keep following the cached redirect.
+
+This is the case where a green live test and a stale log entry can coexist; the cache, not the application, is the thing to fix.
 
 For the method of turning raw log lines into a crawling picture, [Server Logs for SEO](/articles/server-logs-for-seo-see-what-googlebot-requests) covers the parsing and the sampling traps.
 
@@ -75,11 +147,23 @@ For the method of turning raw log lines into a crawling picture, [Server Logs fo
 
 Three limits change how much weight any dashboard observation deserves.
 
-**Latency.** Reports are asynchronous. Indexing and performance tables can lag by a day or more, so a drop seen today may reflect a deployment from earlier. Logs are the instrument for an incident in progress.
+**Latency.** Reports are asynchronous.
 
-**Sampling.** The web interface shows a bounded list of example URLs per status, commonly a thousand rows. A site with a hundred thousand affected URLs sees a sample, not an inventory. Bulk export is the route to exhaustive analysis, and even then the export reflects Google's view rather than your server's.
+Indexing and performance tables can lag by a day or more, so a drop seen today may reflect a deployment from earlier.
 
-**Aggregation at the canonical URL.** Metrics earned by a parameterised URL are credited to its canonical in performance reports. A URL that looks absent may simply have been folded into another row. This is another reason to inspect the URL itself before declaring a problem.
+Logs are the instrument for an incident in progress.
+
+**Sampling.** The web interface shows a bounded list of example URLs per status, commonly a thousand rows.
+
+A site with a hundred thousand affected URLs sees a sample, not an inventory.
+
+Bulk export is the route to exhaustive analysis, and even then the export reflects Google's view rather than your server's.
+
+**Aggregation at the canonical URL.** Metrics earned by a parameterised URL are credited to its canonical in performance reports.
+
+A URL that looks absent may simply have been folded into another row.
+
+This is another reason to inspect the URL itself before declaring a problem.
 
 These limits do not make Search Console unreliable. They define what it is reliable for: spotting a change in pattern, not adjudicating a single request at a single moment.
 
@@ -93,9 +177,17 @@ When a page drops out of sight, run these checks in order and record the answer 
 4. **Do the logs agree?** Match timestamp, status and user agent. If they disagree, look for a cache or an edge rule between you and the origin.
 5. **Did the fix remove the cause?** Recheck with a live test and a log line. Do not wait for the indexed view to confirm a server-side change.
 
-The last step is where many investigations stall. The indexed view updates on the crawler's schedule, which you do not control. A corrected `500` is verifiable in seconds from your own infrastructure; waiting for a status label to change adds delay without adding information.
+The last step is where many investigations stall.
+
+The indexed view updates on the crawler's schedule, which you do not control.
+
+A corrected `500` is verifiable in seconds from your own infrastructure; waiting for a status label to change adds delay without adding information.
 
 The separation of historical data from live tests is the whole discipline. Everything else — the categories, the charts, the sample lists — is there to help you decide which URL to test next.
+
+<KeyPoint>
+Use Search Console to locate the symptom, then verify current behavior with a live test and server logs.
+</KeyPoint>
 
 ## References & Further Reading
 

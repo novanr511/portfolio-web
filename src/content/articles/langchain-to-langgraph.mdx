@@ -9,21 +9,53 @@ tags:
   - Evaluation
 ---
 
+<Lead>
+The first-hand artifact is a local retrieval tool the author built; no production agent framework was run. A chain fits one prompt and answer, until the task needs state.
+</Lead>
+
+## In short
+
+Graphs make branching, loops and approval gates explicit, and a checkpointer preserves progress. They cost structure, so a chain remains right when no state is needed.
+
+{/* note-style:batch660 */}
+
 A linear chain is enough for one prompt and one answer, but tasks that need state, branching, loops, or an approval gate call for a graph.
 
-A linear chain is a good fit for one prompt and one answer. It becomes a poor fit the moment a task needs to remember where it got to, choose between paths, or stop for a person. LangGraph expresses those needs as a state machine rather than a sequence of calls. This article is written from official documentation and one first-hand RAG tool I built; I do not operate agent frameworks in production.
+A linear chain is a good fit for one prompt and one answer.
+
+It becomes a poor fit the moment a task needs to remember where it got to, choose between paths, or stop for a person.
+
+LangGraph expresses those needs as a state machine rather than a sequence of calls.
+
+This article is written from official documentation and one first-hand RAG tool I built; I do not operate agent frameworks in production.
 
 ## Why do linear chains break on long-horizon work?
 
 A chain has no place to keep intermediate progress, so a failure part-way through destroys the run. Real tasks also branch on results, loop back after an observation, and pause for approval before an irreversible action. Those are state and control-flow problems, not model problems. A graph makes them explicit instead of hiding them in nested conditionals.
 
-The first failure mode is the long horizon: a multi-step task loses everything completed when a transient error hits, unless state is persisted. The second is branching — a tool error may need different arguments, an empty retrieval a clarifying question, low confidence an escalation. An if/else ladder becomes hardest to read exactly when reliability matters. The third is iteration: agents plan, act, observe and replan, a loop by nature, and nesting chains to imitate one buries control flow in callbacks. The fourth is the human gate. These are not model shortcomings; they follow from a data structure that cannot represent them.
+The first failure mode is the long horizon: a multi-step task loses everything completed when a transient error hits, unless state is persisted.
+
+The second is branching — a tool error may need different arguments, an empty retrieval a clarifying question, low confidence an escalation.
+
+An if/else ladder becomes hardest to read exactly when reliability matters.
+
+The third is iteration: agents plan, act, observe and replan, a loop by nature, and nesting chains to imitate one buries control flow in callbacks.
+
+The fourth is the human gate.
+
+These are not model shortcomings; they follow from a data structure that cannot represent them.
 
 ## How do state, nodes and edges model an agent?
 
 LangGraph describes an agent as typed state plus functions that update it. Nodes are ordinary functions that call a model or tool; edges decide which node runs next, and conditional edges make that decision from state. The loop is then a graph edge back to the model, not a while-loop buried in a callback. These are the documented primitives.
 
-State holds messages, intermediate results and counters in a typed structure. Each node receives the current state and returns an update to merge into it, which keeps nodes small and testable. A reducer such as `add_messages` appends rather than overwrites, so the conversation accumulates without bookkeeping. A fixed edge names its successor; a conditional edge inspects state and names a route.
+State holds messages, intermediate results and counters in a typed structure.
+
+Each node receives the current state and returns an update to merge into it, which keeps nodes small and testable.
+
+A reducer such as `add_messages` appends rather than overwrites, so the conversation accumulates without bookkeeping.
+
+A fixed edge names its successor; a conditional edge inspects state and names a route.
 
 The canonical tool-calling loop shows how little code this takes:
 
@@ -56,7 +88,11 @@ builder.add_edge("tools", "agent")
 graph = builder.compile()
 ```
 
-The last edge, from tools back to agent, makes the agent a loop rather than a line. State accumulates across iterations, nodes stay unit-testable, and the decision to keep calling tools is a named function. The gain is inspectability: you can read the routing rule without executing the program.
+The last edge, from tools back to agent, makes the agent a loop rather than a line.
+
+State accumulates across iterations, nodes stay unit-testable, and the decision to keep calling tools is a named function.
+
+The gain is inspectability: you can read the routing rule without executing the program.
 
 ## What does a checkpointer actually buy you?
 
@@ -77,41 +113,91 @@ with PostgresSaver.from_conn_string("postgresql://...") as checkpointer:
     )
 ```
 
-Resumability is the obvious benefit: a failed run continues from its last saved superstep instead of restarting, which matters when steps cost tokens. Multi-turn memory stops being a bespoke subsystem — load the thread, append, invoke. Time travel lets you inspect what the agent saw before a decision.
+Resumability is the obvious benefit: a failed run continues from its last saved superstep instead of restarting, which matters when steps cost tokens.
 
-The first-hand artifact is a local RAG research agent I built to keep a study's narrative traceable to its files. SQLite checkpoints let a run resume; a run registry compares answers after an index change. It is a single-user tool, not a production service, and its build log records the graph as a design decision separate from the consistency checks it could actually measure.
+Multi-turn memory stops being a bespoke subsystem — load the thread, append, invoke.
+
+Time travel lets you inspect what the agent saw before a decision.
+
+The first-hand artifact is a local RAG research agent I built to keep a study's narrative traceable to its files.
+
+SQLite checkpoints let a run resume; a run registry compares answers after an index change.
+
+It is a single-user tool, not a production service, and its build log records the graph as a design decision separate from the consistency checks it could actually measure.
 
 ## Why put a human approval gate inside the graph?
 
 An interrupt pauses the graph before a named node and saves state, so an application can show the proposed action to a person and resume with the same thread identifier when approved. That makes the gate structural rather than a convention in a review checklist. It does not by itself make the action safe or the judgement correct.
 
-Marking a node for approval stops the graph before it, persists the pending state, and waits. On approval the application re-invokes with the same thread; on rejection it can inject a message so the agent replans. The pause is part of the graph definition, so a reader can see which actions require a person without reading the whole codebase.
+Marking a node for approval stops the graph before it, persists the pending state, and waits.
 
-The boundary is that a gate covers only the nodes you placed behind it. Add a tool that bypasses the marked node and the structure will not save you. A structural gate is easier to inspect than a code-review convention, but it remains configuration that someone must maintain — a guardrail that makes policy visible, not proof of enforcement.
+On approval the application re-invokes with the same thread; on rejection it can inject a message so the agent replans.
+
+The pause is part of the graph definition, so a reader can see which actions require a person without reading the whole codebase.
+
+The boundary is that a gate covers only the nodes you placed behind it.
+
+Add a tool that bypasses the marked node and the structure will not save you.
+
+A structural gate is easier to inspect than a code-review convention, but it remains configuration that someone must maintain — a guardrail that makes policy visible, not proof of enforcement.
 
 ## When is a chain still the right tool?
 
 If the work is one model call, or one call plus one tool, a chain is simpler and enough. ReAct itself is a reason–act–observe loop that does not require a graph, and LangChain components remain useful for model clients, prompts and retrievers. The graph earns its keep when state, branching, loops or approval gates are real requirements.
 
-The clean-break story is too tidy. Those failure modes belong to a naive linear chain, not to chains as a category — nesting chains to fake a loop is a known workaround. Shunyu Yao and colleagues described ReAct as interleaved reasoning and tool use in 2022, and that loop needs no graph library. Checkpointing and interrupts are conveniences a disciplined team could build by hand; the graph makes them inspectable.
+The clean-break story is too tidy.
 
-LangChain still supplies model clients, prompts, loaders and retrievers. For assembling the retrieval side, see [RAG explained](/articles/rag-explained). The division is practical rather than doctrinal — components for the pieces, a graph for control flow when control flow becomes complicated.
+Those failure modes belong to a naive linear chain, not to chains as a category — nesting chains to fake a loop is a known workaround.
+
+Shunyu Yao and colleagues described ReAct as interleaved reasoning and tool use in 2022, and that loop needs no graph library.
+
+Checkpointing and interrupts are conveniences a disciplined team could build by hand; the graph makes them inspectable.
+
+LangChain still supplies model clients, prompts, loaders and retrievers.
+
+For assembling the retrieval side, see [RAG explained](/articles/rag-explained).
+
+The division is practical rather than doctrinal — components for the pieces, a graph for control flow when control flow becomes complicated.
 
 ## What does a worked refunds example show?
 
 The following is hypothetical and illustrative, with assumed numbers, not a system I built or measured. Assume an agent that processes refunds: it retrieves an order, checks policy, and may issue a credit. Three graph features map to three failure modes: a conditional edge for empty retrieval, a checkpointer for mid-run failure, and an interrupt before the credit node.
 
-Assume a batch of forty refund requests, a figure chosen for illustration and not measured. The workflow is a reason–act–observe loop with typed state and a conditional edge. When retrieval returns nothing, the edge routes to a clarifying question rather than letting the model invent an order. Every superstep is written to a checkpointer, so if the third-party order API fails on, say, request twelve — again assumed — the run resumes from the last saved state instead of restarting the batch.
+Assume a batch of forty refund requests, a figure chosen for illustration and not measured.
 
-The credit node sits behind an interrupt: approval shows the amount and order to a person, and only a resume with the same thread lets it execute. A recursion limit bounds the loop so retries cannot spend indefinitely. In this imagined case the failure costs one step, and the gate survives a new tool because the node arrangement has not changed. None of these figures are measured results.
+The workflow is a reason–act–observe loop with typed state and a conditional edge.
+
+When retrieval returns nothing, the edge routes to a clarifying question rather than letting the model invent an order.
+
+Every superstep is written to a checkpointer, so if the third-party order API fails on, say, request twelve — again assumed — the run resumes from the last saved state instead of restarting the batch.
+
+The credit node sits behind an interrupt: approval shows the amount and order to a person, and only a resume with the same thread lets it execute.
+
+A recursion limit bounds the loop so retries cannot spend indefinitely.
+
+In this imagined case the failure costs one step, and the gate survives a new tool because the node arrangement has not changed.
+
+None of these figures are measured results.
 
 ## What can't this article tell you about production agents?
 
 It cannot tell you that graphs are more reliable in production, because I have not operated one there. The mechanisms here are source-reported from official documentation; the worked numbers are assumed. The first-hand artifact is a local RAG tool whose own log separates design decisions from measured consistency checks, and it makes no claim about production behaviour.
 
-The vocabulary borrows from reliability engineering, but a checkpoint is not an uptime guarantee, an interrupt is not a compliance control, and a graph is not a test suite. Official documentation describes what the primitives do; it does not show that systems built with them fail less in real traffic. Claims about production reliability need production measurements, and none are offered here.
+The vocabulary borrows from reliability engineering, but a checkpoint is not an uptime guarantee, an interrupt is not a compliance control, and a graph is not a test suite.
 
-The reading list is background, not evidence for the architecture here. Timo Schick and colleagues wrote about Toolformer, models learning to call APIs — context for tool use, not a framework benchmark. Nils Reimers and Iryna Gurevych introduced Sentence-BERT, the bi-encoder behind semantic retrieval. The local RAG tool deliberately used lexical BM25 and TF-IDF with reciprocal rank fusion, a design decision for a literal-heavy corpus, not a finding that embeddings are worse. For the build log, see the [RAG research agent](/projects/rag-research-agent); for the study, see [BTC Monthly ML](/projects/btc-monthly-ml).
+Official documentation describes what the primitives do; it does not show that systems built with them fail less in real traffic.
+
+Claims about production reliability need production measurements, and none are offered here.
+
+The reading list is background, not evidence for the architecture here.
+
+Timo Schick and colleagues wrote about Toolformer, models learning to call APIs — context for tool use, not a framework benchmark.
+
+Nils Reimers and Iryna Gurevych introduced Sentence-BERT, the bi-encoder behind semantic retrieval.
+
+The local RAG tool deliberately used lexical BM25 and TF-IDF with reciprocal rank fusion, a design decision for a literal-heavy corpus, not a finding that embeddings are worse.
+
+For the build log, see the [RAG research agent](/projects/rag-research-agent); for the study, see [BTC Monthly ML](/projects/btc-monthly-ml).
 
 ## What test can you run before adding a graph?
 
@@ -127,6 +213,10 @@ A short decision test keeps the complexity honest:
 6. Bound every loop so a retrying node cannot spend indefinitely.
 
 Start with the minimal tool-calling loop, add persistence when you need multi-turn memory, and add an approval gate when the agent touches something irreversible. Build only as fast as the failure modes demand.
+
+<KeyPoint>
+Add a graph only when the task needs memory, branching or a stop gate.
+</KeyPoint>
 
 ## References & Further Reading
 

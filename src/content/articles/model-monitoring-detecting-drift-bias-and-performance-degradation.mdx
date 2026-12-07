@@ -9,17 +9,43 @@ tags:
   - Data Engineering
 ---
 
+<Lead>
+The BTC study opened its final 12 months once: accuracy was 91.7%, yet its edge over a zero-parameter sign rule was 0.0. That closed-dataset result illustrates evidentiary restraint, not production monitoring.
+</Lead>
+
+## In short
+
+Drift, concept change, performance decay, and group disparity require different evidence, while unlabeled input and output signals can warn but cannot establish error. The article offers a design framework using delayed quality measures, burn-rate alerts, and executable responses, but reports no deployed monitor or live results.
+
+{/* note-style:batch240 */}
+
 You monitor the specific failure you can define and measure, not the vague idea of a model simply going bad.
 
-"Monitor your model" sounds like a responsibility and functions as an underspecified instruction. Monitor it for what? I have not operated a production monitor, measured drift on a live feed, or tuned a live alert. What I do have is a finished study whose 12-month holdout, partly post-hoc protocol and refusal to claim tradability set a standard for deciding what evidence supports. The figures below are either quoted from named sources or taken from that case study; illustrative thresholds are labelled as assumed.
+"Monitor your model" sounds like a responsibility and functions as an underspecified instruction.
+
+Monitor it for what?
+
+I have not operated a production monitor, measured drift on a live feed, or tuned a live alert.
+
+What I do have is a finished study whose 12-month holdout, partly post-hoc protocol and refusal to claim tradability set a standard for deciding what evidence supports.
+
+The figures below are either quoted from named sources or taken from that case study; illustrative thresholds are labelled as assumed.
 
 ## What separates drift, concept change, and performance decay?
 
 Drift, concept change and performance decay are three failures with different evidence. Drift is a change in inputs, concept change is a change in the input-to-target relationship, and performance decay is measured quality falling. A signal that catches one will not catch the others.
 
-Input drift is directly observable at serving time, without labels, and is the earliest signal available. It is also the weakest on its own: a changed input distribution means the model is operating in unfamiliar territory, not that it is wrong. Concept change is the failure that actually breaks correctness — the inputs look the same, the answer changed — and by definition an input monitor cannot see it.
+Input drift is directly observable at serving time, without labels, and is the earliest signal available.
 
-Gama and colleagues survey this distinction under concept drift, separating changes in the data distribution from changes in the target mapping. Performance decay is the observable consequence: accuracy, error rate or calibration has fallen. It is the most decision-relevant signal and the least available, because ground truth arrives late, or never for unlabelled traffic.
+It is also the weakest on its own: a changed input distribution means the model is operating in unfamiliar territory, not that it is wrong.
+
+Concept change is the failure that actually breaks correctness — the inputs look the same, the answer changed — and by definition an input monitor cannot see it.
+
+Gama and colleagues survey this distinction under concept drift, separating changes in the data distribution from changes in the target mapping.
+
+Performance decay is the observable consequence: accuracy, error rate or calibration has fallen.
+
+It is the most decision-relevant signal and the least available, because ground truth arrives late, or never for unlabelled traffic.
 
 The design consequence is that you cannot wait for quality. Input signals are an early warning for a quality signal you cannot yet observe.
 
@@ -27,59 +53,133 @@ The design consequence is that you cannot wait for quality. Input signals are an
 
 The first-hand evidence here is a finished study, not a monitored service. The BTC pipeline froze a 12-month holdout, was partly shaped by exploration before its protocol settled, and refused to claim tradability. That discipline governs how I evaluate models; it is not experience running production monitoring.
 
-The pipeline produced 133 out-of-sample months from seven candidate models across six information sets, then stopped. Its last 12 months were sealed before selection and opened once, returning 91.7% accuracy with an edge of 0.0 over a zero-parameter sign rule. At day 25 the model reached 92.5% against the rule's 94.0%, with every model-versus-rule comparison carrying a Holm-adjusted p-value of 1.0.
+The pipeline produced 133 out-of-sample months from seven candidate models across six information sets, then stopped.
 
-Those are results from a closed dataset, not readings from a live feed. Nothing updates when a new month arrives, and there is no threshold, recipient or response log. The full protocol is recorded in the [BTC Monthly ML case study](/projects/btc-monthly-ml). What transfers is the insistence on a sealed tail, an honest comparator and an inference narrow enough to survive both.
+Its last 12 months were sealed before selection and opened once, returning 91.7% accuracy with an edge of 0.0 over a zero-parameter sign rule.
+
+At day 25 the model reached 92.5% against the rule's 94.0%, with every model-versus-rule comparison carrying a Holm-adjusted p-value of 1.0.
+
+Those are results from a closed dataset, not readings from a live feed.
+
+Nothing updates when a new month arrives, and there is no threshold, recipient or response log.
+
+The full protocol is recorded in the [BTC Monthly ML case study](/projects/btc-monthly-ml).
+
+What transfers is the insistence on a sealed tail, an honest comparator and an inference narrow enough to survive both.
 
 ## How do you detect drift without labels?
 
 Without labels you can observe input distributions and the model's own outputs, but neither proves error. Input drift warns that conditions changed; output drift may simply reflect a confidently wrong model. I have not measured drift on any live system, so what follows is detection design rather than a report.
 
-The output distribution is tempting because it is always available, but it is circular: the proxy is produced by the model under inspection. A confidently wrong model generates a confident, unremarkable output distribution. Proxies detect unusualness, not error, and a stable bad model produces no alarm at all.
+The output distribution is tempting because it is always available, but it is circular: the proxy is produced by the model under inspection.
+
+A confidently wrong model generates a confident, unremarkable output distribution.
+
+Proxies detect unusualness, not error, and a stable bad model produces no alarm at all.
 
 Input-side signals are model-independent and therefore more trustworthy as warnings. scikit-learn's outlier-detection documentation is useful here because it compares estimators by behaviour, noting that local-density methods perform reasonably on the datasets considered while OneClassSVM is sensitive to outliers and needs careful tuning. It also warns that `LocalOutlierFactor` does not expose per-row scores by default — the novelty-detection variant is needed for a scoring job.
 
-A useful series needs a centre line, limits and an investigation rule, as NIST's control-chart handbook describes. One reading cannot show a trend. Any numeric threshold you add is assumed until you test it against your own traffic.
+A useful series needs a centre line, limits and an investigation rule, as NIST's control-chart handbook describes.
+
+One reading cannot show a trend.
+
+Any numeric threshold you add is assumed until you test it against your own traffic.
 
 ## How should a signal become an alert people trust?
 
 An alert is only useful if it names an action someone can take inside the relevant window. Google's SRE guidance defines burn rate as how fast an error budget is consumed relative to the SLO. Copy that structure: define a quality target, then alert on how quickly it is being spent.
 
-Google's worked example sets a 99.9% SLO over 30 days, where a constant 0.1% error rate is a burn rate of 1 and uses exactly all of the budget by the window's end. Its table gives a burn rate of 10 — a 1% error rate — exhausting the same budget in three days. That figure appears in the source and agrees with division (30 ÷ 10); it is not measured here. The behavioural benefit is that a slow drift stays quiet while a fast one pages immediately.
+Google's worked example sets a 99.9% SLO over 30 days, where a constant 0.1% error rate is a burn rate of 1 and uses exactly all of the budget by the window's end.
 
-Two rules make that work. Every alert must map to an action — retrain, roll back, fall back to a rules path, or investigate — and the action must be executable inside the window you chose. A retraining trigger you cannot run that fast is a system that documents failure rather than preventing it. The comparison and uncertainty machinery behind a quality target is covered in [Confidence Intervals and p-values](/articles/confidence-intervals-and-p-values) and [Classification Metrics Beyond Accuracy](/articles/classification-metrics-beyond-accuracy).
+Its table gives a burn rate of 10 — a 1% error rate — exhausting the same budget in three days.
+
+That figure appears in the source and agrees with division (30 ÷ 10); it is not measured here.
+
+The behavioural benefit is that a slow drift stays quiet while a fast one pages immediately.
+
+Two rules make that work.
+
+Every alert must map to an action — retrain, roll back, fall back to a rules path, or investigate — and the action must be executable inside the window you chose.
+
+A retraining trigger you cannot run that fast is a system that documents failure rather than preventing it.
+
+The comparison and uncertainty machinery behind a quality target is covered in [Confidence Intervals and p-values](/articles/confidence-intervals-and-p-values) and [Classification Metrics Beyond Accuracy](/articles/classification-metrics-beyond-accuracy).
 
 ## Why is bias a different question from drift?
 
 Bias is not a change. A model can be biased from the day it ships and never drift, or drift from an unbiased state into a biased one. Monitoring it needs a permanent measurement against defined groups, not a change alarm. A stable disparity is a decision to make.
 
-The evidence required resembles an audit: performance reported by relevant group, including intersectional groups where the application calls for it. Model cards were proposed to document benchmarked evaluation across cultural, demographic and phenotypic groups and to disclose intended use. Datasheets do the dataset-side equivalent, recording motivation, composition and collection process. Neither is a watch on a running system; both create the baseline a watch would need.
+The evidence required resembles an audit: performance reported by relevant group, including intersectional groups where the application calls for it.
 
-The failure to avoid is treating a group disparity as a drift alert that will resolve itself. It will not. A disparity that is stable is a decision about acceptable behaviour, and no amount of waiting converts it into a fluctuation. Evaluating that documentation is the subject of [How to Evaluate a Model Card](/articles/how-to-evaluate-model-cards).
+Model cards were proposed to document benchmarked evaluation across cultural, demographic and phenotypic groups and to disclose intended use.
+
+Datasheets do the dataset-side equivalent, recording motivation, composition and collection process.
+
+Neither is a watch on a running system; both create the baseline a watch would need.
+
+The failure to avoid is treating a group disparity as a drift alert that will resolve itself.
+
+It will not.
+
+A disparity that is stable is a decision about acceptable behaviour, and no amount of waiting converts it into a fluctuation.
+
+Evaluating that documentation is the subject of [How to Evaluate a Model Card](/articles/how-to-evaluate-model-cards).
 
 ## What does a monitoring design you can actually run look like?
 
 Keep drift, concept proxies and measured quality as separate signals with separate owners; share the computation with serving; make drift a warning and quality the decision; use burn rate; map each alert to an executable action; measure group performance permanently; and plan now for delayed labels.
 
-Sharing the computation matters more than it sounds. If the feature is computed in two places and one changes, the monitor describes a system that no longer exists. Sculley and colleagues place this among the hidden technical debts of production machine learning: data dependencies, configuration issues, glue code and changes in the external world are the reasons a detector can be broken even when its statistics are sound.
+Sharing the computation matters more than it sounds.
 
-Delayed labels need an operational answer, not a statistical one. Decide now how a prediction will be joined to its eventual outcome, using exactly the serving feature computation, with enough buffer that you are not scoring a partially labelled population and calling the result degradation. For the pipeline contracts that must hold first, see [Why Data Quality Matters More Than Model Complexity](/articles/why-data-quality-matters-more-than-model-complexity).
+If the feature is computed in two places and one changes, the monitor describes a system that no longer exists.
+
+Sculley and colleagues place this among the hidden technical debts of production machine learning: data dependencies, configuration issues, glue code and changes in the external world are the reasons a detector can be broken even when its statistics are sound.
+
+Delayed labels need an operational answer, not a statistical one.
+
+Decide now how a prediction will be joined to its eventual outcome, using exactly the serving feature computation, with enough buffer that you are not scoring a partially labelled population and calling the result degradation.
+
+For the pipeline contracts that must hold first, see [Why Data Quality Matters More Than Model Complexity](/articles/why-data-quality-matters-more-than-model-complexity).
 
 ## What does the BTC study refuse to claim?
 
 The BTC study's honesty is the model: a 12-month holdout opened once, a partly post-hoc protocol, no PnL, Sharpe, slippage or costs, and no claim of tradability. Its 92.5% late-month rate was descriptive. Treating that restraint as a template improves evaluation even without a live feed.
 
-That number was `P(GREEN | move so far this month)`, not a signal executable at the previous month-end price. The study also reported its negative results: a conformal quantile model lost to a Gaussian baseline, and the 12-month path forecast approached a coin flip. Part of the protocol was shaped by exploration before it was frozen, which weakens inference even though the holdout stayed sealed.
+That number was `P(GREEN | move so far this month)`, not a signal executable at the previous month-end price.
 
-The refusal is the contribution. A 193-check audit confirmed consistency between report and outputs, not validity of the method — the distinction that keeps an impressive number from becoming a false claim. The same habit transfers to any evaluation: say which decisions were fixed in advance, which numbers are descriptive, and what was never measured.
+The study also reported its negative results: a conformal quantile model lost to a Gaussian baseline, and the 12-month path forecast approached a coin flip.
+
+Part of the protocol was shaped by exploration before it was frozen, which weakens inference even though the holdout stayed sealed.
+
+The refusal is the contribution.
+
+A 193-check audit confirmed consistency between report and outputs, not validity of the method — the distinction that keeps an impressive number from becoming a false claim.
+
+The same habit transfers to any evaluation: say which decisions were fixed in advance, which numbers are descriptive, and what was never measured.
 
 ## What can this approach never establish?
 
 This is a design method, not an account of operating a monitor. No production model was monitored, no drift was measured, and no live alert was tuned here. The figures quoted come from named sources or the finished case study; illustrative thresholds are labelled as assumed.
 
-A design has no feed, no owner and no post-incident record, so it cannot demonstrate that an alert fired correctly or that a response helped. Reproducing a method is not the same as running it. And a partly post-hoc protocol cannot be made confirmatory by re-running it with fresher timestamps; new evidence requires a rule fixed before the next number is seen.
+A design has no feed, no owner and no post-incident record, so it cannot demonstrate that an alert fired correctly or that a response helped.
 
-The honest decision is to name what the evidence supports. Study results support judgements about a closed experiment. Burn-rate and control-chart ideas support the design of a future monitor. Neither substitutes for the other, and neither licenses a claim about a system that was never deployed. The agent built to keep the study's narrative consistent with its artifacts is described in the [RAG research agent build log](/projects/rag-research-agent).
+Reproducing a method is not the same as running it.
+
+And a partly post-hoc protocol cannot be made confirmatory by re-running it with fresher timestamps; new evidence requires a rule fixed before the next number is seen.
+
+The honest decision is to name what the evidence supports.
+
+Study results support judgements about a closed experiment.
+
+Burn-rate and control-chart ideas support the design of a future monitor.
+
+Neither substitutes for the other, and neither licenses a claim about a system that was never deployed.
+
+The agent built to keep the study's narrative consistent with its artifacts is described in the [RAG research agent build log](/projects/rag-research-agent).
+
+<KeyPoint>
+Keep input drift as a warning and tie quality alerts to an action that can be completed within the chosen window.
+</KeyPoint>
 
 ## References & Further Reading
 

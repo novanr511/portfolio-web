@@ -9,29 +9,83 @@ tags:
   - Machine Learning
 ---
 
+<Lead>
+A single retrieval-and-audit pipeline ran consistency checks over a generated memo, and the article uses it as the baseline question: what would a second agent add? No multi-agent trial was run.
+</Lead>
+
+## In short
+
+A second agent re-sends background, loses information at handoffs and multiplies per-agent errors. Decomposition helps only when the task genuinely splits, so measure a single agent first.
+
+{/* note-style:batch540 */}
+
 A second agent adds handoff loss, duplicated context and multiplied errors, so measure a single-agent baseline before splitting any work.
 
-A second agent usually costs more than it returns, and the cheapest way to find out is to measure a single-agent baseline before splitting anything. The concrete artifact here is one retrieval-and-audit pipeline: a LangGraph flow that retrieves by lexical search, drafts an answer, then runs a `number_audit` that checks every numeric claim against the text actually fetched — 193 consistency checks with zero failures, source-reported from the build log and read on 18 November 2026 ([reproduction package](https://github.com/novanr511/btc-monthly-close-prediction)). That audit tests whether prose matches retrieved files, not whether the method was valid; a green result rules out one error, not the approach. Anthropic's [context-engineering note](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) treats context as a scarce resource to be filled deliberately, which is why re-sending the same background to three agents changes where the decisive fact lands. The question below is narrower than "does a team beat a loop": what coordination costs, and when it earns itself back.
+A second agent usually costs more than it returns, and the cheapest way to find out is to measure a single-agent baseline before splitting anything.
+
+The concrete artifact here is one retrieval-and-audit pipeline: a LangGraph flow that retrieves by lexical search, drafts an answer, then runs a `number_audit` that checks every numeric claim against the text actually fetched — 193 consistency checks with zero failures, source-reported from the build log and read on 18 November 2026 ([reproduction package](https://github.com/novanr511/btc-monthly-close-prediction)).
+
+That audit tests whether prose matches retrieved files, not whether the method was valid; a green result rules out one error, not the approach.
+
+Anthropic's [context-engineering note](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) treats context as a scarce resource to be filled deliberately, which is why re-sending the same background to three agents changes where the decisive fact lands.
+
+The question below is narrower than "does a team beat a loop": what coordination costs, and when it earns itself back.
 
 ## What does a second agent actually cost?
 
 A second agent adds three costs: the same background must be re-sent at each handoff, information is lost when one agent's output becomes another's input, and per-agent errors multiply along the chain. None of these is a property of the task; they are properties of coordination. A single agent that holds the whole context avoids all three.
 
-Context duplication is the cost most often underestimated. Anthropic's context-engineering note treats context as a scarce resource that has to be filled with the right evidence, and the "Lost in the Middle" result shows that performance degrades when relevant information sits in the middle of a long input rather than at its edges. Repeating the same background for three agents does not merely spend tokens; it changes where the decisive fact lands in each prompt. A fact that was decisive in one context can become buried in another.
+Context duplication is the cost most often underestimated.
 
-Handoff loss is structural. A summary passed from researcher to writer is a lossy compression: a detail the first agent judged irrelevant cannot be recovered by the second, because it was never transmitted. The fix is to pass a structured artifact — findings, sources, confidence, open questions — rather than a narrative the next agent has to reinterpret. The artifact is still a summary, but its fields make omission visible.
+Anthropic's context-engineering note treats context as a scarce resource that has to be filled with the right evidence, and the "Lost in the Middle" result shows that performance degrades when relevant information sits in the middle of a long input rather than at its edges.
 
-Error compounding is arithmetic. If each agent is right 90 percent of the time and failures are independent, a DERIVED chain of four succeeds at 0.9^4 = 0.6561, about 66 percent. That figure is derived from the stated assumption, not measured; real agent errors are correlated, which usually makes a chain worse rather than better. The arithmetic is a lower bound on optimism, not a prediction.
+Repeating the same background for three agents does not merely spend tokens; it changes where the decisive fact lands in each prompt.
+
+A fact that was decisive in one context can become buried in another.
+
+Handoff loss is structural.
+
+A summary passed from researcher to writer is a lossy compression: a detail the first agent judged irrelevant cannot be recovered by the second, because it was never transmitted.
+
+The fix is to pass a structured artifact — findings, sources, confidence, open questions — rather than a narrative the next agent has to reinterpret.
+
+The artifact is still a summary, but its fields make omission visible.
+
+Error compounding is arithmetic.
+
+If each agent is right 90 percent of the time and failures are independent, a DERIVED chain of four succeeds at 0.9^4 = 0.6561, about 66 percent.
+
+That figure is derived from the stated assumption, not measured; real agent errors are correlated, which usually makes a chain worse rather than better.
+
+The arithmetic is a lower bound on optimism, not a prediction.
 
 ## When does decomposing a task genuinely help?
 
 Decomposition pays when subtasks are independent or need genuinely different tools or permissions. Specialisation must be real — a different model, a stricter verifier, or a separate data source — not a different name on the same prompt. When every agent shares one model and one context, the added structure costs more without adding capability.
 
-Distinct permissions are the cleanest case. An agent that can read a database and an agent that can act on it enforce a boundary no single prompt can, because the separation lives in the tools rather than the instructions. Independent research threads are the second case: if two queries do not depend on each other, running them in parallel buys latency rather than quality. That is a real gain, but it is a scheduling gain, not a reasoning gain.
+Distinct permissions are the cleanest case.
 
-Adversarial review is the third case and the one most often claimed without evidence. A critic with a different prompt can catch errors the author missed, but only if the critic is evaluated against known failures. Unverified agreement between two agents is two copies of the same mistake with extra confidence attached.
+An agent that can read a database and an agent that can act on it enforce a boundary no single prompt can, because the separation lives in the tools rather than the instructions.
 
-The ReAct work sets a useful boundary: a single agent that interleaves reasoning and tool calls already performs research and drafting in one loop. Adding a "writer" role on top is not automatically a new capability. The survey of LLM-based multi-agent systems documents coordination failures and emergent behaviour, but it describes a field; it does not find that roles outperform a loop on your task. Generative Agents show that memory and planning can support many simulated agents. That is a simulation result, not evidence that a given task benefits from a team.
+Independent research threads are the second case: if two queries do not depend on each other, running them in parallel buys latency rather than quality.
+
+That is a real gain, but it is a scheduling gain, not a reasoning gain.
+
+Adversarial review is the third case and the one most often claimed without evidence.
+
+A critic with a different prompt can catch errors the author missed, but only if the critic is evaluated against known failures.
+
+Unverified agreement between two agents is two copies of the same mistake with extra confidence attached.
+
+The ReAct work sets a useful boundary: a single agent that interleaves reasoning and tool calls already performs research and drafting in one loop.
+
+Adding a "writer" role on top is not automatically a new capability.
+
+The survey of LLM-based multi-agent systems documents coordination failures and emergent behaviour, but it describes a field; it does not find that roles outperform a loop on your task.
+
+Generative Agents show that memory and planning can support many simulated agents.
+
+That is a simulation result, not evidence that a given task benefits from a team.
 
 ## What does the worked comparison actually show?
 
@@ -39,17 +93,51 @@ The comparison below is an ASSUMED illustration, not a measurement from this sit
 
 Design A, one agent: retrieve sources, synthesise findings, write the report in one run. ASSUMED 20,000 input tokens, 4,000 output tokens, three tool calls.
 
-Design B, three agents: a researcher retrieves, an analyst synthesises, a writer drafts, with a summary passed at each handoff. ASSUMED 45,000 input tokens, 7,000 output tokens, three tool calls plus two handoffs. The extra input is the duplicated background and the two summaries; the extra output is the summaries themselves.
+Design B, three agents: a researcher retrieves, an analyst synthesises, a writer drafts, with a summary passed at each handoff.
 
-Three questions decide which wins. Does decomposition improve quality — can the analyst use a stricter verifier than the writer, or are all three the same model? Where do errors enter — if the researcher misses a source, do the other two produce a confident but incomplete report? Is the cost justified — the split uses more than twice the input, so the quality gain must be material and the task infrequent enough to absorb it. No experiment here answers any of them. That absence is the result.
+ASSUMED 45,000 input tokens, 7,000 output tokens, three tool calls plus two handoffs.
+
+The extra input is the duplicated background and the two summaries; the extra output is the summaries themselves.
+
+Three questions decide which wins.
+
+Does decomposition improve quality — can the analyst use a stricter verifier than the writer, or are all three the same model?
+
+Where do errors enter — if the researcher misses a source, do the other two produce a confident but incomplete report?
+
+Is the cost justified — the split uses more than twice the input, so the quality gain must be material and the task infrequent enough to absorb it.
+
+No experiment here answers any of them.
+
+That absence is the result.
 
 ## What did my own systems actually do?
 
 I did not run a multi-agent deployment. The RAG research agent is one agent expressed as a small state graph: retrieve, draft, check numbers, revise if a number fails. The writer–QA–orchestrator split is a written division of labour, not software agents. Neither produced a measured token, latency or quality comparison between one agent and many.
 
-The RAG agent's loop is worth stating precisely because it is often mistaken for a team. It retrieves from one corpus, drafts from the retrieved chunks, then runs a number-audit step that extracts numeric claims and checks them against what was retrieved. If a number fails, the graph routes back to a revision pass. That routing is a design decision; whether the rerun improves the draft was not measured. A separate 193-check consistency audit, source-reported from the build log, compared numbers in the dashboard and reports against pipeline files and found zero failures on 18 November 2026. That check compares one set of artifacts with another, not artifacts with reality; the agent's own number audit compares prose with what was retrieved. Consistency is not validity.
+The RAG agent's loop is worth stating precisely because it is often mistaken for a team.
 
-The writer–QA–orchestrator split differs in kind. It is a protocol: the writer may edit only assigned article files; QA may review, correct and reject within its batch; the orchestrator promotes approved slugs, builds and deploys, and writes no prose. The rationale is mechanical — an agent that grades its own work passes its own mistakes, and at a large archive one unchecked pattern multiplies. That is a first-hand argument for separating the check from the thing checked. It is not evidence that three software agents beat one, and I make no such claim.
+It retrieves from one corpus, drafts from the retrieved chunks, then runs a number-audit step that extracts numeric claims and checks them against what was retrieved.
+
+If a number fails, the graph routes back to a revision pass.
+
+That routing is a design decision; whether the rerun improves the draft was not measured.
+
+A separate 193-check consistency audit, source-reported from the build log, compared numbers in the dashboard and reports against pipeline files and found zero failures on 18 November 2026.
+
+That check compares one set of artifacts with another, not artifacts with reality; the agent's own number audit compares prose with what was retrieved.
+
+Consistency is not validity.
+
+The writer–QA–orchestrator split differs in kind.
+
+It is a protocol: the writer may edit only assigned article files; QA may review, correct and reject within its batch; the orchestrator promotes approved slugs, builds and deploys, and writes no prose.
+
+The rationale is mechanical — an agent that grades its own work passes its own mistakes, and at a large archive one unchecked pattern multiplies.
+
+That is a first-hand argument for separating the check from the thing checked.
+
+It is not evidence that three software agents beat one, and I make no such claim.
 
 What transfers is the discipline: make the check independent of the work, write the roles down where they can be inspected, and decline to report an outcome that was never measured.
 
@@ -57,11 +145,27 @@ What transfers is the discipline: make the check independent of the work, write 
 
 The survey documents progress and challenges; it does not establish that multi-agent systems beat a single agent. Task structure decides. The "mirrors human teams" argument is an analogy, not evidence, because human teams share persistent context and have ways to resolve disagreement that handoffs do not automatically reproduce.
 
-The analogy fails in a specific place. Human teammates accumulate shared history and can interrupt a premise they know is wrong. An agent chain receives a summary at a boundary; it has no access to what the previous agent saw and discarded. Replicating that shared state costs the duplication described earlier, so the team analogy and the cost argument pull against each other.
+The analogy fails in a specific place.
 
-Extra agents can also introduce errors, not merely catch them. A critic that shares the author's prompt style and corpus will confirm the author's mistake with more confidence. The combined system needs evaluation against known cases, and that evaluation has to cover the handoffs as well as the final answer. That is a claim about verification, not about headcount.
+Human teammates accumulate shared history and can interrupt a premise they know is wrong.
 
-No general rule follows. The honest conclusion is conditional: for an indivisible task with a tight context and one available model, one agent is the safer default; for independent subtasks with distinct tools, a split can pay. Both halves are judgements, not measured outcomes from this site.
+An agent chain receives a summary at a boundary; it has no access to what the previous agent saw and discarded.
+
+Replicating that shared state costs the duplication described earlier, so the team analogy and the cost argument pull against each other.
+
+Extra agents can also introduce errors, not merely catch them.
+
+A critic that shares the author's prompt style and corpus will confirm the author's mistake with more confidence.
+
+The combined system needs evaluation against known cases, and that evaluation has to cover the handoffs as well as the final answer.
+
+That is a claim about verification, not about headcount.
+
+No general rule follows.
+
+The honest conclusion is conditional: for an indivisible task with a tight context and one available model, one agent is the safer default; for independent subtasks with distinct tools, a split can pay.
+
+Both halves are judgements, not measured outcomes from this site.
 
 ## What decision test should you run?
 
@@ -78,6 +182,10 @@ The sequence is the transferable part:
 7. Revert when the measured gain does not cover the cost.
 
 For the orchestration substrate, see [From LangChain to LangGraph](/articles/langchain-to-langgraph); for the step that makes the comparison honest, see [agent evaluation examples](/articles/agent-evaluation-examples). The decision belongs to whoever has the evidence, which for most teams is a baseline and a cost sheet rather than a benchmark.
+
+<KeyPoint>
+Measure a single-agent baseline before splitting work across agents.
+</KeyPoint>
 
 ## References & Further Reading
 

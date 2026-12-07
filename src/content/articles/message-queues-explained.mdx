@@ -8,51 +8,153 @@ tags:
   - Data Engineering
 ---
 
+<Lead>
+A queue separates a producer from a consumer in time, and the interesting part is what that does to guarantees. At-least-once delivery makes duplicates possible.
+</Lead>
+
+## In short
+
+Delivery semantics become a configuration with costs, so the consumer must tolerate duplicates and ordering must be checked. No production queue was operated by the author.
+
+{/* note-style:batch660 */}
+
 It decouples sender from receiver in time; at-least-once delivery means duplicates are possible and consumers must tolerate them.
 
-A queue is often introduced as a buffer, which is true but incomplete. The interesting part is what the buffer does to guarantees: a producer can hand off work and continue, while the consumer decides when to pick it up. Delivery semantics become a configuration with costs attached. The author does not operate production queues, so every semantic claim below is attributed to official documentation and the worked numbers are ASSUMED rather than observed.
+A queue is often introduced as a buffer, which is true but incomplete.
+
+The interesting part is what the buffer does to guarantees: a producer can hand off work and continue, while the consumer decides when to pick it up.
+
+Delivery semantics become a configuration with costs attached.
+
+The author does not operate production queues, so every semantic claim below is attributed to official documentation and the worked numbers are ASSUMED rather than observed.
 
 ## What does a message queue actually do?
 
 A message queue is a buffer between a producer and a consumer. The producer hands off work and continues; the consumer takes messages later, at its own pace. That separates the two in time and absorbs rate differences up to the queue's capacity. It changes when failures appear, not whether they can occur.
 
-The general definition is asynchronous communication that decouples producers from consumers. AWS describes the concrete loop: producers send messages to a queue, and a consumer receives each message, processes it and deletes it. The documented use cases are distributing tasks across a fleet of workers, buffering requests so a downstream service absorbs spikes, and handing off background jobs. Two separate operations matter. ReceiveMessage returns a message but leaves it in the queue; DeleteMessage acknowledges that processing is finished. If the consumer never deletes it, the message is delivered again. That is why "accepted by the queue" is a weaker statement than "work completed", and why an application that reports success on send may be reporting something different from fulfilment. [Microservices Architecture: Service Mesh, Event-Driven and Saga Pattern](/articles/microservices-architecture-service-mesh-event-driven-and-saga-pattern) places this hand-off in a wider architecture.
+The general definition is asynchronous communication that decouples producers from consumers.
+
+AWS describes the concrete loop: producers send messages to a queue, and a consumer receives each message, processes it and deletes it.
+
+The documented use cases are distributing tasks across a fleet of workers, buffering requests so a downstream service absorbs spikes, and handing off background jobs.
+
+Two separate operations matter.
+
+ReceiveMessage returns a message but leaves it in the queue; DeleteMessage acknowledges that processing is finished.
+
+If the consumer never deletes it, the message is delivered again.
+
+That is why "accepted by the queue" is a weaker statement than "work completed", and why an application that reports success on send may be reporting something different from fulfilment.
+
+[Microservices Architecture: Service Mesh, Event-Driven and Saga Pattern](/articles/microservices-architecture-service-mesh-event-driven-and-saga-pattern) places this hand-off in a wider architecture.
 
 ## What does at-least-once delivery promise?
 
 At-least-once delivery promises that each accepted message is delivered one or more times; it does not promise exactly one delivery. AWS states this for standard queues and notes that duplicates can occur. The guarantee concerns delivery attempts, not correct processing, so the consumer must tolerate repeats.
 
-The wording is worth reading closely. AWS says standard queues provide at-least-once delivery, meaning each message is delivered at least once, and that a consumer may occasionally receive a duplicate copy. Its FAQ instructs users of standard queues to design applications to be idempotent, so processing the same message twice does not cause harm. The mechanism is the visibility timeout: while a message is in flight it is hidden from other consumers, and if it is not deleted in time it becomes visible again. A consumer that crashes midway will therefore see the message again. AWS also notes that under rare circumstances a deleted message can be received a second time on a standard queue. At-least-once is a promise about not losing work silently, paid for by the possibility of repeats.
+The wording is worth reading closely.
+
+AWS says standard queues provide at-least-once delivery, meaning each message is delivered at least once, and that a consumer may occasionally receive a duplicate copy.
+
+Its FAQ instructs users of standard queues to design applications to be idempotent, so processing the same message twice does not cause harm.
+
+The mechanism is the visibility timeout: while a message is in flight it is hidden from other consumers, and if it is not deleted in time it becomes visible again.
+
+A consumer that crashes midway will therefore see the message again.
+
+AWS also notes that under rare circumstances a deleted message can be received a second time on a standard queue.
+
+At-least-once is a promise about not losing work silently, paid for by the possibility of repeats.
 
 ## Why does idempotency matter at the consumer?
 
 Idempotency makes a repeated message harmless. A consumer that recognises a retry and returns the original result turns at-least-once delivery into safe processing. Stripe documents the mechanism: a client-generated key, up to 255 characters, lets the server return the saved response for a retry instead of repeating the operation.
 
-Stripe's documentation is specific about what the key does. For API v1, the server saves the status code and body of the first request once endpoint execution begins; a retry with the same key returns that saved response, including a saved 500 error. Keys can be removed automatically once they are at least 24 hours old, after which a reused key produces a new request. The idempotency layer compares incoming parameters with the original and errors if they differ, and the same source notes that keys should not contain sensitive data. AWS supplies a partial analogue on FIFO queues, where duplicates introduced by a producer are removed within a five-minute deduplication interval. The obligation still lands on the application: the producer must generate a stable key and the consumer must store the result long enough for the retry window. Neither queue nor protocol supplies that state for free.
+Stripe's documentation is specific about what the key does.
+
+For API v1, the server saves the status code and body of the first request once endpoint execution begins; a retry with the same key returns that saved response, including a saved 500 error.
+
+Keys can be removed automatically once they are at least 24 hours old, after which a reused key produces a new request.
+
+The idempotency layer compares incoming parameters with the original and errors if they differ, and the same source notes that keys should not contain sensitive data.
+
+AWS supplies a partial analogue on FIFO queues, where duplicates introduced by a producer are removed within a five-minute deduplication interval.
+
+The obligation still lands on the application: the producer must generate a stable key and the consumer must store the result long enough for the retry window.
+
+Neither queue nor protocol supplies that state for free.
 
 ## When is ordering actually guaranteed?
 
 Ordering is a queue configuration, not a default. AWS says standard queues only attempt loose FIFO and do not guarantee exact order because they are built on a distributed architecture. FIFO queues preserve the order in which messages are sent and received within a message group; different groups may be processed out of order relative to one another.
 
-The unit of order is the message group, not the queue. AWS states that messages sharing a group ID are sent and received in strict order, while messages with different group IDs may be sent and received out of order. A FIFO queue does not serve messages from the same group to more than one consumer at a time, so a single ordered group is a serial bottleneck; multiple groups buy parallelism at the cost of global order. Multiple producers that send in parallel without waiting for a success response may also fail to preserve their intended order, because the sequence is fixed when the service accepts each send. AWS documents a default FIFO throughput quota of 3,000 messages per second with batching and 300 without, with a high-throughput mode available. Ordering is purchased with concurrency limits and, on some services, throughput limits.
+The unit of order is the message group, not the queue.
+
+AWS states that messages sharing a group ID are sent and received in strict order, while messages with different group IDs may be sent and received out of order.
+
+A FIFO queue does not serve messages from the same group to more than one consumer at a time, so a single ordered group is a serial bottleneck; multiple groups buy parallelism at the cost of global order.
+
+Multiple producers that send in parallel without waiting for a success response may also fail to preserve their intended order, because the sequence is fixed when the service accepts each send.
+
+AWS documents a default FIFO throughput quota of 3,000 messages per second with batching and 300 without, with a high-throughput mode available.
+
+Ordering is purchased with concurrency limits and, on some services, throughput limits.
 
 ## What changes when work moves into a queue?
 
 The producer stops waiting, and success becomes a weaker statement. A queued order is accepted, not fulfilled. The queue becomes infrastructure that needs an owner and monitoring: depth, age of the oldest message and the redelivery rate. Failure isolation improves, but completion is no longer visible to the request that created the work.
 
-The shifts are concrete. Backpressure becomes observable as depth that grows when consumers fall behind, rather than as a failure at the point of submission. A failing consumer no longer stops the producer, so the work survives and can be retried; the cost is that the failure surfaces later and in a different place. Because the queue now holds state, its retention limit and capacity are part of the design, not implementation details. [Observability: Logging, Metrics, Tracing, Alerting](/articles/observability-logging-metrics-tracing-alerting) covers the case for alerting on a meaningful symptom such as queue depth instead of on resource utilisation. The practical change is ownership: a backlog needs a named owner and a threshold that triggers action, or it becomes a silent delay that no single request reports.
+The shifts are concrete.
+
+Backpressure becomes observable as depth that grows when consumers fall behind, rather than as a failure at the point of submission.
+
+A failing consumer no longer stops the producer, so the work survives and can be retried; the cost is that the failure surfaces later and in a different place.
+
+Because the queue now holds state, its retention limit and capacity are part of the design, not implementation details.
+
+[Observability: Logging, Metrics, Tracing, Alerting](/articles/observability-logging-metrics-tracing-alerting) covers the case for alerting on a meaningful symptom such as queue depth instead of on resource utilisation.
+
+The practical change is ownership: a backlog needs a named owner and a threshold that triggers action, or it becomes a silent delay that no single request reports.
 
 ## What does the worked example show?
 
 The workload is hypothetical. ASSUMED: an application accepts 100 orders per second and the fulfilment service processes 80. DERIVED: the backlog grows by 20 per second, or 7,200 in an hour. AWS documents a default message retention of four days and a maximum of fourteen. Those documented limits are source-reported; the workload is invented.
 
-Every number in the example is labelled. The arrival and service rates are ASSUMED, the backlog arithmetic is DERIVED, and neither is a measurement of any system. The AWS retention figures come from the vendor's FAQ and describe a configurable limit, not a prediction about this queue. Three checks decide what happens next. First, compare the derived backlog with configured retention: if messages expire before processing, orders are lost. Second, diagnose the bottleneck before scaling the consumer, since a faster consumer that waits on an external service will not help. Third, state what the user is told: an accepted order in a queue is not a fulfilled order. The example's contribution is the sequence of checks, not the invented rate.
+Every number in the example is labelled.
+
+The arrival and service rates are ASSUMED, the backlog arithmetic is DERIVED, and neither is a measurement of any system.
+
+The AWS retention figures come from the vendor's FAQ and describe a configurable limit, not a prediction about this queue.
+
+Three checks decide what happens next.
+
+First, compare the derived backlog with configured retention: if messages expire before processing, orders are lost.
+
+Second, diagnose the bottleneck before scaling the consumer, since a faster consumer that waits on an external service will not help.
+
+Third, state what the user is told: an accepted order in a queue is not a fulfilled order.
+
+The example's contribution is the sequence of checks, not the invented rate.
 
 ## What can a queue not do?
 
 A queue cannot create capacity; it defers work into a backlog. It cannot make a slow downstream service fast, and it cannot guarantee global order unless the design pays for FIFO groups. It also cannot tell a user that work completed. Synchronous calls are simpler for small systems, but a queue changes when failure appears, not whether it can appear.
 
-The counterargument is fair and incomplete at once. For a small system with a fast dependency, a direct call is easier to reason about and easier to explain. Once load is uneven or a dependency fails, the queue converts an immediate error into a visible delay, which is a different problem with a different owner. No local optimisation removes queueing if arrival rate exceeds service rate for sustained periods; capacity has to come from elsewhere. The design should be revisited when load or dependencies change, because a guarantee chosen for one workload can be the wrong one for the next. For the surrounding patterns, see [Microservices Architecture: Service Mesh, Event-Driven and Saga Pattern](/articles/microservices-architecture-service-mesh-event-driven-and-saga-pattern); for the signals that reveal a growing backlog, see [Observability: Logging, Metrics, Tracing, Alerting](/articles/observability-logging-metrics-tracing-alerting).
+The counterargument is fair and incomplete at once.
+
+For a small system with a fast dependency, a direct call is easier to reason about and easier to explain.
+
+Once load is uneven or a dependency fails, the queue converts an immediate error into a visible delay, which is a different problem with a different owner.
+
+No local optimisation removes queueing if arrival rate exceeds service rate for sustained periods; capacity has to come from elsewhere.
+
+The design should be revisited when load or dependencies change, because a guarantee chosen for one workload can be the wrong one for the next.
+
+For the surrounding patterns, see [Microservices Architecture: Service Mesh, Event-Driven and Saga Pattern](/articles/microservices-architecture-service-mesh-event-driven-and-saga-pattern); for the signals that reveal a growing backlog, see [Observability: Logging, Metrics, Tracing, Alerting](/articles/observability-logging-metrics-tracing-alerting).
+
+<KeyPoint>
+Make consumers idempotent before relying on at-least-once delivery.
+</KeyPoint>
 
 ## References & Further Reading
 

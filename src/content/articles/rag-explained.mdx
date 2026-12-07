@@ -10,15 +10,41 @@ tags:
   - Data Engineering
 ---
 
-RAG lets a language model look up documents at question time instead of relearning everything by retraining. Retrieval-augmented generation grounds a language model's answer in documents fetched at query time, so you update knowledge by editing an index instead of retraining a model. Whether it works is decided by the retrieval pipeline: chunking, embeddings, hybrid search, reranking, and evaluation determine which evidence reaches the generator. The model at the end matters far less than most tutorials imply.
+<Lead>
+A question reaches a retrieval system, which fetches relevant passages before the model writes an answer. Those passages add context, but retrieval does not make their contents true.
+</Lead>
+
+## In short
+
+How RAG works under the hood: chunking, embeddings, hybrid retrieval, RRF, reranking and evaluation. It also covers a retrieval agent built for a real Bitcoin ML study.
+
+{/* note-style:batch30 */}
+
+RAG lets a language model look up documents at question time instead of relearning everything by retraining.
+
+Retrieval-augmented generation grounds a language model's answer in documents fetched at query time, so you update knowledge by editing an index instead of retraining a model.
+
+Whether it works is decided by the retrieval pipeline: chunking, embeddings, hybrid search, reranking, and evaluation determine which evidence reaches the generator.
+
+The model at the end matters far less than most tutorials imply.
 
 ## What problem does RAG actually solve?
 
 A language model has two sources of knowledge: its training weights, which are frozen at some earlier date and are never *your* data, and whatever text fits in its context window. RAG uses the second source to compensate for the first. Instead of asking the model to recall what it knows, you hand it documents selected at query time and ask it to answer from those. Lewis and colleagues introduced the method for knowledge-intensive NLP tasks in 2020, and the core idea has not changed since ([Lewis et al., 2020](https://arxiv.org/abs/2005.11401)).
 
-What this buys you is specific rather than magical. Freshness improves because re-indexing a document takes minutes while retraining a model takes weeks. Attribution becomes possible because an answer can point to the exact chunk it came from, turning "the AI said so" into "the policy on page 12 says so." Scope narrows because the model is asked to answer from your corpus rather than from everything it absorbed during pretraining.
+What this buys you is specific rather than magical.
 
-The inverse deserves the same emphasis: RAG is not a cure for hallucination. If retrieval pulls the wrong document, a fluent model will produce a confident, well-cited answer about the wrong material. The citations will look correct and will be wrong. Retrieval quality sets a ceiling that generation cannot exceed, so the engineering attention belongs upstream of the prompt.
+Freshness improves because re-indexing a document takes minutes while retraining a model takes weeks.
+
+Attribution becomes possible because an answer can point to the exact chunk it came from, turning "the AI said so" into "the policy on page 12 says so." Scope narrows because the model is asked to answer from your corpus rather than from everything it absorbed during pretraining.
+
+The inverse deserves the same emphasis: RAG is not a cure for hallucination.
+
+If retrieval pulls the wrong document, a fluent model will produce a confident, well-cited answer about the wrong material.
+
+The citations will look correct and will be wrong.
+
+Retrieval quality sets a ceiling that generation cannot exceed, so the engineering attention belongs upstream of the prompt.
 
 ## How does the pipeline fit together?
 
@@ -28,7 +54,11 @@ There are two phases. Ingestion runs offline, once per document: split, embed, a
 
 Documents are split into *chunks*, and the chunk becomes the atomic unit of retrieval from that point on. A bad boundary cannot be repaired downstream; every later stage inherits it.
 
-The naive rule — split every 512 tokens — is the kind of advice that quietly degrades a system. Chunks should be semantically coherent: a complete thought, not a paragraph severed mid-sentence or a heading detached from its body. In practice that means:
+The naive rule — split every 512 tokens — is the kind of advice that quietly degrades a system.
+
+Chunks should be semantically coherent: a complete thought, not a paragraph severed mid-sentence or a heading detached from its body.
+
+In practice that means:
 
 - **Split on structure first, size second.** Headings, paragraphs, and list items are natural boundaries. Fall back to a token limit only inside them. Markdown- and HTML-aware splitters exist for exactly this reason.
 - **Overlap slightly.** A 10–15% overlap — 512-token chunks with 64 tokens shared, for instance — keeps context that straddles a boundary from being lost to both halves.
@@ -37,7 +67,11 @@ The naive rule — split every 512 tokens — is the kind of advice that quietly
 
 ### Embeddings turn meaning into geometry
 
-An embedding model maps text to a vector — say, 1,536 floating-point numbers — so that texts with similar meaning land near one another in that space. "How do I reset my password?" and "I can't log in" are far apart as strings but close as vectors, which keyword search cannot see and cosine similarity can. Sentence-BERT established the practical bi-encoder recipe behind this kind of semantic retrieval ([Reimers and Gurevych, 2019](https://arxiv.org/abs/1908.10084)).
+An embedding model maps text to a vector — say, 1,536 floating-point numbers — so that texts with similar meaning land near one another in that space.
+
+"How do I reset my password?" and "I can't log in" are far apart as strings but close as vectors, which keyword search cannot see and cosine similarity can.
+
+Sentence-BERT established the practical bi-encoder recipe behind this kind of semantic retrieval ([Reimers and Gurevych, 2019](https://arxiv.org/abs/1908.10084)).
 
 Choosing a model, in order of what actually matters:
 
@@ -49,7 +83,11 @@ One rule is absolute: the same model must embed both queries and documents. Mixi
 
 ### Where do the vectors live?
 
-Vectors go into an index that supports approximate nearest-neighbor search. HNSW graph indexes and IVF partitioning are the standard approaches, both trading a small amount of recall for large gains in speed ([Malkov and Yashunin, 2016](https://arxiv.org/abs/1603.09320); [Johnson et al., 2017](https://arxiv.org/abs/1702.08734)). For a first build, complexity can rise gradually:
+Vectors go into an index that supports approximate nearest-neighbor search.
+
+HNSW graph indexes and IVF partitioning are the standard approaches, both trading a small amount of recall for large gains in speed ([Malkov and Yashunin, 2016](https://arxiv.org/abs/1603.09320); [Johnson et al., 2017](https://arxiv.org/abs/1702.08734)).
+
+For a first build, complexity can rise gradually:
 
 | Scale | Reasonable choice |
 | --- | --- |
@@ -57,13 +95,23 @@ Vectors go into an index that supports approximate nearest-neighbor search. HNSW
 | Under 1M chunks, single app | SQLite with sqlite-vec, or pgvector on the Postgres you already run |
 | Multi-tenant, high QPS, filtering-heavy | A dedicated engine such as Qdrant, Weaviate, Pinecone, or Vespa |
 
-The engine itself matters less than people expect. Metadata filtering matters more: the ability to say "search only these documents, for this tenant, updated after this date" *inside* the nearest-neighbor search. Filtering a returned result set afterward tends to hand you too few results and a subtly biased ranking. For a deeper pass on the storage layer, see [Vector Databases: Embeddings, ANN Search, and RAG Applications](/articles/vector-databases-embeddings-ann-search-and-rag-applications).
+The engine itself matters less than people expect.
+
+Metadata filtering matters more: the ability to say "search only these documents, for this tenant, updated after this date" *inside* the nearest-neighbor search.
+
+Filtering a returned result set afterward tends to hand you too few results and a subtly biased ranking.
+
+For a deeper pass on the storage layer, see [Vector Databases: Embeddings, ANN Search, and RAG Applications](/articles/vector-databases-embeddings-ann-search-and-rag-applications).
 
 ## Why is hybrid search necessary?
 
 Dense retrieval fails in a specific and repeatable way: exact terminology. Product codes (`SK-4711-B`), error strings (`ECONNRESET`), personal names, and legal citations are smoothed into approximate meanings by an embedding, so the document containing the exact code loses to a paraphrase of a different one.
 
-The fix is to run two searches and merge their rankings. A dense (vector) list captures semantic matches; a sparse (BM25 or keyword) list captures lexical matches. Reciprocal Rank Fusion combines them by re-scoring each document according to its rank in every list, using a simple formula that needs no training ([Cormack et al., 2009](https://dl.acm.org/doi/10.1145/1571941.1572114)):
+The fix is to run two searches and merge their rankings.
+
+A dense (vector) list captures semantic matches; a sparse (BM25 or keyword) list captures lexical matches.
+
+Reciprocal Rank Fusion combines them by re-scoring each document according to its rank in every list, using a simple formula that needs no training ([Cormack et al., 2009](https://dl.acm.org/doi/10.1145/1571941.1572114)):
 
 ```python
 def rrf(rankings: list[list[str]], k: int = 60) -> dict[str, float]:
@@ -75,19 +123,33 @@ def rrf(rankings: list[list[str]], k: int = 60) -> dict[str, float]:
     return dict(sorted(scores.items(), key=lambda x: -x[1]))
 ```
 
-The term `1 / (k + rank + 1)` rewards documents that appear high in either list, and a document appearing in both accumulates both contributions. The `k` of 60 dampens the influence of the very top ranks so one list cannot dominate. It is a few lines of code, requires no labeled data, and is the single change I would make first to a dense-only retriever that keeps missing codes and identifiers.
+The term `1 / (k + rank + 1)` rewards documents that appear high in either list, and a document appearing in both accumulates both contributions.
+
+The `k` of 60 dampens the influence of the very top ranks so one list cannot dominate.
+
+It is a few lines of code, requires no labeled data, and is the single change I would make first to a dense-only retriever that keeps missing codes and identifiers.
 
 ## What does reranking buy you?
 
 Approximate nearest-neighbor search is built for recall at speed; its precision is mediocre. A reranker addresses that with two stages. The first stage pulls, say, 25 candidates quickly. The second uses a cross-encoder to score each candidate *against the full query*, reading both texts together — something a bi-encoder structurally cannot do because it embedded them separately. The top 3–5 by cross-encoder score go to the model.
 
-This is the same shape as a web search engine: cheap candidate generation, then expensive scoring on a shortlist. Applying a cross-encoder to 25 documents is affordable; applying it to a million is not, which is why the order of the stages matters. In practice this is usually the largest quality jump available for the smallest amount of code, but it is a precision improvement on top of recall — it cannot recover a document the first stage never returned.
+This is the same shape as a web search engine: cheap candidate generation, then expensive scoring on a shortlist.
+
+Applying a cross-encoder to 25 documents is affordable; applying it to a million is not, which is why the order of the stages matters.
+
+In practice this is usually the largest quality jump available for the smallest amount of code, but it is a precision improvement on top of recall — it cannot recover a document the first stage never returned.
 
 ## How should generation use the evidence?
 
 The final prompt contains the query and the retrieved chunks. Three instructions carry most of the weight.
 
-Ask for numbered, grounded citations so any claim can be checked against a specific chunk. Instruct the failure mode explicitly: "if the provided context does not contain the answer, say so" converts a confident fabrication into an honest refusal, which is the correct answer more often than practitioners expect. And watch the context budget — adding chunks is not monotonically better. Models attend noticeably worse to the middle of long inputs, an effect documented as "lost in the middle" ([Liu et al., 2023](https://arxiv.org/abs/2307.03172)); four to eight strong chunks routinely beat twenty mixed ones.
+Ask for numbered, grounded citations so any claim can be checked against a specific chunk.
+
+Instruct the failure mode explicitly: "if the provided context does not contain the answer, say so" converts a confident fabrication into an honest refusal, which is the correct answer more often than practitioners expect.
+
+And watch the context budget — adding chunks is not monotonically better.
+
+Models attend noticeably worse to the middle of long inputs, an effect documented as "lost in the middle" ([Liu et al., 2023](https://arxiv.org/abs/2307.03172)); four to eight strong chunks routinely beat twenty mixed ones.
 
 ## How do you know whether RAG works?
 
@@ -110,21 +172,65 @@ Once the happy path works, these are the problems that consume weeks.
 
 ## A retrieval agent built for a Bitcoin study
 
-I want to describe a system I actually built, because it exposes a limit that generic RAG tutorials skip. The [BTC Monthly ML case study](/projects/btc-monthly-ml) is a walk-forward study of monthly Bitcoin close direction over 133 out-of-sample months, with seven models, an analytic baseline, conformal price ranges, and a dashboard. It produces a large set of artifacts: metric files, ablation tables, multiple-testing results, and written reports. Part of that project was a research agent built with LangGraph whose job was automated narrative — producing written summaries of the results from the project's own artifacts.
+I want to describe a system I actually built, because it exposes a limit that generic RAG tutorials skip.
 
-The retrieval layer was deliberately lexical: BM25 and TF-IDF over the artifact files, merged with reciprocal rank fusion, rather than dense embeddings. That choice came from the material. The things that had to be retrieved exactly were percentages, file paths, and column names — `0.980 ROC-AUC`, `outputs/model_metrics.json`, `mtd_z_remaining` — and approximate semantic similarity is the wrong tool for an identifier whose meaning changes when one digit changes. The agent also had an OpenAI-compatible language model with an offline fallback, SQLite checkpoints, and a run registry so a run could be inspected later.
+The [BTC Monthly ML case study](/projects/btc-monthly-ml) is a walk-forward study of monthly Bitcoin close direction over 133 out-of-sample months, with seven models, an analytic baseline, conformal price ranges, and a dashboard.
 
-The reason narrative generation needed retrieval is the same reason the study exists: the numbers had to be traceable. A generator drawing on parametric memory will invent a plausible percentage, and a fabricated number in an ML report is indistinguishable from a real one to a reader. So the agent retrieved the artifact containing each figure before writing it, and a `number_audit` module checked every percentage in a generated memo against the retrieved context. If a number could not be found in a source artifact, it failed the check.
+It produces a large set of artifacts: metric files, ablation tables, multiple-testing results, and written reports.
 
-Here is what that agent could not establish. The audit answers "does this memo match the outputs?" — a question about consistency. It does not answer "is the method correct?" — a question about validity. Those are different, and conflating them is easy when a green checkmark says 193 checks passed. The study's central result makes the gap concrete: at day 25 the model reaches 92.5% accuracy, but a zero-parameter rule `sign(mtd_ret)` reaches 94.0%, and every model-versus-rule comparison has a Holm-adjusted p-value of 1.0. The 92.5% is `P(GREEN | move so far this month)` — a descriptive fact about a month that is nearly over, not an edge executable at the prior month-end price. No PnL, slippage, or transaction costs were computed, so no tradability claim is made.
+Part of that project was a research agent built with LangGraph whose job was automated narrative — producing written summaries of the results from the project's own artifacts.
 
-A retrieval agent could verify that every one of those sentences matched its source file. It could not decide whether the research design was sound, and it certainly could not turn a descriptive probability into a trading system. Grounding guarantees that an answer is faithful to the documents it was given; it says nothing about whether those documents are right. Keeping that distinction explicit is the most useful thing I learned from building it.
+The retrieval layer was deliberately lexical: BM25 and TF-IDF over the artifact files, merged with reciprocal rank fusion, rather than dense embeddings.
+
+That choice came from the material.
+
+The things that had to be retrieved exactly were percentages, file paths, and column names — `0.980 ROC-AUC`, `outputs/model_metrics.json`, `mtd_z_remaining` — and approximate semantic similarity is the wrong tool for an identifier whose meaning changes when one digit changes.
+
+The agent also had an OpenAI-compatible language model with an offline fallback, SQLite checkpoints, and a run registry so a run could be inspected later.
+
+The reason narrative generation needed retrieval is the same reason the study exists: the numbers had to be traceable.
+
+A generator drawing on parametric memory will invent a plausible percentage, and a fabricated number in an ML report is indistinguishable from a real one to a reader.
+
+So the agent retrieved the artifact containing each figure before writing it, and a `number_audit` module checked every percentage in a generated memo against the retrieved context.
+
+If a number could not be found in a source artifact, it failed the check.
+
+Here is what that agent could not establish.
+
+The audit answers "does this memo match the outputs?" — a question about consistency.
+
+It does not answer "is the method correct?" — a question about validity.
+
+Those are different, and conflating them is easy when a green checkmark says 193 checks passed.
+
+The study's central result makes the gap concrete: at day 25 the model reaches 92.5% accuracy, but a zero-parameter rule `sign(mtd_ret)` reaches 94.0%, and every model-versus-rule comparison has a Holm-adjusted p-value of 1.0.
+
+The 92.5% is `P(GREEN | move so far this month)` — a descriptive fact about a month that is nearly over, not an edge executable at the prior month-end price.
+
+No PnL, slippage, or transaction costs were computed, so no tradability claim is made.
+
+A retrieval agent could verify that every one of those sentences matched its source file.
+
+It could not decide whether the research design was sound, and it certainly could not turn a descriptive probability into a trading system.
+
+Grounding guarantees that an answer is faithful to the documents it was given; it says nothing about whether those documents are right.
+
+Keeping that distinction explicit is the most useful thing I learned from building it.
 
 ## Where should you start?
 
 Build the minimal pipeline end to end first — chunk, embed, retrieve, generate, cite — then add hybrid search, then reranking, then evaluation, in that order. Each step is a few hours of work with a measurable effect, and each teaches more than a week of reading about architectures.
 
-The framing worth carrying into any system like this: RAG is an information-retrieval system with a language model at the end, not a language model with search bolted on. The discipline lives in the retrieval stages, and that is where a developer's existing software skills transfer most directly. The Bitcoin agent is a good illustration of both halves — careful retrieval made the narrative trustworthy, and the piece that could not be automated was the judgement about what the numbers meant.
+The framing worth carrying into any system like this: RAG is an information-retrieval system with a language model at the end, not a language model with search bolted on.
+
+The discipline lives in the retrieval stages, and that is where a developer's existing software skills transfer most directly.
+
+The Bitcoin agent is a good illustration of both halves — careful retrieval made the narrative trustworthy, and the piece that could not be automated was the judgement about what the numbers meant.
+
+<KeyPoint>
+Retrieval adds context to an answer; it does not validate that context.
+</KeyPoint>
 
 ## References & Further Reading
 

@@ -9,57 +9,179 @@ tags:
   - Evaluation
 ---
 
-Interaction to Next Paint arrives as a single number, and a single number invites a single verdict: pass or fail. That verdict is weaker than it looks. INP summarises interactions that real visitors had with a page; it is not a property of the code you shipped. The useful question is not "is our INP good?" but "which interaction, on which device, was slow, and which phase produced the delay?" The sequence below — measure, diagnose, decide — is a way to answer that with the evidence actually available. It matters here because this site carries several implementation choices that look like performance work, but none of them was measured for this article.
+<Lead>
+INP arrives as a single field metric. Field data identifies a slow interaction, and its trace shows the phase to investigate before you choose a fix.
+</Lead>
+
+## In short
+
+INP is a field metric, not a property of code. Use field data to pick an interaction, a trace to name its phase, and an honest baseline before deciding what to change first.
+
+{/* note-style:batch90 */}
+
+Interaction to Next Paint arrives as a single number, and a single number invites a single verdict: pass or fail.
+
+That verdict is weaker than it looks.
+
+INP summarises interactions that real visitors had with a page; it is not a property of the code you shipped.
+
+The useful question is not "is our INP good?" but "which interaction, on which device, was slow, and which phase produced the delay?" The sequence below — measure, diagnose, decide — is a way to answer that with the evidence actually available.
+
+It matters here because this site carries several implementation choices that look like performance work, but none of them was measured for this article.
 
 ## What does an INP number actually tell you?
 
 INP is the latency from an interaction to the next paint, summarised across a visit and reported as a percentile of field sessions. It tells you how the slowest common interactions behaved for measured visitors. It says nothing about a specific tap, a device you did not sample, or the handler responsible.
 
-INP replaced First Input Delay. FID timed only the gap before the first event handler could run; INP looks at interactions across the visit and reports a representative slow one. It covers clicks, taps and key presses, not continuous gestures such as scrolling. Google evaluates it at the 75th percentile of real Chrome sessions over a rolling 28-day window, with 200 ms as the good threshold. Read those qualifiers together: the number describes the experience of the slowest quarter of sampled visitors, not the worst moment and not your visitor. A page can carry one genuinely painful control and still sit in the good band if that control is rare in the sample, because a percentile compresses a distribution into one point.
+INP replaced First Input Delay.
 
-This is why the first decision is about evidence, not code. Before tuning anything, ask what period the number covers and how much traffic produced it. A percentile computed from a handful of sessions is fragile; one from a busy month is stable but can still hide a segment that matters to you. Aggregate scores are good health checks and poor diagnoses. Treat the score as a prompt to find the interaction behind it, not as a verdict on the engineering.
+FID timed only the gap before the first event handler could run; INP looks at interactions across the visit and reports a representative slow one.
+
+It covers clicks, taps and key presses, not continuous gestures such as scrolling.
+
+Google evaluates it at the 75th percentile of real Chrome sessions over a rolling 28-day window, with 200 ms as the good threshold.
+
+Read those qualifiers together: the number describes the experience of the slowest quarter of sampled visitors, not the worst moment and not your visitor.
+
+A page can carry one genuinely painful control and still sit in the good band if that control is rare in the sample, because a percentile compresses a distribution into one point.
+
+This is why the first decision is about evidence, not code.
+
+Before tuning anything, ask what period the number covers and how much traffic produced it.
+
+A percentile computed from a handful of sessions is fragile; one from a busy month is stable but can still hide a segment that matters to you.
+
+Aggregate scores are good health checks and poor diagnoses.
+
+Treat the score as a prompt to find the interaction behind it, not as a verdict on the engineering.
 
 ## How do field and lab data answer different questions?
 
 Field data is telemetry from real Chrome users, gathered through the Chrome User Experience Report and aggregated over a rolling window. Lab data is one scripted run under fixed conditions. Field data tells you which interaction is slow and for whom; a trace tells you why. Neither substitutes for the other.
 
-The lab asks whether a page can respond quickly under a fixed set of assumptions. The field asks what the slowest quarter of visitors actually experienced. Only the second determines Core Web Vitals status. A green Lighthouse report beside a failing Search Console report is not a broken toolchain: the scripted run never touched the control that visitors hammer on a mid-range phone, so it never had the chance to be slow there. INP widens the gap more than earlier metrics did, because a scripted run performs only the interactions it was told to perform.
+The lab asks whether a page can respond quickly under a fixed set of assumptions.
 
-Use the lab to reproduce a known problem under controlled conditions and to verify that a candidate fix is mechanically sound. Use the field to decide which problem is worth fixing at all. A lab score can tell you that a change works; it cannot tell you that real users improved. If you only have lab data, you are optimising for a visitor who does not exist, and you should expect the field percentile to ignore your work.
+The field asks what the slowest quarter of visitors actually experienced.
+
+Only the second determines Core Web Vitals status.
+
+A green Lighthouse report beside a failing Search Console report is not a broken toolchain: the scripted run never touched the control that visitors hammer on a mid-range phone, so it never had the chance to be slow there.
+
+INP widens the gap more than earlier metrics did, because a scripted run performs only the interactions it was told to perform.
+
+Use the lab to reproduce a known problem under controlled conditions and to verify that a candidate fix is mechanically sound.
+
+Use the field to decide which problem is worth fixing at all.
+
+A lab score can tell you that a change works; it cannot tell you that real users improved.
+
+If you only have lab data, you are optimising for a visitor who does not exist, and you should expect the field percentile to ignore your work.
 
 ## Where does the time in an interaction go?
 
 Every interaction splits into input delay, while the main thread finishes other work; processing time, inside the event handler and its DOM updates; and presentation delay, while style, layout and paint catch up. A slow score can come from any of the three, so the phase has to be identified before a fix is chosen.
 
-Those three phases give the diagnosis its vocabulary. Input delay is the wait before the handler starts, usually because the main thread is occupied by other work. Processing time is the handler and the updates it performs. Presentation delay is the wait for style, layout and paint to produce the next visible frame. A long task — main-thread work running for more than roughly 50 ms — can inflate the first two at once, because it blocks the handler and postpones the render that follows it.
+Those three phases give the diagnosis its vocabulary.
 
-The remedies belong to phases, not to a generic instruction to optimise JavaScript. If the trace shows input delay, ask what occupies the main thread when the visitor acts. If it shows processing time, ask what the handler does and whether that work can be split and yielded with scheduler.yield(). If presentation delay dominates, ask what forces layout or a heavy paint after the handler runs. Network tuning rarely moves a metric whose time is spent on the main thread; shipping a smaller image will not shorten a blocked event handler. The phase classification is what keeps a fix aimed at the right layer.
+Input delay is the wait before the handler starts, usually because the main thread is occupied by other work.
+
+Processing time is the handler and the updates it performs.
+
+Presentation delay is the wait for style, layout and paint to produce the next visible frame.
+
+A long task — main-thread work running for more than roughly 50 ms — can inflate the first two at once, because it blocks the handler and postpones the render that follows it.
+
+The remedies belong to phases, not to a generic instruction to optimise JavaScript.
+
+If the trace shows input delay, ask what occupies the main thread when the visitor acts.
+
+If it shows processing time, ask what the handler does and whether that work can be split and yielded with scheduler.yield().
+
+If presentation delay dominates, ask what forces layout or a heavy paint after the handler runs.
+
+Network tuning rarely moves a metric whose time is spent on the main thread; shipping a smaller image will not shorten a blocked event handler.
+
+The phase classification is what keeps a fix aimed at the right layer.
 
 ## What did this site actually change, and what did it not measure?
 
 This site ships next/font with display swap, next/image with explicit sizes and fetchPriority, an inline pre-paint theme script, GTM loaded afterInteractive with Consent Mode defaults, and a noscript reveal fallback. Its articles index replaced a per-request shuffle with a stable list. None of those choices was measured for this article.
 
-Each choice targets a phase or a boundary, which is why they are worth naming. next/font emits self-hosted font files with display swap, so text is visible while the web font downloads rather than sitting invisible, though the swap can move metrics when it lands. The home page portrait uses next/image with an explicit sizes value and fetchPriority="high", so it is discoverable early and delivered at a sensible width. The inline theme script reads the stored preference and applies it before paint, avoiding a flash that would otherwise be corrected after render. GTM is loaded with afterInteractive and Consent Mode defaults denied, so tag code does not compete with the initial parse and no analytics storage is written before a choice. A noscript style rule keeps scroll-reveal content visible when scripting is off.
+Each choice targets a phase or a boundary, which is why they are worth naming. next/font emits self-hosted font files with display swap, so text is visible while the web font downloads rather than sitting invisible, though the swap can move metrics when it lands.
 
-The articles index is the one case here with an explicit before and after. It previously called connection() and applied a Fisher-Yates shuffle on every request, which left "Arranging articles…" in the first HTML response until the list streamed in. It now serves a stable static list, so links and structured data are present in the raw document. That was a decision about which bytes exist at first response, not a response to a measured INP failure.
+The home page portrait uses next/image with an explicit sizes value and fetchPriority="high", so it is discoverable early and delivered at a sensible width.
 
-State the limit plainly: no Core Web Vitals field data, no Lighthouse scores and no Search Console data were collected for this article. These are implementation decisions, not evidence of a particular value. Calling them optimisations without a measurement would repeat the mistake the metric is meant to prevent.
+The inline theme script reads the stored preference and applies it before paint, avoiding a flash that would otherwise be corrected after render.
+
+GTM is loaded with afterInteractive and Consent Mode defaults denied, so tag code does not compete with the initial parse and no analytics storage is written before a choice.
+
+A noscript style rule keeps scroll-reveal content visible when scripting is off.
+
+The articles index is the one case here with an explicit before and after.
+
+It previously called connection() and applied a Fisher-Yates shuffle on every request, which left "Arranging articles…" in the first HTML response until the list streamed in.
+
+It now serves a stable static list, so links and structured data are present in the raw document.
+
+That was a decision about which bytes exist at first response, not a response to a measured INP failure.
+
+State the limit plainly: no Core Web Vitals field data, no Lighthouse scores and no Search Console data were collected for this article.
+
+These are implementation decisions, not evidence of a particular value.
+
+Calling them optimisations without a measurement would repeat the mistake the metric is meant to prevent.
 
 ## How do you move from a score to a decision?
 
 Start with the field percentile and its traffic window, then segment by route, device and interaction type until one control owns the slow tail. Reproduce that control in a lab, capture a trace, and classify the delay as input, processing or presentation. Only then choose the smallest fix aimed at that phase.
 
-The sequence is short because each step removes a class of guesses. Measure: confirm the percentile, the window and the sample behind it. Diagnose: find the control that owns the slow tail, reproduce it, capture a performance trace, and classify the delay. Decide: attribute long tasks to first-party code or a third-party tag, then apply the narrowest change that targets the phase you named. Recheck in the field rather than against a local run, because the only verdict that matters is the distribution you will be judged on.
+The sequence is short because each step removes a class of guesses.
 
-If I had to name a first change today, it would not be a font or an image hint. It would be instrumentation: record INP with its interaction target and long-task attribution, so the next decision rests on a field breakdown rather than on inference from source code. Without that, the choice between splitting a handler and deferring a tag is a coin toss dressed as engineering. Once a breakdown exists and one interaction dominates, the first code change I would make is to break the long tasks in that interaction, because input delay and processing are the phases most directly under our control. Presentation delay in this layout is already bounded by modest DOM work and pre-paint decisions, so it is the weaker first bet.
+Measure: confirm the percentile, the window and the sample behind it.
+
+Diagnose: find the control that owns the slow tail, reproduce it, capture a performance trace, and classify the delay.
+
+Decide: attribute long tasks to first-party code or a third-party tag, then apply the narrowest change that targets the phase you named.
+
+Recheck in the field rather than against a local run, because the only verdict that matters is the distribution you will be judged on.
+
+If I had to name a first change today, it would not be a font or an image hint.
+
+It would be instrumentation: record INP with its interaction target and long-task attribution, so the next decision rests on a field breakdown rather than on inference from source code.
+
+Without that, the choice between splitting a handler and deferring a tag is a coin toss dressed as engineering.
+
+Once a breakdown exists and one interaction dominates, the first code change I would make is to break the long tasks in that interaction, because input delay and processing are the phases most directly under our control.
+
+Presentation delay in this layout is already bounded by modest DOM work and pre-paint decisions, so it is the weaker first bet.
 
 ## What would change your mind about a passing score?
 
 A passing percentile can hide a slow interaction that matters commercially, and it can shift with traffic or a new tag without a deploy. Segment the field data, keep the observation dated, and name the condition that would send you back to the trace. A number without that condition is not a decision.
 
-The percentile hides the tail by construction. A page can meet the threshold while a specific action remains painful for a small group, and if that action is tied to revenue, an aggregate pass is technically good and commercially unhelpful. Segmenting by device, route or interaction type is the remedy, but it needs enough samples to mean anything. Low-traffic pages and new features often lack the volume for a confident read. That is a limit of the evidence, not a flaw to paper over with a lab score.
+The percentile hides the tail by construction.
 
-A pass also has a shelf life. Third-party tags, marketing scripts and content changes can degrade responsiveness without a deployment, so a good number from last month is not a claim about today. Keep observations dated, keep a named owner, and write down the condition that would send you back to the trace — a new tag, a falling field percentile, or a complaint about one control. That condition is what turns a one-off check into a decision you can defend later. For the wider symptom-to-cause framing, see [Core Web Vitals: Diagnose LCP, INP, and CLS](/articles/core-web-vitals-diagnose-lcp-inp-cls); for the interaction-level walkthrough, see [How to Get INP Optimization Right](/articles/how-to-get-inp-optimization-right).
+A page can meet the threshold while a specific action remains painful for a small group, and if that action is tied to revenue, an aggregate pass is technically good and commercially unhelpful.
+
+Segmenting by device, route or interaction type is the remedy, but it needs enough samples to mean anything.
+
+Low-traffic pages and new features often lack the volume for a confident read.
+
+That is a limit of the evidence, not a flaw to paper over with a lab score.
+
+A pass also has a shelf life.
+
+Third-party tags, marketing scripts and content changes can degrade responsiveness without a deployment, so a good number from last month is not a claim about today.
+
+Keep observations dated, keep a named owner, and write down the condition that would send you back to the trace — a new tag, a falling field percentile, or a complaint about one control.
+
+That condition is what turns a one-off check into a decision you can defend later.
+
+For the wider symptom-to-cause framing, see [Core Web Vitals: Diagnose LCP, INP, and CLS](/articles/core-web-vitals-diagnose-lcp-inp-cls); for the interaction-level walkthrough, see [How to Get INP Optimization Right](/articles/how-to-get-inp-optimization-right).
+
+<KeyPoint>
+Use field data to choose an interaction, a trace to locate its slow phase and a baseline to assess the change.
+</KeyPoint>
 
 ## References & Further Reading
 

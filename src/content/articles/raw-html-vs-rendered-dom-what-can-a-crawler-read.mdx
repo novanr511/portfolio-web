@@ -8,13 +8,41 @@ tags:
   - Crawlability
 ---
 
-I fetched `https://novandri.com` with a plain HTTP client and searched the response for the homepage H1. It was there: "Web developer. SEO specialist. Learning AI in public." So were the section copy, the article links, the JSON-LD scripts, and the portrait preload. None of it needed JavaScript to exist. That is the raw HTML, and it is the first thing any crawler reads. The rendered DOM is a different artifact — the tree a browser builds after scripts run. On this site those two views used to diverge on the article index, and the difference was visible in a single fallback string.
+<Lead>
+I fetched `https://novandri.com` with `curl` and found the homepage H1 in the raw response. Comparing that HTML with the rendered DOM shows what JavaScript added later.
+</Lead>
+
+## In short
+
+Fetch a page with curl, check the H1 and links, then compare with the rendered DOM. The article list's earlier fallback string is the worked failure case.
+
+{/* note-style:batch60 */}
+
+I fetched `https://novandri.com` with a plain HTTP client and searched the response for the homepage H1.
+
+It was there: "Web developer.
+
+SEO specialist.
+
+Learning AI in public." So were the section copy, the article links, the JSON-LD scripts, and the portrait preload.
+
+None of it needed JavaScript to exist.
+
+That is the raw HTML, and it is the first thing any crawler reads.
+
+The rendered DOM is a different artifact — the tree a browser builds after scripts run.
+
+On this site those two views used to diverge on the article index, and the difference was visible in a single fallback string.
 
 ## What is the difference between raw HTML and the rendered DOM?
 
 Raw HTML is the byte stream the server sends in the initial HTTP response, before any script executes. The rendered DOM is the node tree a browser builds after parsing that HTML, running JavaScript, and applying mutations. One is a text file you can grep; the other is a live structure in memory. Crawlers read both, at different stages.
 
-Right-clicking "Inspect" in Chrome shows the rendered DOM, not what arrived over the network. View-source, or `curl`, shows the raw response. Confusing the two is the most common mistake in a rendering audit, because an element can be visible in the browser and absent from the bytes a crawler parses first.
+Right-clicking "Inspect" in Chrome shows the rendered DOM, not what arrived over the network.
+
+View-source, or `curl`, shows the raw response.
+
+Confusing the two is the most common mistake in a rendering audit, because an element can be visible in the browser and absent from the bytes a crawler parses first.
 
 ## How do I capture the raw HTML a crawler first sees?
 
@@ -25,7 +53,11 @@ curl -sSL -A "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot
   https://novandri.com -o home-raw.html
 ```
 
-The `-sSL` flags keep progress output away and follow redirects. I keep the saved file because the next step is a text search, and because comparing two captures over time is easier than re-fetching from memory. Check the status line too: a `308` on the `www` host is expected here, while a `200` with an empty body is not.
+The `-sSL` flags keep progress output away and follow redirects.
+
+I keep the saved file because the next step is a text search, and because comparing two captures over time is easier than re-fetching from memory.
+
+Check the status line too: a `308` on the `www` host is expected here, while a `200` with an empty body is not.
 
 ## How do I check the H1 and primary links in that response?
 
@@ -37,7 +69,11 @@ grep -o 'href="/articles[^"]*"' home-raw.html | sort -u | head
 grep -c 'application/ld+json' home-raw.html
 ```
 
-On the homepage those commands return the H1, the article destinations, and the JSON-LD script tags. The portrait preload is in the same response. That is what I mean by verified: a direct fetch and a text search, not an assumption borrowed from the framework's documentation.
+On the homepage those commands return the H1, the article destinations, and the JSON-LD script tags.
+
+The portrait preload is in the same response.
+
+That is what I mean by verified: a direct fetch and a text search, not an assumption borrowed from the framework's documentation.
 
 ## How do I compare that with the rendered DOM?
 
@@ -62,49 +98,95 @@ diff -u \
   <(grep -o 'href="/articles/[^"]*"' articles-rendered.html | sort -u)
 ```
 
-Identical lists mean the links exist in both states. Links that appear only in the rendered file depend on the render pass. Links that vanish in the rendered file point to a hydration failure, where client code removes something the server sent. That third case is rarer and more serious than the second.
+Identical lists mean the links exist in both states.
+
+Links that appear only in the rendered file depend on the render pass.
+
+Links that vanish in the rendered file point to a hydration failure, where client code removes something the server sent.
+
+That third case is rarer and more serious than the second.
 
 ## What did the article list look like before the fix?
 
 The earlier `/articles` page called `connection()` and then shuffled the article list with Fisher-Yates on every request. Its initial HTML held only the fallback text "Arranging articles…". The real list streamed in later. A curl capture of that version would have found no article links and no Blog JSON-LD in the first response.
 
-Two things were wrong, and they are worth separating. The list did not exist at build time, so link discovery had to come from a later render or from another surface such as the sitemap. And the order changed on every request, which made two captures of the same URL hard to compare. Shuffling is harmless for a canonical tag but pointless for a reader.
+Two things were wrong, and they are worth separating.
+
+The list did not exist at build time, so link discovery had to come from a later render or from another surface such as the sitemap.
+
+And the order changed on every request, which made two captures of the same URL hard to compare.
+
+Shuffling is harmless for a canonical tag but pointless for a reader.
 
 ## What changed when the list became static?
 
 The page now reads the inventory from the filesystem at build time and renders a stable list. The fallback string no longer appears in the initial HTML. The article links, the category links, and the Blog JSON-LD all come from that one build-time list, so a first-pass parse can read the same inventory a reader sees.
 
-This was a structural change, not a measured improvement. I did not compare rankings or traffic before and after, and none should be inferred from it. The concrete result is narrow: the bytes a crawler parses first now contain the links and the structured description of the list. The rendering models behind that choice are compared in [JavaScript SEO: SSR, CSR, SSG, ISR, and Cache Components](/articles/javascript-seo-ssr-csr-ssg-isr).
+This was a structural change, not a measured improvement.
+
+I did not compare rankings or traffic before and after, and none should be inferred from it.
+
+The concrete result is narrow: the bytes a crawler parses first now contain the links and the structured description of the list.
+
+The rendering models behind that choice are compared in [JavaScript SEO: SSR, CSR, SSG, ISR, and Cache Components](/articles/javascript-seo-ssr-csr-ssg-isr).
 
 ## What does streaming change for a crawler?
 
 Streaming sends the response in chunks: a shell first, then dynamic sections as they resolve. The early bytes can be a complete, useful document, or they can be a loading state. What matters is where the boundary sits. A heading inside the shell is first-pass content; one inside a later chunk is not.
 
-The old fallback string was exactly that boundary: the shell arrived with "Arranging articles…" and the list followed as a separate chunk. When you inspect a streamed response with curl, check where the text you care about lands relative to that boundary. A page can be mostly prerendered and still hide one important block behind a stream.
+The old fallback string was exactly that boundary: the shell arrived with "Arranging articles…" and the list followed as a separate chunk.
+
+When you inspect a streamed response with curl, check where the text you care about lands relative to that boundary.
+
+A page can be mostly prerendered and still hide one important block behind a stream.
 
 ## What does client-side rendering change?
 
 Client rendering moves assembly into the browser. The initial response is an application shell plus script bundles, and the headings, links, and metadata appear only after those scripts execute. That does not make them invisible, but it puts them behind a render step that the first-pass parse cannot see.
 
-Crawlable links still matter here. A real `<a href="/articles/...">` element is discoverable whether it was in the first response or injected later, provided it uses a normal URL and is not a `javascript:` pseudo-link or a click handler on a `<span>`. A client-rendered page that emits semantic anchors is in a different position from one that navigates through events alone.
+Crawlable links still matter here.
+
+A real `<a href="/articles/...">` element is discoverable whether it was in the first response or injected later, provided it uses a normal URL and is not a `javascript:` pseudo-link or a click handler on a `<span>`.
+
+A client-rendered page that emits semantic anchors is in a different position from one that navigates through events alone.
 
 ## Will a crawler wait for JavaScript to run?
 
 Google does render JavaScript: a page that returns `200` enters a rendering queue and a headless browser produces the DOM used for indexing. But that pass is deferred and not instant, and Google says the wait can be seconds or longer. Other bots execute no JavaScript at all, so for them the raw response is the whole page.
 
-So "will it wait?" has two answers. For Google, usually yes, eventually, with a delay that is hard to predict from outside. For the long tail of crawlers that only parse the response, no. Putting primary text and links in the raw bytes removes the dependency on that timing. It buys predictability, not a ranking guarantee.
+So "will it wait?" has two answers.
+
+For Google, usually yes, eventually, with a delay that is hard to predict from outside.
+
+For the long tail of crawlers that only parse the response, no.
+
+Putting primary text and links in the raw bytes removes the dependency on that timing.
+
+It buys predictability, not a ranking guarantee.
 
 ## What can this method not tell me?
 
 A curl and diff audit shows what is in the two documents; it does not show what a search engine decided afterwards. I collected no Core Web Vitals measurements, no Search Console data, and no device-lab results for these pages. A clean diff is evidence about bytes, not about indexing, crawling frequency, or ranking.
 
-Robots directives, `noindex`, and a canonical pointing elsewhere all operate after the content is present. Structured data in the response is real markup, but valid markup is not a rich result, and the JSON-LD here should be read against the visible page. The relationship between markup and what readers actually see is covered in [Structured Data and Schema.org: What It Can and Cannot Do](/articles/structured-data-and-schema-org-what-it-can-and-cannot-do).
+Robots directives, `noindex`, and a canonical pointing elsewhere all operate after the content is present.
+
+Structured data in the response is real markup, but valid markup is not a rich result, and the JSON-LD here should be read against the visible page.
+
+The relationship between markup and what readers actually see is covered in [Structured Data and Schema.org: What It Can and Cannot Do](/articles/structured-data-and-schema-org-what-it-can-and-cannot-do).
 
 ## Where should I start on my own site?
 
 Pick one important page, fetch it with curl, and grep for the H1, the primary links, and the JSON-LD. If all three are present, stop there; the first pass is covered. If any are missing, capture the rendered DOM and diff the two. That tells you whether the gap is a timing problem or a missing element.
 
-Keep the captures. They are cheap artifacts, and they make the next audit a comparison rather than a fresh guess. For this site the homepage already passes that first check, and the article index was the one that needed the structural fix described above.
+Keep the captures.
+
+They are cheap artifacts, and they make the next audit a comparison rather than a fresh guess.
+
+For this site the homepage already passes that first check, and the article index was the one that needed the structural fix described above.
+
+<KeyPoint>
+Compare raw HTML with the rendered DOM to see which content arrives before JavaScript.
+</KeyPoint>
 
 ## References & Further Reading
 

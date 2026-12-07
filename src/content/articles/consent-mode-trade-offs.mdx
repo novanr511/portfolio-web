@@ -9,55 +9,141 @@ tags:
   - Technical SEO
 ---
 
+<Lead>
+The site pushes four Consent Mode defaults to denied before GTM processes the data layer, then grants only analytics_storage when a visitor accepts analytics. That code controls tag behavior; it does not establish a lawful basis.
+</Lead>
+
+## In short
+
+Consent Mode can make a denial effective for tags, but legal basis, purpose and consent quality remain separate decisions. The implementation described is limited to one analytics tag, and the author cannot verify the external GTM container or claim modeled conversions are configured.
+
+{/* note-style:batch120 */}
+
 No: Consent Mode v2 is a signal that tags can read, not a lawful basis for processing.
 
-Before any analytics tag runs on this site, a script pushes a consent default: `ad_storage`, `analytics_storage`, `ad_user_data` and `ad_personalization` are all set to `denied`, with `wait_for_update: 500`. That block is the most concrete thing I can say about Consent Mode v2, because it is in this repository and I can point to the file. What it is not is permission. The decision worth examining is what a denied signal actually buys a site owner, and what it quietly leaves unsettled.
+Before any analytics tag runs on this site, a script pushes a consent default: `ad_storage`, `analytics_storage`, `ad_user_data` and `ad_personalization` are all set to `denied`, with `wait_for_update: 500`.
+
+That block is the most concrete thing I can say about Consent Mode v2, because it is in this repository and I can point to the file.
+
+What it is not is permission.
+
+The decision worth examining is what a denied signal actually buys a site owner, and what it quietly leaves unsettled.
 
 ## What does Consent Mode v2 actually change?
 
 Consent Mode v2 lets tags read a user's consent state and adjust their behavior before storage or network activity happens. This site pushes a default of denied for four purposes, then a banner can update `analytics_storage` to granted. The signal governs tag behavior; it does not decide whether the underlying processing is lawful.
 
-The mechanism is two commands. A `consent` default is pushed before the tag manager processes the data layer, so the restrictive state exists before any tag can act. A later `consent` update can change a specific purpose. The `wait_for_update: 500` value gives the banner a 500 millisecond window to communicate a choice before tags proceed. In this codebase that default is kept as the first `afterInteractive` script, deliberately ordered ahead of `gtm.js`.
+The mechanism is two commands.
 
-A specific first-hand detail: the tag manager script itself can load. With those four signals denied, it does not write analytics cookies such as `_ga` and does not send analytics events. That is written down on this site's `/privacy` page, and it is the behavior I checked in the code. A loaded script is not the same as an active tracker; the consent state is what separates them.
+A `consent` default is pushed before the tag manager processes the data layer, so the restrictive state exists before any tag can act.
 
-Google's documentation describes the states and the default/update commands. It does not supply a legal basis for processing, and nothing in a vendor's configuration guide turns a signal into authority. The tool operates at the level of tags and flags.
+A later `consent` update can change a specific purpose.
+
+The `wait_for_update: 500` value gives the banner a 500 millisecond window to communicate a choice before tags proceed.
+
+In this codebase that default is kept as the first `afterInteractive` script, deliberately ordered ahead of `gtm.js`.
+
+A specific first-hand detail: the tag manager script itself can load.
+
+With those four signals denied, it does not write analytics cookies such as `_ga` and does not send analytics events.
+
+That is written down on this site's `/privacy` page, and it is the behavior I checked in the code.
+
+A loaded script is not the same as an active tracker; the consent state is what separates them.
+
+Google's documentation describes the states and the default/update commands.
+
+It does not supply a legal basis for processing, and nothing in a vendor's configuration guide turns a signal into authority.
+
+The tool operates at the level of tags and flags.
 
 ## Is a consent signal a lawful basis for processing?
 
 No. Consent Mode is a technical control; GDPR Article 6 supplies the lawful bases: consent, contract, legal obligation, vital interests, public task and legitimate interests. An honored denial makes a tag quiet, not the processing lawful. A granted signal is not permission either if the consent behind it was not freely given, specific and informed.
 
-This is the sentence I would underline: **Consent Mode is not legal permission.** Article 6 requires at least one basis for each processing purpose, and consent is one basis among six with conditions of its own. UK guidance adds that consent must be freely given, specific, informed and unambiguous, and that a person can withdraw it. A state stored in a tag manager cannot satisfy those conditions by itself.
+This is the sentence I would underline: **Consent Mode is not legal permission.** Article 6 requires at least one basis for each processing purpose, and consent is one basis among six with conditions of its own.
 
-The useful decision rule keeps two questions apart. First ask whether processing may occur at all, and under which basis. Only then ask what the tags should do when the consent state is denied. A purpose resting on legitimate interests may not be governed by a consent signal in the way an analytics cookie is; a purpose that genuinely needs consent is not rescued by a granted state obtained through a pre-ticked box.
+UK guidance adds that consent must be freely given, specific, informed and unambiguous, and that a person can withdraw it.
 
-I am describing a decision discipline, not offering a legal opinion. Jurisdictions weight these bases differently, and the mapping has to be rechecked when a site enters a new one. What I can verify here is the engineering: the code sends a state, and a state is not a conclusion of law.
+A state stored in a tag manager cannot satisfy those conditions by itself.
+
+The useful decision rule keeps two questions apart.
+
+First ask whether processing may occur at all, and under which basis.
+
+Only then ask what the tags should do when the consent state is denied.
+
+A purpose resting on legitimate interests may not be governed by a consent signal in the way an analytics cookie is; a purpose that genuinely needs consent is not rescued by a granted state obtained through a pre-ticked box.
+
+I am describing a decision discipline, not offering a legal opinion.
+
+Jurisdictions weight these bases differently, and the mapping has to be rechecked when a site enters a new one.
+
+What I can verify here is the engineering: the code sends a state, and a state is not a conclusion of law.
 
 ## What did implementing it on this site actually require?
 
 Three pieces, all in this repository: a default pushed before GTM processes the data layer, a banner that writes the choice to `localStorage` under `novan-consent`, and a `/privacy` page describing the behavior. On a return visit the stored choice is read and the granted state re-applied, because the default resets on every load.
 
-The default resets deliberately. Every page load starts denied, so a returning visitor who previously accepted needs the granted state restored; otherwise analytics would silently stop. The banner reads the stored value with `useSyncExternalStore` so server rendering and hydration agree, and it stays hidden until the real value is known. Those are ordinary front-end concerns, but they matter because a mismatch here can show the wrong choice to a visitor.
+The default resets deliberately.
 
-The two buttons are equally visible and nothing is pre-ticked. Choosing `Accept analytics` writes `novan-consent` and calls `gtag('consent', 'update', { analytics_storage: 'granted' })`. Choosing `Reject` writes the same key with a different value and leaves the four defaults untouched. The `/privacy` page names both local keys — `theme` and `novan-consent` — and states that this site never sends them to a server.
+Every page load starts denied, so a returning visitor who previously accepted needs the granted state restored; otherwise analytics would silently stop.
 
-Scope is worth stating honestly. In the repository code there is no modeling configuration and no consentless-ping setup; the default and the single update are the whole mechanism I can see. Whether the external GTM container enables anything beyond these signals is not something I can verify from this codebase, so I make no claim about it. That limit is part of the evidence, not a footnote.
+The banner reads the stored value with `useSyncExternalStore` so server rendering and hydration agree, and it stays hidden until the real value is known.
+
+Those are ordinary front-end concerns, but they matter because a mismatch here can show the wrong choice to a visitor.
+
+The two buttons are equally visible and nothing is pre-ticked.
+
+Choosing `Accept analytics` writes `novan-consent` and calls `gtag('consent', 'update', { analytics_storage: 'granted' })`.
+
+Choosing `Reject` writes the same key with a different value and leaves the four defaults untouched.
+
+The `/privacy` page names both local keys — `theme` and `novan-consent` — and states that this site never sends them to a server.
+
+Scope is worth stating honestly.
+
+In the repository code there is no modeling configuration and no consentless-ping setup; the default and the single update are the whole mechanism I can see.
+
+Whether the external GTM container enables anything beyond these signals is not something I can verify from this codebase, so I make no claim about it.
+
+That limit is part of the evidence, not a footnote.
 
 ## What does accepting analytics actually grant?
 
 Only `analytics_storage`. The `ad_storage`, `ad_user_data` and `ad_personalization` signals remain denied even after a visitor clicks accept, because this site runs a single analytics tag and no advertising tags. The choice is recorded locally as `novan-consent`; rejecting does not write a separate denial value, it simply leaves the defaults in place.
 
-That asymmetry is easy to miss when a banner says only "Accept analytics", but it is the correct shape for this site. A visitor who opts into measurement has not opted into advertising, and the code does not pretend otherwise. If an advertising tag is added later, the consent logic has to change with it; today's grant does not cover a tag that does not exist.
+That asymmetry is easy to miss when a banner says only "Accept analytics", but it is the correct shape for this site.
 
-This is a decision about scope, not a setting to copy. A larger site with several tags would need a purpose-by-purpose map, because one bit in local storage cannot express six different answers. The honest move is to make the banner's promise as narrow as the configuration it controls, and to keep a record of what each choice enables. The same discipline applies to other third-party scripts, which are reviewed separately in [Third-Party Scripts](/articles/third-party-scripts-examples).
+A visitor who opts into measurement has not opted into advertising, and the code does not pretend otherwise.
+
+If an advertising tag is added later, the consent logic has to change with it; today's grant does not cover a tag that does not exist.
+
+This is a decision about scope, not a setting to copy.
+
+A larger site with several tags would need a purpose-by-purpose map, because one bit in local storage cannot express six different answers.
+
+The honest move is to make the banner's promise as narrow as the configuration it controls, and to keep a record of what each choice enables.
+
+The same discipline applies to other third-party scripts, which are reviewed separately in [Third-Party Scripts](/articles/third-party-scripts-examples).
 
 ## Where does modeling help, and where does it mislead?
 
 Advanced Consent Mode can estimate conversions where consent was denied, filling reporting gaps. An estimate is not an observation, and it cannot manufacture lawful consent. This site configures no modeled conversions in the code I control, so its analytics figures rest on observed events under a granted state, not on inferred totals.
 
-Modeling solves a real reporting problem: denied consent leaves holes in a conversion series, and a team may want a continuous view. The cost is provenance. An estimated row looks identical to a measured row in a dashboard, and the uncertainty attached to it disappears the moment someone exports a clean total. Blending the two without a label invites decisions that appear evidence-based but rest on an assumption.
+Modeling solves a real reporting problem: denied consent leaves holes in a conversion series, and a team may want a continuous view.
 
-For a site with one analytics tag and no advertising, the trade did not justify enabling it here. There is little to recover, and a number whose source is harder to explain is a poor foundation for an honest decision. That is a judgment about this site's needs, not a general verdict on modeling; a team with material gaps might reasonably reach the opposite conclusion, provided it labels the result.
+The cost is provenance.
+
+An estimated row looks identical to a measured row in a dashboard, and the uncertainty attached to it disappears the moment someone exports a clean total.
+
+Blending the two without a label invites decisions that appear evidence-based but rest on an assumption.
+
+For a site with one analytics tag and no advertising, the trade did not justify enabling it here.
+
+There is little to recover, and a number whose source is harder to explain is a poor foundation for an honest decision.
+
+That is a judgment about this site's needs, not a general verdict on modeling; a team with material gaps might reasonably reach the opposite conclusion, provided it labels the result.
 
 ## How do you audit a consent implementation?
 
@@ -73,15 +159,35 @@ A repeatable checklist follows from that:
 6. Label modeled figures distinctly from observed ones.
 7. Record the basis and a recheck condition beside the tag configuration.
 
-Step five is the one most often skipped. A configuration that works on acceptance tells you nothing about rejection, and rejection is the path where a stray ping does the most damage. Step seven gives the next reviewer a memory: without it, nobody can tell whether a tag was paused for a reason or simply left behind by an update. The purpose-and-basis record belongs with the rest of your data-governance decisions, discussed in [Data Governance: Managing Data as an Asset](/articles/data-governance-managing-data-as-an-asset).
+Step five is the one most often skipped.
+
+A configuration that works on acceptance tells you nothing about rejection, and rejection is the path where a stray ping does the most damage.
+
+Step seven gives the next reviewer a memory: without it, nobody can tell whether a tag was paused for a reason or simply left behind by an update.
+
+The purpose-and-basis record belongs with the rest of your data-governance decisions, discussed in [Data Governance: Managing Data as an Asset](/articles/data-governance-managing-data-as-an-asset).
 
 ## What can't a consent signal settle?
 
 Retention, transfers, data sharing and other lawful bases sit outside a consent signal. Consent Mode reports a state to tags; it does not define how long data is kept, where it goes, or whether a purpose needs consent at all. A review that stops at the tool has stopped before the harder decisions.
 
-A single signal cannot express several bases at once, and it says nothing about the conditions attached to processing once it is allowed. Those questions belong to policy, contracts and jurisdiction-specific rules. Because both law and tag configuration change, the record needs a recheck condition: a new tag, a new purpose or revised guidance should trigger a fresh look.
+A single signal cannot express several bases at once, and it says nothing about the conditions attached to processing once it is allowed.
 
-The value of implementing Consent Mode here is narrow and real. It makes a denied choice effective at the point where tags act, and it makes that choice persistent across visits. The mistake would be to treat those achievements as a conclusion about lawfulness. A quiet tag is a configuration result; deciding whether the processing should happen at all remains a separate, documented decision.
+Those questions belong to policy, contracts and jurisdiction-specific rules.
+
+Because both law and tag configuration change, the record needs a recheck condition: a new tag, a new purpose or revised guidance should trigger a fresh look.
+
+The value of implementing Consent Mode here is narrow and real.
+
+It makes a denied choice effective at the point where tags act, and it makes that choice persistent across visits.
+
+The mistake would be to treat those achievements as a conclusion about lawfulness.
+
+A quiet tag is a configuration result; deciding whether the processing should happen at all remains a separate, documented decision.
+
+<KeyPoint>
+Audit each processing purpose and its lawful basis separately, then test that its tags honor the denied state.
+</KeyPoint>
 
 ## References & Further Reading
 

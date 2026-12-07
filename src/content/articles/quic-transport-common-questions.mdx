@@ -9,31 +9,79 @@ tags:
   - Technical SEO
 ---
 
+<Lead>
+Two clients can return the same healthy 200 response even though one used HTTP/3 and the other quietly fell back to HTTP/2. The response alone cannot tell which path succeeded; the negotiated protocol is the crucial first datum.
+</Lead>
+
+## In short
+
+QUIC changes transport setup and recovery while HTTP semantics remain the same, but a successful page load does not demonstrate that QUIC was used or improved latency. The article reports no QUIC deployment or measurement, so its guidance is diagnostic rather than a performance finding.
+
+{/* note-style:batch270 */}
+
 A page load proves little; check the negotiated protocol first, because QUIC runs HTTP/3 over UDP with its own handshake and recovery.
 
-QUIC is often shortened to "HTTP/3 over UDP", which hides what changed and what did not. This article answers the recurring questions from the protocol definitions, then separates what this site can evidence from what it cannot. The only first-hand evidence here is protocol-layer observation from this site and the HTTP priority work already published. No QUIC deployment or measurement was run, and every illustrative figure is assumed or derived.
+QUIC is often shortened to "HTTP/3 over UDP", which hides what changed and what did not.
+
+This article answers the recurring questions from the protocol definitions, then separates what this site can evidence from what it cannot.
+
+The only first-hand evidence here is protocol-layer observation from this site and the HTTP priority work already published.
+
+No QUIC deployment or measurement was run, and every illustrative figure is assumed or derived.
 
 ## What is QUIC, and where does HTTP/3 fit?
 
 QUIC is a transport defined in RFC 9000 that runs over UDP and carries its own connection setup, encryption, and loss recovery. RFC 9114 maps HTTP semantics onto it as HTTP/3, while RFC 9110 defines semantics that stay the same across transports. Changing the transport changes how bits move, not what a request or response means.
 
-The layering is the point. Methods, status codes, and headers live in HTTP semantics, which RFC 9110 defines independently of any transport. RFC 9114 does not reinvent them; it specifies how those semantics are carried over QUIC. That is why an application written against the semantic model does not need rewriting when the connection underneath changes. The abstraction boundary is the durable part.
+The layering is the point.
 
-Below that boundary, QUIC is a genuine transport rather than a thin wrapper. It establishes connections with integrated cryptographic negotiation and runs its own loss detection and congestion control, specified in RFC 9002. Those mechanisms replace the transport behaviour a TCP-based connection would provide. They explain both QUIC's potential advantage on a clean path and its dependence on a network that actually permits UDP traffic.
+Methods, status codes, and headers live in HTTP semantics, which RFC 9110 defines independently of any transport.
+
+RFC 9114 does not reinvent them; it specifies how those semantics are carried over QUIC.
+
+That is why an application written against the semantic model does not need rewriting when the connection underneath changes.
+
+The abstraction boundary is the durable part.
+
+Below that boundary, QUIC is a genuine transport rather than a thin wrapper.
+
+It establishes connections with integrated cryptographic negotiation and runs its own loss detection and congestion control, specified in RFC 9002.
+
+Those mechanisms replace the transport behaviour a TCP-based connection would provide.
+
+They explain both QUIC's potential advantage on a clean path and its dependence on a network that actually permits UDP traffic.
 
 ## Why does UDP reachability matter before HTTP?
 
 QUIC runs over UDP, so a network that filters UDP datagrams prevents the connection before HTTP is involved. HTTPS working over TCP does not prove UDP is reachable. The failure appears as a connection that never establishes, not as an HTTP status code. Check the transport path first, because the application never gets a chance to respond.
 
-For diagnosis, that means checking reachability before interpreting anything the application returns. A client on a restrictive network may spend time concluding that QUIC is unavailable before trying TCP, and that time is real latency. Success-only monitoring records the eventual load and discards the failed attempt, so the delay is invisible in the aggregate. The check is to establish whether the transport could be used at all before interpreting what the application returned.
+For diagnosis, that means checking reachability before interpreting anything the application returns.
 
-The protocol-layer captures on this site are a useful contrast. They sit at the boundary between resolution, TLS, and HTTP, where a curl 60 ends the chain before any status line exists. That is the same ordering idea applied one layer up: a failure earlier in the sequence prevents the later stages from producing the evidence you would otherwise inspect. The full capture is in [HTTPS, TLS, and SEO](/articles/https-tls-and-seo-diagnose-certificates-and-redirects).
+A client on a restrictive network may spend time concluding that QUIC is unavailable before trying TCP, and that time is real latency.
+
+Success-only monitoring records the eventual load and discards the failed attempt, so the delay is invisible in the aggregate.
+
+The check is to establish whether the transport could be used at all before interpreting what the application returned.
+
+The protocol-layer captures on this site are a useful contrast.
+
+They sit at the boundary between resolution, TLS, and HTTP, where a curl 60 ends the chain before any status line exists.
+
+That is the same ordering idea applied one layer up: a failure earlier in the sequence prevents the later stages from producing the evidence you would otherwise inspect.
+
+The full capture is in [HTTPS, TLS, and SEO](/articles/https-tls-and-seo-diagnose-certificates-and-redirects).
 
 ## Is a successful page load proof that QUIC worked?
 
 No. A client that cannot establish QUIC falls back to TCP-based HTTP/2, and the page still loads. The fallback is designed to be invisible, so a final-success metric records nothing unusual. A healthy 200 response therefore says nothing about which transport was negotiated. Only connection metadata can distinguish a QUIC success from a quiet fallback.
 
-The missing datum is the negotiated protocol. Without it, the same 200 response could describe a client that used HTTP/3 on a clean path or one that gave up on QUIC and retried over HTTP/2. Those are different systems with different fixes. A record that stores the protocol alongside the response turns an ambiguous success into a classified event.
+The missing datum is the negotiated protocol.
+
+Without it, the same 200 response could describe a client that used HTTP/3 on a clean path or one that gave up on QUIC and retried over HTTP/2.
+
+Those are different systems with different fixes.
+
+A record that stores the protocol alongside the response turns an ambiguous success into a classified event.
 
 This is the same distinction the site draws in [Web Performance: Find the Slow Layer](/articles/web-performance-from-dns-to-browser-find-the-slow-layer): identify which layer produced the observation before choosing a lever. A transport fallback and an application delay are separate causes, and a page-load timer alone cannot tell them apart.
 
@@ -41,43 +89,99 @@ This is the same distinction the site draws in [Web Performance: Find the Slow L
 
 Because it decides which investigation is even relevant. A client that fell back to HTTP/2 is reporting a network condition; a client that negotiated HTTP/3 and is still slow is reporting something else. Recording the protocol before the timing collapses two different problems into one symptom and sends the investigation to the wrong backlog.
 
-Consider two illustrative cases, with conditions assumed rather than observed. In the first, a small group of users sits behind a network that filters UDP; their clients fall back, and the extra negotiation delay shows up as a slow first load. In the second, clients do negotiate HTTP/3 and the page is still slow, so the cause lies elsewhere in the application or path. The symptom — a slow load — is identical, and the protocol record is what separates them.
+Consider two illustrative cases, with conditions assumed rather than observed.
 
-The connection setup itself is a separate source of delay when QUIC works: transport and cryptographic handshakes are combined, which is one of its advantages. When UDP is filtered, the client must wait to reach that conclusion before trying TCP, and the wait appears as latency. Monitoring that captures only final success cannot see the time spent in the failed attempt; see [HTTP/3: A Decision Framework](/articles/http3-what-changes-when-http-runs-over-quic) for the broader decision context.
+In the first, a small group of users sits behind a network that filters UDP; their clients fall back, and the extra negotiation delay shows up as a slow first load.
+
+In the second, clients do negotiate HTTP/3 and the page is still slow, so the cause lies elsewhere in the application or path.
+
+The symptom — a slow load — is identical, and the protocol record is what separates them.
+
+The connection setup itself is a separate source of delay when QUIC works: transport and cryptographic handshakes are combined, which is one of its advantages.
+
+When UDP is filtered, the client must wait to reach that conclusion before trying TCP, and the wait appears as latency.
+
+Monitoring that captures only final success cannot see the time spent in the failed attempt; see [HTTP/3: A Decision Framework](/articles/http3-what-changes-when-http-runs-over-quic) for the broader decision context.
 
 ## What did this site actually measure about QUIC?
 
 Nothing about QUIC. Its first-hand evidence is protocol-layer only and dated 22 November 2026: HTTP upgrading to HTTPS via 308, the www host failing TLS with curl 60 before a status line, robots.txt returning HTTP/2 200 with cache headers, and a 404 carrying x-matched-path. There is no QUIC deployment, no handshake trace, and no latency figure here.
 
-This article also ran no browser benchmark. Any example that mentions a latency value, a support percentage, or a timing difference is illustration with assumed or derived figures, included to show the reasoning and explicitly not a measurement. No such figure should be read as a result from this site or from any deployment.
+This article also ran no browser benchmark.
 
-That boundary is the evidence available, and the decision it supports is about method: separate the layers, record the protocol before the outcome, and label what has not been measured. A reader who wants a QUIC performance conclusion needs a deployment trace with dates and comparable conditions, not a single healthy response. The honest position is to say this plainly rather than infer performance from standards.
+Any example that mentions a latency value, a support percentage, or a timing difference is illustration with assumed or derived figures, included to show the reasoning and explicitly not a measurement.
+
+No such figure should be read as a result from this site or from any deployment.
+
+That boundary is the evidence available, and the decision it supports is about method: separate the layers, record the protocol before the outcome, and label what has not been measured.
+
+A reader who wants a QUIC performance conclusion needs a deployment trace with dates and comparable conditions, not a single healthy response.
+
+The honest position is to say this plainly rather than infer performance from standards.
 
 ## How does the published HTTP/2 priority work relate?
 
 It addresses the same mistake at a different layer: treating a signal as an outcome. This site's work on HTTP priority shows a field is a request to a scheduler that a server may ignore, defined in RFC 9218. No wire trace accompanied that work. Both stop at the mechanism and name the measurement that would close the question.
 
-The parallel is close. A priority field expresses a preference; a server is free to combine it with other inputs or disregard it. Likewise, a QUIC connection is a transport choice that can be negotiated or quietly abandoned for TCP. In both cases the observable signal — a field, a fallback — is not the outcome. Claiming the outcome from the signal skips the measurement that would verify it.
+The parallel is close.
+
+A priority field expresses a preference; a server is free to combine it with other inputs or disregard it.
+
+Likewise, a QUIC connection is a transport choice that can be negotiated or quietly abandoned for TCP.
+
+In both cases the observable signal — a field, a fallback — is not the outcome.
+
+Claiming the outcome from the signal skips the measurement that would verify it.
 
 The [HTTP Priority Headers](/articles/http-priority-header-what-priority-signals-actually-do) article makes this concrete for scheduling: the presence of a hint is verifiable in source, while its effect needs a wire trace and field data. QUIC diagnosis has the same structure at the transport layer, where the negotiated protocol is the verifiable datum and the latency effect is the thing still to be measured.
 
-Keeping the two articles distinct is useful. One is about response ordering within a connection; the other is about which transport the connection uses. They share an epistemic rule, not a mechanism: name what you can observe, and do not promote it into a result you did not capture.
+Keeping the two articles distinct is useful.
+
+One is about response ordering within a connection; the other is about which transport the connection uses.
+
+They share an epistemic rule, not a mechanism: name what you can observe, and do not promote it into a result you did not capture.
 
 ## What does a QUIC failure look like, and what can it not do?
 
 When UDP is blocked, the client waits to conclude QUIC is unavailable before trying TCP, and that wait appears as latency that success-only monitoring cannot see. QUIC combines transport and cryptographic handshakes when it works. It cannot make a filtered network reachable, cannot guarantee lower latency on every path, and cannot replace application-level measurement.
 
-A failure is therefore often invisible at the application layer. The observable version is a delay or a record that HTTP/2 was negotiated where HTTP/3 was expected, not an error page. That is why the diagnostic sequence starts with reachability and the negotiated protocol rather than with application timings. The failure has already happened by the time a successful response is recorded.
+A failure is therefore often invisible at the application layer.
 
-The limits deserve the same emphasis as the benefits. QUIC does not change the network it runs over, so a blocked UDP path stays blocked. Its latency advantage depends on the path and workload, and it is not guaranteed on every connection. It also does not substitute for measuring the application: a fast transport can carry a slow response, and a slow application will not be fixed by the handshake it sits behind.
+The observable version is a delay or a record that HTTP/2 was negotiated where HTTP/3 was expected, not an error page.
+
+That is why the diagnostic sequence starts with reachability and the negotiated protocol rather than with application timings.
+
+The failure has already happened by the time a successful response is recorded.
+
+The limits deserve the same emphasis as the benefits.
+
+QUIC does not change the network it runs over, so a blocked UDP path stays blocked.
+
+Its latency advantage depends on the path and workload, and it is not guaranteed on every connection.
+
+It also does not substitute for measuring the application: a fast transport can carry a slow response, and a slow application will not be fixed by the handshake it sits behind.
 
 ## What should you record, and what would change the conclusion?
 
 Record the negotiated protocol, the network path, and the time to first response; those three values separate reachability, negotiation, and application delay. A QUIC deployment trace with dated measurements from representative networks would change the conclusion from mechanism to result. Until such a capture exists, this article states what the protocol defines and what it does not prove.
 
-Those three fields are cheap to store and decisive to read. A client that never negotiated HTTP/3 points toward reachability; one that negotiated it and still shows delay points toward the application or the path. Without the protocol field, every case arrives as an undifferentiated slow load, and the fix is guesswork. The recheck condition is equally explicit: revisit the conclusion when a dated measurement from a representative network replaces the mechanism-only account.
+Those three fields are cheap to store and decisive to read.
 
-The through-line across this article and [HTTP Priority Headers](/articles/http-priority-header-what-priority-signals-actually-do) is that standards define mechanism while deployments supply results. Where no deployment exists, the honest output is a diagnosis sequence and a written measurement that would settle it. That is a more useful artifact than a confident claim borrowed from a specification — see [HTTP/3: What Changes When HTTP Runs Over QUIC](/articles/http3-what-changes-when-http-runs-over-quic) for the adjacent decision framework.
+A client that never negotiated HTTP/3 points toward reachability; one that negotiated it and still shows delay points toward the application or the path.
+
+Without the protocol field, every case arrives as an undifferentiated slow load, and the fix is guesswork.
+
+The recheck condition is equally explicit: revisit the conclusion when a dated measurement from a representative network replaces the mechanism-only account.
+
+The through-line across this article and [HTTP Priority Headers](/articles/http-priority-header-what-priority-signals-actually-do) is that standards define mechanism while deployments supply results.
+
+Where no deployment exists, the honest output is a diagnosis sequence and a written measurement that would settle it.
+
+That is a more useful artifact than a confident claim borrowed from a specification — see [HTTP/3: What Changes When HTTP Runs Over QUIC](/articles/http3-what-changes-when-http-runs-over-quic) for the adjacent decision framework.
+
+<KeyPoint>
+Log the negotiated protocol alongside network path and time to first response when diagnosing slow loads.
+</KeyPoint>
 
 ## References & Further Reading
 

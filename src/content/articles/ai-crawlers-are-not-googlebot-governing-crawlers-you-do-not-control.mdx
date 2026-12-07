@@ -9,9 +9,25 @@ tags:
   - Technical SEO
 ---
 
+<Lead>
+A site wants answer engines to cite its public pages but does not want training crawlers to fetch them. One blanket rule cannot express both choices, so policy starts by separating crawler roles.
+</Lead>
+
+## In short
+
+Answer-surface crawlers and training crawlers carry different user agents. A worked policy shows how to allow citation while refusing model training.
+
+{/* note-style:batch30 */}
+
 AI crawlers have different jobs, so one blanket rule cannot express a considered policy.
 
-Not every bot that calls itself an AI crawler wants the same thing. Some fetch a page so an answer can cite it; others collect text to change model weights. Vendors publish separate user agents for those jobs, and they document what happens when each is blocked. A single blanket rule cannot express a considered policy.
+Not every bot that calls itself an AI crawler wants the same thing.
+
+Some fetch a page so an answer can cite it; others collect text to change model weights.
+
+Vendors publish separate user agents for those jobs, and they document what happens when each is blocked.
+
+A single blanket rule cannot express a considered policy.
 
 ## Which user agents belong to which job?
 
@@ -25,15 +41,39 @@ The useful split is by purpose, not by company. Each major vendor runs an indexi
 
 OpenAI also documents `OAI-AdsBot` for ad landing-page validation. Google makes the distinction in its own terms: robots.txt directives for `Googlebot` control crawling for Search, while `Google-Extended` is the separate control for limiting AI training and grounding in other Google systems.
 
-The consequence of each setting is documented rather than guessed. OpenAI says a site opted out of `OAI-SearchBot` will not be shown in ChatGPT search answers, though it can still appear as a navigational link, and that disallowing `GPTBot` signals content should not be used to train generative models. Anthropic says restricting `ClaudeBot` excludes future material from training datasets, while disabling `Claude-SearchBot` may reduce visibility and accuracy in user search results. Perplexity states that `PerplexityBot` is not used to crawl content for foundation models.
+The consequence of each setting is documented rather than guessed.
+
+OpenAI says a site opted out of `OAI-SearchBot` will not be shown in ChatGPT search answers, though it can still appear as a navigational link, and that disallowing `GPTBot` signals content should not be used to train generative models.
+
+Anthropic says restricting `ClaudeBot` excludes future material from training datasets, while disabling `Claude-SearchBot` may reduce visibility and accuracy in user search results.
+
+Perplexity states that `PerplexityBot` is not used to crawl content for foundation models.
 
 ## What changes when you block one
 
-Blocking an answer-surface agent removes the possibility of being cited in that system's answers. Blocking a training agent removes a use of your content that produces no citation in return. Those are genuinely different trade-offs, and the vendor docs are the reason a uniform `Disallow: /` aimed at "AI" is a blunt instrument.
+Blocking an answer-surface agent removes the possibility of being cited in that system's answers.
 
-Two operational details matter before you write a rule. Vendors report a propagation delay: OpenAI states it can take roughly 24 hours for its systems to adjust after a robots.txt update, and Perplexity gives a similar figure. A rule change is not instantaneous, and a crawler holding the old file keeps behaving by it. Second, IP blocking is a weak substitute. Anthropic warns that blocking its IP ranges may not reliably guarantee an opt-out because it prevents the crawler from reading the robots.txt file that carries the decision.
+Blocking a training agent removes a use of your content that produces no citation in return.
 
-Do not make the policy depend on the `User-Agent` string alone. Each vendor publishes its IP ranges in a JSON document so a receiver can check the source address. A request claiming to be an answer bot from an unlisted address deserves the default policy rather than the privileged one. Where the edge tooling cannot match both token and range, the log should at least record the range so a mismatch becomes visible later.
+Those are genuinely different trade-offs, and the vendor docs are the reason a uniform `Disallow: /` aimed at "AI" is a blunt instrument.
+
+Two operational details matter before you write a rule.
+
+Vendors report a propagation delay: OpenAI states it can take roughly 24 hours for its systems to adjust after a robots.txt update, and Perplexity gives a similar figure.
+
+A rule change is not instantaneous, and a crawler holding the old file keeps behaving by it.
+
+Second, IP blocking is a weak substitute.
+
+Anthropic warns that blocking its IP ranges may not reliably guarantee an opt-out because it prevents the crawler from reading the robots.txt file that carries the decision.
+
+Do not make the policy depend on the `User-Agent` string alone.
+
+Each vendor publishes its IP ranges in a JSON document so a receiver can check the source address.
+
+A request claiming to be an answer bot from an unlisted address deserves the default policy rather than the privileged one.
+
+Where the edge tooling cannot match both token and range, the log should at least record the range so a mismatch becomes visible later.
 
 That last point is also a parsing point. Rules apply to the file a crawler can actually fetch, and consecutive product tokens form one group with shared rules, so the structure of a generated file decides which agents the policy reaches. [robots.txt Is a Parsing Specification](/articles/robots-txt-is-a-parsing-specification-the-rules-your-crawler-follows) works through that grouping rule in detail.
 
@@ -49,9 +89,19 @@ Answer agents   (OAI-SearchBot, ChatGPT-User,
 All other agents (*)                    -> Allow: /, Disallow: /keystatic
 ```
 
-The reasoning is narrow. Answer-surface agents can cite a page, so they are allowed. Training agents provide no search or citation benefit in exchange for the content they collect, so they are refused. The `/keystatic` exclusion keeps the content-management interface out of every agent's crawl path, because it is a editing tool rather than published material.
+The reasoning is narrow.
 
-This is a policy about acquisition, not a claim about ranking. Allowing `OAI-SearchBot` does not guarantee a citation, and blocking `GPTBot` does not change how the site ranks in conventional search. It expresses which uses of the content the owner wants to permit.
+Answer-surface agents can cite a page, so they are allowed.
+
+Training agents provide no search or citation benefit in exchange for the content they collect, so they are refused.
+
+The `/keystatic` exclusion keeps the content-management interface out of every agent's crawl path, because it is a editing tool rather than published material.
+
+This is a policy about acquisition, not a claim about ranking.
+
+Allowing `OAI-SearchBot` does not guarantee a citation, and blocking `GPTBot` does not change how the site ranks in conventional search.
+
+It expresses which uses of the content the owner wants to permit.
 
 The file actually served is at `https://novandri.com/robots.txt`; that is what a vendor reads, so it is what should be checked after any deployment. The declaration in source code is the intent, and the served bytes are the policy.
 
@@ -59,23 +109,59 @@ The file actually served is at `https://novandri.com/robots.txt`; that is what a
 
 The third category is the subtle one. OpenAI describes `ChatGPT-User` as tied to certain user actions and notes that it is not used for automatic web crawling; because a person initiated the request, robots.txt rules may not apply. Anthropic says disabling `Claude-User` may reduce visibility for user-directed search, and Perplexity states that `Perplexity-User` generally ignores robots.txt because the fetch was requested by a user.
 
-A user-initiated fetch is closer to a browser loading a page than to a crawler building a corpus. Blocking it removes a site from answers a person explicitly asked for, without preventing any training. That is a different decision from refusing a training agent, and it deserves its own line in a policy rather than being swept into a blanket rule.
+A user-initiated fetch is closer to a browser loading a page than to a crawler building a corpus.
 
-Vendor guidance here is explicitly provisional. Anthropic states that because standards in this area are still evolving, the way it reads and applies these settings may change. Treat any taxonomy of bots as a snapshot of documented behaviour, not a contract.
+Blocking it removes a site from answers a person explicitly asked for, without preventing any training.
+
+That is a different decision from refusing a training agent, and it deserves its own line in a policy rather than being swept into a blanket rule.
+
+Vendor guidance here is explicitly provisional.
+
+Anthropic states that because standards in this area are still evolving, the way it reads and applies these settings may change.
+
+Treat any taxonomy of bots as a snapshot of documented behaviour, not a contract.
 
 ## What to record in a crawler log
 
-Treat these agents as a distinct traffic class instead of folding them into a generic bot total. For each request worth keeping, record the timestamp, the user-agent token, the source IP, the path, the response status and whether the source matched a published range. The last field matters because the same token arriving from two different addresses represents two different trust decisions.
+Treat these agents as a distinct traffic class instead of folding them into a generic bot total.
 
-A useful log keeps the purpose label alongside the token. `OAI-SearchBot` and `GPTBot` may share a vendor but not a policy, and a report that groups them as one line of "OpenAI traffic" hides the distinction the taxonomy exists to express. Review the log after a robots.txt change and again after a vendor announces a behaviour update. The documents themselves say that the way settings are read and applied may change.
+For each request worth keeping, record the timestamp, the user-agent token, the source IP, the path, the response status and whether the source matched a published range.
+
+The last field matters because the same token arriving from two different addresses represents two different trust decisions.
+
+A useful log keeps the purpose label alongside the token. `OAI-SearchBot` and `GPTBot` may share a vendor but not a policy, and a report that groups them as one line of "OpenAI traffic" hides the distinction the taxonomy exists to express.
+
+Review the log after a robots.txt change and again after a vendor announces a behaviour update.
+
+The documents themselves say that the way settings are read and applied may change.
 
 ## Where the standards are still unsettled
 
-The IETF `aipref` working group is developing a vocabulary and attachment mechanism for AI usage preferences. The vocabulary draft defines categories such as `train-ai`, `ai-use` and `search`, and the attachment draft describes both a `Content-Usage` HTTP header and a new `robots.txt` rule. The intended model separates acquisition from usage: Allow/Disallow decides what may be fetched, and usage preferences say what may be done with it.
+The IETF `aipref` working group is developing a vocabulary and attachment mechanism for AI usage preferences.
 
-The attachment draft defines two carriers for the same vocabulary: a `Content-Usage` HTTP response header describing the representation, and a `content-usage` line in robots.txt applying preferences to path patterns. The draft calls this a two-stage arrangement, with acquisition decided by Allow and Disallow and usage decided by the preference values. Preferences apply only to resources that are crawlable, and an unstated category is unknown rather than permitted. That last rule is easy to miss if you are used to robots.txt defaults, where silence means allowed.
+The vocabulary draft defines categories such as `train-ai`, `ai-use` and `search`, and the attachment draft describes both a `Content-Usage` HTTP header and a new `robots.txt` rule.
 
-Both documents are active Internet-Drafts, not published RFCs. The vocabulary draft carries an editorial note that one of its sections lacks consensus. That status changes what you should do: do not deploy `Content-Usage` rules as though they were enforced. Today they matter only where a specific vendor has chosen to recognise them. Anthropic announced it began recognising a machine-readable signal on 30 October 2026 with a gradual rollout, which is one vendor implementing one draft over time, not a web-wide guarantee. For a comparison with the other AI-facing files, see [llms.txt, robots.txt and the IETF drafts](/articles/llms-txt-robots-txt-and-ietf-drafts-sorting-ai-file-formats-by-evidence).
+The intended model separates acquisition from usage: Allow/Disallow decides what may be fetched, and usage preferences say what may be done with it.
+
+The attachment draft defines two carriers for the same vocabulary: a `Content-Usage` HTTP response header describing the representation, and a `content-usage` line in robots.txt applying preferences to path patterns.
+
+The draft calls this a two-stage arrangement, with acquisition decided by Allow and Disallow and usage decided by the preference values.
+
+Preferences apply only to resources that are crawlable, and an unstated category is unknown rather than permitted.
+
+That last rule is easy to miss if you are used to robots.txt defaults, where silence means allowed.
+
+Both documents are active Internet-Drafts, not published RFCs.
+
+The vocabulary draft carries an editorial note that one of its sections lacks consensus.
+
+That status changes what you should do: do not deploy `Content-Usage` rules as though they were enforced.
+
+Today they matter only where a specific vendor has chosen to recognise them.
+
+Anthropic announced it began recognising a machine-readable signal on 30 October 2026 with a gradual rollout, which is one vendor implementing one draft over time, not a web-wide guarantee.
+
+For a comparison with the other AI-facing files, see [llms.txt, robots.txt and the IETF drafts](/articles/llms-txt-robots-txt-and-ietf-drafts-sorting-ai-file-formats-by-evidence).
 
 ## A governance checklist that survives changes
 
@@ -88,6 +174,10 @@ Both documents are active Internet-Drafts, not published RFCs. The vocabulary dr
 - Re-read the vendor docs on a schedule; the documents say their behaviour may change.
 
 None of this guarantees control over a third party's crawler. It is a way of making the decision explicit, expressed in the mechanism vendors say they read, and reviewed often enough to stay accurate.
+
+<KeyPoint>
+Set crawler policy by function; citation access and training access are distinct choices.
+</KeyPoint>
 
 ## References & Further Reading
 

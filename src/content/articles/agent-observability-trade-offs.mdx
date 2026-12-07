@@ -9,73 +9,193 @@ tags:
   - Data Engineering
 ---
 
+<Lead>
+You open the trace for a completed agent run and find several artifacts. The run registry, SQLite checkpoints and number audit each reveal a different part of the work, with a cost in storage and review time.
+</Lead>
+
+## In short
+
+A run registry, SQLite checkpoints, and a number audit each buy a different visibility. What they let you replay, what they cost, and why more traces can blur an incident.
+
+{/* note-style:batch90 */}
+
 A trace buys narrow visibility into a finished run, not a live verdict, and every recorded event costs storage, retention and reviewer attention.
 
-In a research agent I built, the most useful artifacts were not the generated memos but the records around them: a run registry, SQLite checkpoints, and a `number_audit`. None was a live production monitor. Each bought a narrow kind of visibility into a study that had already finished, and each had a clear limit worth stating.
+In a research agent I built, the most useful artifacts were not the generated memos but the records around them: a run registry, SQLite checkpoints, and a `number_audit`.
+
+None was a live production monitor.
+
+Each bought a narrow kind of visibility into a study that had already finished, and each had a clear limit worth stating.
 
 ## What does observability actually cost?
 
 Every recorded event costs storage, retention decisions, and reviewer attention. The research agent was not a deployed service: it wrote narratives from a completed study's artifacts. Its traces were worth keeping because they explained a number in a memo. The same volume in a live system would be a bill and a privacy exposure.
 
-The costs come in three parts. There is the write path, which turns every call into durable state. There is retention, which decides how long that state is kept and who can see it. And there is the reading, which is the part most designs ignore: a signal nobody consults has paid its full price and returned nothing. The agent's records were small enough that a person could open one and understand it, which is why they were kept at all.
+The costs come in three parts.
 
-Privacy changes the arithmetic. A trace over a project's own output files is low sensitivity; the same instrumentation over customer tickets would carry names, identifiers, and content that nobody agreed to retain. A retention period should follow the sensitivity of what is recorded, not a default in a configuration file. Logging is a decision about data, not just about debugging.
+There is the write path, which turns every call into durable state.
+
+There is retention, which decides how long that state is kept and who can see it.
+
+And there is the reading, which is the part most designs ignore: a signal nobody consults has paid its full price and returned nothing.
+
+The agent's records were small enough that a person could open one and understand it, which is why they were kept at all.
+
+Privacy changes the arithmetic.
+
+A trace over a project's own output files is low sensitivity; the same instrumentation over customer tickets would carry names, identifiers, and content that nobody agreed to retain.
+
+A retention period should follow the sensitivity of what is recorded, not a default in a configuration file.
+
+Logging is a decision about data, not just about debugging.
 
 ## What did the agent record, and why those artifacts?
 
 It kept a run registry of tool names, arguments, and results, SQLite checkpoints of run state, and a `number_audit` that tested every percentage in a memo against retrieved text. Retrieval was lexical: BM25 and TF-IDF merged with reciprocal rank fusion, chosen because exact strings such as `0.980 ROC-AUC` change meaning when one digit changes.
 
-The retrieval choice follows the material. The agent drew on a project's own artifacts, where identifiers like `outputs/model_metrics.json` and `mtd_z_remaining` matter character for character. Approximate semantic similarity would have been the wrong tool for strings that change meaning with one altered digit, so the pipeline matched terms instead of ideas. An OpenAI-compatible model with an offline fallback generated the narrative when the remote path was unavailable.
+The retrieval choice follows the material.
 
-Each artifact answered a different question. The registry answered what happened; the checkpoints answered where a run could resume; the audit answered whether a figure in the prose could be found in the text that was actually fetched. No single one of them covered the other two, and none of them judged whether the study behind the figures was sound.
+The agent drew on a project's own artifacts, where identifiers like `outputs/model_metrics.json` and `mtd_z_remaining` matter character for character.
+
+Approximate semantic similarity would have been the wrong tool for strings that change meaning with one altered digit, so the pipeline matched terms instead of ideas.
+
+An OpenAI-compatible model with an offline fallback generated the narrative when the remote path was unavailable.
+
+Each artifact answered a different question.
+
+The registry answered what happened; the checkpoints answered where a run could resume; the audit answered whether a figure in the prose could be found in the text that was actually fetched.
+
+No single one of them covered the other two, and none of them judged whether the study behind the figures was sound.
 
 ## What can the run registry replay, and what does it not prove?
 
 The registry lets you reconstruct a run: which tool was called, with which arguments, and what came back. That turns a puzzling sentence into a replayable path. It does not prove the path was the right one. A correct figure reached from the wrong artifact still passes a replay. Replay records what happened, not whether the choice was sound.
 
-This matters because a wrong-tool call can look healthy in the final prose. The memo reads fluently and nothing in the text records which tool produced it. A registry makes the choice reviewable after the fact, which is the whole point: the model still chooses freely, but the choice is no longer invisible. The failure modes that make replay worth having, including wrong tools, invalid arguments, and stale results, are set out in [Tool Calling Reliability](/articles/tool-calling-reliability-when-function-calls-fail-in-agent-systems).
+This matters because a wrong-tool call can look healthy in the final prose.
 
-What replay cannot supply is judgement. A well-formed call with valid arguments can still serve the wrong goal, and a retrieved document can steer a memo toward a plausible but misleading claim. The registry shows the path the agent took. A reviewer still has to decide whether that path was the one the question required.
+The memo reads fluently and nothing in the text records which tool produced it.
+
+A registry makes the choice reviewable after the fact, which is the whole point: the model still chooses freely, but the choice is no longer invisible.
+
+The failure modes that make replay worth having, including wrong tools, invalid arguments, and stale results, are set out in [Tool Calling Reliability](/articles/tool-calling-reliability-when-function-calls-fail-in-agent-systems).
+
+What replay cannot supply is judgement.
+
+A well-formed call with valid arguments can still serve the wrong goal, and a retrieved document can steer a memo toward a plausible but misleading claim.
+
+The registry shows the path the agent took.
+
+A reviewer still has to decide whether that path was the one the question required.
 
 ## What do SQLite checkpoints restore, and what do they hide?
 
 Checkpoints let an interrupted run resume from its last recorded state instead of repeating earlier calls. They are a continuity mechanism, not a verification of correctness. Resuming from a checkpoint restores the position in a run; it does not re-examine the decisions made before the interruption, so an early mistake survives the resume.
 
-The offline fallback served a similar purpose from the other direction. When the remote model was unavailable, a local path kept the run from collapsing; when the process stopped mid-way, a checkpoint kept it from starting over. Neither is a quality upgrade. Both exist so that a run finishes, and a finished run is only useful if its output is then checked.
+The offline fallback served a similar purpose from the other direction.
 
-The pair is still valuable. A checkpoint tells you where the run stopped, and the registry tells you what happened before that point. Together they let a second person pick up the work without guessing. They hide the same thing either way: the correctness of the earlier steps is assumed by the resume, not established by it.
+When the remote model was unavailable, a local path kept the run from collapsing; when the process stopped mid-way, a checkpoint kept it from starting over.
+
+Neither is a quality upgrade.
+
+Both exist so that a run finishes, and a finished run is only useful if its output is then checked.
+
+The pair is still valuable.
+
+A checkpoint tells you where the run stopped, and the registry tells you what happened before that point.
+
+Together they let a second person pick up the work without guessing.
+
+They hide the same thing either way: the correctness of the earlier steps is assumed by the resume, not established by it.
 
 ## Why does the number audit matter more than a longer trace?
 
 The `number_audit` checked every percentage in a generated memo against retrieved context; a figure that could not be found in a source artifact failed. That is a provenance gate, not a quality score. Its published result was 193 checks with 0 failed, alongside 55 tests passed and 1 skipped. Volume of trace data is not the same property.
 
-The reason is that a fabricated percentage looks identical to a real one in prose. A language model does not mark which tokens were grounded in fetched text, so an internal check cannot tell you; the test has to be external. The agent retrieved the artifact containing each figure before writing it, then the audit looked for every percentage in the text actually fetched. A number that was absent failed, however fluent the sentence around it.
+The reason is that a fabricated percentage looks identical to a real one in prose.
 
-That makes the audit one signal in a trajectory, not a verdict on the run. It answers a narrow question with a deterministic check, and the answer is reproducible. A longer trace of internal steps would have added detail without adding that test. When the choice is between another thousand logged tokens and a gate that fails on an invented figure, the gate is the better purchase.
+A language model does not mark which tokens were grounded in fetched text, so an internal check cannot tell you; the test has to be external.
+
+The agent retrieved the artifact containing each figure before writing it, then the audit looked for every percentage in the text actually fetched.
+
+A number that was absent failed, however fluent the sentence around it.
+
+That makes the audit one signal in a trajectory, not a verdict on the run.
+
+It answers a narrow question with a deterministic check, and the answer is reproducible.
+
+A longer trace of internal steps would have added detail without adding that test.
+
+When the choice is between another thousand logged tokens and a gate that fails on an invented figure, the gate is the better purchase.
 
 ## Where does a green audit stop being evidence?
 
 It stops at the boundary between consistency and validity. The audit answers whether a memo matches the outputs; it does not ask whether the comparison behind those outputs was sound. The study's D25 model reached 92.5% accuracy and 0.980 ROC-AUC, while the zero-parameter `sign(mtd_ret)` rule reached 94.0%, with a Holm-adjusted p-value of 1.0.
 
-Every one of those figures can be checked against its source file, and the audit did exactly that. None of them establishes that the comparison was the right one. The protocol was partly post-hoc before being frozen, which weakens the inference and cannot be repaired by adjusting a p-value. A 12-month final holdout, opened once, returned 91.7% accuracy with an edge of 0.0 over the sign rule. The 92.5% is `P(GREEN | move so far this month)`, a descriptive quantity, and the study made no PnL, Sharpe, slippage, or tradability claim.
+Every one of those figures can be checked against its source file, and the audit did exactly that.
 
-That is the qualification to attach every time a green indicator is shown. Consistency says the report matches the outputs. Validity says the method supports the conclusion. The first is mechanical and cheap to automate; the second is a judgement about design that a checkmark cannot make. A fuller treatment of scoring the whole run, including recovery and cost, is in [Agent Evaluation Examples](/articles/agent-evaluation-examples).
+None of them establishes that the comparison was the right one.
+
+The protocol was partly post-hoc before being frozen, which weakens the inference and cannot be repaired by adjusting a p-value.
+
+A 12-month final holdout, opened once, returned 91.7% accuracy with an edge of 0.0 over the sign rule.
+
+The 92.5% is `P(GREEN | move so far this month)`, a descriptive quantity, and the study made no PnL, Sharpe, slippage, or tradability claim.
+
+That is the qualification to attach every time a green indicator is shown.
+
+Consistency says the report matches the outputs.
+
+Validity says the method supports the conclusion.
+
+The first is mechanical and cheap to automate; the second is a judgement about design that a checkmark cannot make.
+
+A fuller treatment of scoring the whole run, including recovery and cost, is in [Agent Evaluation Examples](/articles/agent-evaluation-examples).
 
 ## Why can more traces make an incident harder to read?
 
 A reviewer facing thousands of events looks for the few that changed a decision, and volume works against that search. The registry, checkpoints, and audit earned their place because each answered a specific question. Adding every intermediate token to the same store would bury those answers under detail nobody agreed to read.
 
-A trace is evidence of what was recorded, not a complete account of what the system did. An agent can call the right tool with the right arguments and still produce a wrong answer, which a trace of tool calls alone will not reveal. The output has to be evaluated separately; the trace supports that evaluation rather than replacing it. More logging does not close that gap.
+A trace is evidence of what was recorded, not a complete account of what the system did.
 
-There is also an owner problem. A system that records everything while nobody is responsible for reading it has produced data without learning. The practical test is simple: name the person who would consult each signal after an incident, and delete the signals with no answer. A short set that gets read beats a complete archive that does not.
+An agent can call the right tool with the right arguments and still produce a wrong answer, which a trace of tool calls alone will not reveal.
+
+The output has to be evaluated separately; the trace supports that evaluation rather than replacing it.
+
+More logging does not close that gap.
+
+There is also an owner problem.
+
+A system that records everything while nobody is responsible for reading it has produced data without learning.
+
+The practical test is simple: name the person who would consult each signal after an incident, and delete the signals with no answer.
+
+A short set that gets read beats a complete archive that does not.
 
 ## What should you keep when you cannot keep everything?
 
 Keep the artifacts that let a second person answer three questions: what was called, where the run stopped, and whether each number traces to a source. Drop the rest. Then state the limits beside the data: a registry is not a verdict, a checkpoint is not a re-check, and a green audit is not peer review.
 
-This is a budget decision, not a tech aesthetic. Storage and retention have a price, and so does attention; the scarce resource is the reviewer's willingness to open a record. Choose signals by the decision they enable, set the retention period by the sensitivity of the content, and write down who owns the review. Remove any signal that has not been consulted after several incidents.
+This is a budget decision, not a tech aesthetic.
 
-The agent described here worked on a finished study, so every claim stays inside that study's boundary. Its three artifacts were worth keeping because they made a narrative inspectable and its numbers traceable. They did not make the underlying method correct, and they did not turn a research pipeline into a monitored production system. The trade-off is not visibility versus blindness. It is a small set of records someone will actually use, paired with an honest statement of what those records cannot prove.
+Storage and retention have a price, and so does attention; the scarce resource is the reviewer's willingness to open a record.
+
+Choose signals by the decision they enable, set the retention period by the sensitivity of the content, and write down who owns the review.
+
+Remove any signal that has not been consulted after several incidents.
+
+The agent described here worked on a finished study, so every claim stays inside that study's boundary.
+
+Its three artifacts were worth keeping because they made a narrative inspectable and its numbers traceable.
+
+They did not make the underlying method correct, and they did not turn a research pipeline into a monitored production system.
+
+The trade-off is not visibility versus blindness.
+
+It is a small set of records someone will actually use, paired with an honest statement of what those records cannot prove.
+
+<KeyPoint>
+Choose trace detail that helps replay a run without burying an incident in storage and review work.
+</KeyPoint>
 
 ## References & Further Reading
 

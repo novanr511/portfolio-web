@@ -9,67 +9,165 @@ tags:
   - Evaluation
 ---
 
-"HTTP/3 is HTTP/2 but faster" is a claim about an outcome, and it skips the more useful question: what actually changed? The answer is the transport, not the semantics. This site does not run or measure HTTP/3; its only first-hand capture is a robots.txt response served as HTTP/2 200 on 22 November 2026, used here as a baseline. The protocol claims below come from the RFCs.
+<Lead>
+The site's only capture is a rules-file response served over an earlier version, used as a baseline; no new protocol was measured. The claim is about transport, not semantics.
+</Lead>
+
+## In short
+
+Methods, status codes and fields stay the same while messages move onto streams with independent delivery. Connection migration changes the path, and early data carries a cost.
+
+{/* note-style:batch600 */}
+
+"HTTP/3 is HTTP/2 but faster" is a claim about an outcome, and it skips the more useful question: what actually changed?
+
+The answer is the transport, not the semantics.
+
+This site does not run or measure HTTP/3; its only first-hand capture is a robots.txt response served as HTTP/2 200 on 22 November 2026, used here as a baseline.
+
+The protocol claims below come from the RFCs.
 
 ## What changes when HTTP runs over QUIC?
 
 HTTP methods, status codes, fields and resource representations stay the same. What changes is the wire mapping: messages are carried as frames on QUIC streams instead of over TCP, and the `h3` token selects HTTP/3 in the TLS handshake. QUIC supplies ordered delivery per stream, flow control and a connection that can survive an address change.
 
-RFC 9114 defines HTTP/3 as a mapping of the same HTTP semantics onto QUIC rather than TCP. A request and its response occupy one client-initiated bidirectional QUIC stream, with a HEADERS frame for the message control data and DATA frames for content. Connection-wide settings travel on a dedicated control stream. RFC 9000 describes the underlying service: streams are ordered sequences of bytes, and a QUIC connection can carry many of them at once.
+RFC 9114 defines HTTP/3 as a mapping of the same HTTP semantics onto QUIC rather than TCP.
 
-The framing resembles HTTP/2, but the reliability that HTTP/2 built into its framing layer is delegated to the transport. That is the structural change. Header compression is one concrete consequence: HTTP/2's HPACK assumes compressed field sections arrive in order, a guarantee QUIC does not provide across the connection. RFC 9114 therefore uses QPACK, with separate unidirectional streams updating and tracking the field table while encoded sections refer to a table state without modifying it. Same headers conceptually, different machinery to keep a decoder in step. What a browser or crawler does with a 200 response, a cache directive or a canonical URL remains a question above this layer.
+A request and its response occupy one client-initiated bidirectional QUIC stream, with a HEADERS frame for the message control data and DATA frames for content.
+
+Connection-wide settings travel on a dedicated control stream.
+
+RFC 9000 describes the underlying service: streams are ordered sequences of bytes, and a QUIC connection can carry many of them at once.
+
+The framing resembles HTTP/2, but the reliability that HTTP/2 built into its framing layer is delegated to the transport.
+
+That is the structural change.
+
+Header compression is one concrete consequence: HTTP/2's HPACK assumes compressed field sections arrive in order, a guarantee QUIC does not provide across the connection.
+
+RFC 9114 therefore uses QPACK, with separate unidirectional streams updating and tracking the field table while encoded sections refer to a table state without modifying it.
+
+Same headers conceptually, different machinery to keep a decoder in step.
+
+What a browser or crawler does with a 200 response, a cache directive or a canonical URL remains a question above this layer.
 
 ## Why does stream independence matter?
 
 HTTP/2 multiplexes requests over one TCP connection, and TCP delivers a single ordered byte stream. A lost segment forces later bytes on that connection to wait, so every active request stalls. QUIC orders each stream separately, so a gap on one stream does not hold up delivery on another. Congestion control still applies to the whole connection.
 
-RFC 9114 states the problem plainly for HTTP/2: its multiplexing is invisible to TCP's loss recovery, so a lost or reordered packet stalls all active transactions. RFC 9000 gives each QUIC stream its own ordered byte sequence and provides no ordering between bytes on different streams. A request waiting on a missing packet no longer blocks an unrelated response behind it.
+RFC 9114 states the problem plainly for HTTP/2: its multiplexing is invisible to TCP's loss recovery, so a lost or reordered packet stalls all active transactions.
 
-That is a precise claim, not a promise that loss stops mattering. Both RFCs keep congestion control and recovery at the connection level. On a lossy, bandwidth-limited path, the aggregate sending rate can be the binding constraint, so the practical gain shrinks even though the mechanism is real. The honest wording is "no cross-stream head-of-line blocking from transport ordering", not "packet loss no longer affects performance".
+RFC 9000 gives each QUIC stream its own ordered byte sequence and provides no ordering between bytes on different streams.
+
+A request waiting on a missing packet no longer blocks an unrelated response behind it.
+
+That is a precise claim, not a promise that loss stops mattering.
+
+Both RFCs keep congestion control and recovery at the connection level.
+
+On a lossy, bandwidth-limited path, the aggregate sending rate can be the binding constraint, so the practical gain shrinks even though the mechanism is real.
+
+The honest wording is "no cross-stream head-of-line blocking from transport ordering", not "packet loss no longer affects performance".
 
 ## How does a client discover HTTP/3?
 
 An origin can advertise an equivalent endpoint with `Alt-Svc: h3=":443"`, or a client can try QUIC directly on a known address. The `h3` ALPN value in the TLS 1.3 handshake selects the application protocol. If UDP is blocked, the specification tells clients to attempt TCP-based HTTP versions. An advertisement is an offer, not proof of use.
 
-RFC 9114 describes `Alt-Svc` as an HTTP response header or an HTTP/2 `ALTSVC` frame carrying the `h3` token and an explicit port. The document's own example uses UDP port 50781. On receiving the record, a client may attempt a QUIC connection to the indicated host and port; success is what leads to HTTP/3 requests.
+RFC 9114 describes `Alt-Svc` as an HTTP response header or an HTTP/2 `ALTSVC` frame carrying the `h3` token and an explicit port.
+
+The document's own example uses UDP port 50781.
+
+On receiving the record, a client may attempt a QUIC connection to the indicated host and port; success is what leads to HTTP/3 requests.
 
 ```
 Alt-Svc: h3=":50781"
 ```
 
-The fallback matters as much as the advertisement. QUIC packets travel in UDP datagrams, and networks that block or impair UDP can prevent a QUIC connection from being established at all. RFC 9114 says clients should then try TCP-based versions of HTTP. A server supporting HTTP/3 can therefore serve some visitors over HTTP/2 or HTTP/1.1 without anything being broken.
+The fallback matters as much as the advertisement.
+
+QUIC packets travel in UDP datagrams, and networks that block or impair UDP can prevent a QUIC connection from being established at all.
+
+RFC 9114 says clients should then try TCP-based versions of HTTP.
+
+A server supporting HTTP/3 can therefore serve some visitors over HTTP/2 or HTTP/1.1 without anything being broken.
 
 ## What changes in the handshake, and what does 0-RTT cost?
 
 QUIC uses TLS 1.3 but carries handshake messages in its own CRYPTO frames and derives packet protection keys from TLS, instead of running TLS records over TCP. With prior session state, a client may send 0-RTT data before the handshake completes. That data can be replayed, so side-effecting requests should not travel in it.
 
-RFC 9001 describes the arrangement as cooperation rather than strict layering: QUIC uses the TLS handshake for keys and authentication, while TLS relies on QUIC for reliable delivery of handshake bytes. Application data goes in QUIC frames, not TLS application-data records. Encryption still protects the connection; only the plumbing has moved.
+RFC 9001 describes the arrangement as cooperation rather than strict layering: QUIC uses the TLS handshake for keys and authentication, while TLS relies on QUIC for reliable delivery of handshake bytes.
 
-The 0-RTT caveat is the part that changes a design. RFC 9001 notes that early data can be replayed by an attacker and is unsuitable for instructions that might cause unwanted effects. A read-only request and a request that writes state are different cases even on the same connection. Enabling early data is a separate choice from negotiating HTTP/3, and the replay risk does not disappear because the transport is newer.
+Application data goes in QUIC frames, not TLS application-data records.
+
+Encryption still protects the connection; only the plumbing has moved.
+
+The 0-RTT caveat is the part that changes a design.
+
+RFC 9001 notes that early data can be replayed by an attacker and is unsuitable for instructions that might cause unwanted effects.
+
+A read-only request and a request that writes state are different cases even on the same connection.
+
+Enabling early data is a separate choice from negotiating HTTP/3, and the replay risk does not disappear because the transport is newer.
 
 ## What stays the same above the transport?
 
 Crawling, indexing and ranking are decisions made above this layer, so a 200 delivered over HTTP/3 says nothing about whether a page is indexable or useful. A page served over HTTP/2 is not penalised for the transport. URLs, cache directives, robots rules and status codes keep their meanings; verify them separately.
 
-HTTP/3 is a delivery protocol. It can change when bytes arrive and how a connection recovers from loss; it cannot decide whether a resource deserves to be discovered or cited. Status codes are still status codes, and a successful response is still only a successful fetch. Delivery behaviour and content quality need separate checks rather than one inferred from the other.
+HTTP/3 is a delivery protocol.
 
-Caching is a good example of the boundary. Cache directives are expressed in HTTP fields and evaluated by caches, so the reasoning about them does not depend on which transport carried the request. That independence is the subject of [Cache-Control Is a Contract, Not a Suggestion](/articles/cache-control-is-a-contract-not-a-suggestion). The same separation applies to status handling in [HTTP status codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx).
+It can change when bytes arrive and how a connection recovers from loss; it cannot decide whether a resource deserves to be discovered or cited.
+
+Status codes are still status codes, and a successful response is still only a successful fetch.
+
+Delivery behaviour and content quality need separate checks rather than one inferred from the other.
+
+Caching is a good example of the boundary.
+
+Cache directives are expressed in HTTP fields and evaluated by caches, so the reasoning about them does not depend on which transport carried the request.
+
+That independence is the subject of [Cache-Control Is a Contract, Not a Suggestion](/articles/cache-control-is-a-contract-not-a-suggestion).
+
+The same separation applies to status handling in [HTTP status codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx).
 
 ## What can this site's captures tell you?
 
 On 22 November 2026 a request to this site's robots.txt returned HTTP/2 200 with revalidation headers. No `h3` negotiation and no `Alt-Svc` advertisement were captured, so this is a baseline of a working HTTP/2 stack, not an HTTP/3 measurement. The site does not run HTTP/3 and claims no performance result for it.
 
-To see what a browser actually negotiated, inspect the Protocol column in its Network panel; a request marked `h3` is a client-side observation for that visit, not a statement about every client or route. Tooling that reports the negotiated ALPN or HTTP version is stronger evidence than a response header, because a header only shows that an alternative was offered. A generic command-line client may use a different build, path or protocol preference from a browser.
+To see what a browser actually negotiated, inspect the Protocol column in its Network panel; a request marked `h3` is a client-side observation for that visit, not a statement about every client or route.
 
-The boundary on the evidence is worth stating directly. A dated capture of a healthy HTTP/2 response is a baseline: it tells you what a working service looked like before any protocol change. It does not establish that QUIC would help this site, that UDP is reachable from every visitor's network, or that an edge terminates HTTP/3. Those are separate questions with separate instruments.
+Tooling that reports the negotiated ALPN or HTTP version is stronger evidence than a response header, because a header only shows that an alternative was offered.
 
-The capture is also a point observation: one request, one path, one date. It is not an uptime figure, a latency measurement, or evidence of what an edge would negotiate if HTTP/3 were enabled. Even a repeated set of captures would describe this network and this client only. The value of the baseline is narrow but real: it fixes what working looked like, so a later change could be compared against something dated rather than remembered.
+A generic command-line client may use a different build, path or protocol preference from a browser.
+
+The boundary on the evidence is worth stating directly.
+
+A dated capture of a healthy HTTP/2 response is a baseline: it tells you what a working service looked like before any protocol change.
+
+It does not establish that QUIC would help this site, that UDP is reachable from every visitor's network, or that an edge terminates HTTP/3.
+
+Those are separate questions with separate instruments.
+
+The capture is also a point observation: one request, one path, one date.
+
+It is not an uptime figure, a latency measurement, or evidence of what an edge would negotiate if HTTP/3 were enabled.
+
+Even a repeated set of captures would describe this network and this client only.
+
+The value of the baseline is narrow but real: it fixes what working looked like, so a later change could be compared against something dated rather than remembered.
 
 ## Which neighbouring questions are not this one?
 
 An adoption framework asks whether to roll out HTTP/3 on your stack. QUIC DATAGRAMs ask a different transport question: whether losing an update is better than waiting for it. This article asks only what the HTTP mapping changes when the transport becomes QUIC. Those questions need different evidence.
 
-The [HTTP/3 decision framework](/articles/http-3-a-decision-framework) covers the rollout decision; [QUIC DATAGRAMs](/articles/quic-datagrams-when-unreliable-delivery-is-useful) covers the unreliable extension that sits alongside reliable streams. Neither is repeated here, and neither provides a measurement for this site. The narrower claim stands on its own: per-stream delivery and integrated TLS are real protocol changes, while faster pages remain a hypothesis that needs a client, a path and a before-and-after capture.
+The [HTTP/3 decision framework](/articles/http-3-a-decision-framework) covers the rollout decision; [QUIC DATAGRAMs](/articles/quic-datagrams-when-unreliable-delivery-is-useful) covers the unreliable extension that sits alongside reliable streams.
+
+Neither is repeated here, and neither provides a measurement for this site.
+
+The narrower claim stands on its own: per-stream delivery and integrated TLS are real protocol changes, while faster pages remain a hypothesis that needs a client, a path and a before-and-after capture.
+
+<KeyPoint>
+Separate the transport change from the HTTP semantics above it.
+</KeyPoint>
 
 ## References & Further Reading
 

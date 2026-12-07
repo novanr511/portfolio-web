@@ -9,15 +9,35 @@ tags:
   - Web Performance
 ---
 
+<Lead>
+You publish an update while a cached copy still serves the previous version. Purge, short TTL, versioned URL and stale-while-revalidate each set a different freshness contract.
+</Lead>
+
+## In short
+
+Cache invalidation sets a freshness contract. Compare purge, short TTL, versioned URLs and stale-while-revalidate against real headers; latency was not measured.
+
+{/* note-style:batch90 */}
+
 Invalidation sets how stale a cached copy may become, not whether a cache is correct; every stored copy carries a freshness promise.
 
-I treat cache invalidation as a contract decision on my own site, novandri.com. The rules below come from the Cache-Control values this site served on 22 November 2026 and from how the llms-full.txt endpoint is assembled at build time. They are engineering choices about how long a copy may lag behind its source, not observed performance results. I took no latency, traffic, or hit-rate measurements, so nothing here claims anything got faster.
+I treat cache invalidation as a contract decision on my own site, novandri.com.
+
+The rules below come from the Cache-Control values this site served on 22 November 2026 and from how the llms-full.txt endpoint is assembled at build time.
+
+They are engineering choices about how long a copy may lag behind its source, not observed performance results.
+
+I took no latency, traffic, or hit-rate measurements, so nothing here claims anything got faster.
 
 ## What does invalidation actually decide?
 
 Invalidation decides how much staleness a system will tolerate, not whether a cache is correct. Every stored copy carries an implicit promise about freshness, and the invalidation rule is what keeps that promise honest. Without such a rule, a cache drifts away from its source while every request still looks fast.
 
-A single object can exist in several places at once: a browser, a shared cache, and intermediate proxies. A change at the origin does not propagate by itself. Each layer holds its own copy under its own rule, so a decision about invalidation is really a decision about which of those layers you are willing to leave behind for a while.
+A single object can exist in several places at once: a browser, a shared cache, and intermediate proxies.
+
+A change at the origin does not propagate by itself.
+
+Each layer holds its own copy under its own rule, so a decision about invalidation is really a decision about which of those layers you are willing to leave behind for a while.
 
 The useful output of a review is a stated freshness tolerance per data class, then a mechanism that meets it. A team that cannot say how stale a given object may be will default to whichever mechanism was easiest to implement last time.
 
@@ -25,23 +45,45 @@ The useful output of a review is a stated freshness tolerance per data class, th
 
 A purge removes a known object on demand, so it fits cases where you know exactly which bytes changed and when. Its price is a map of every copy that must be cleared. That map is itself a system to maintain, and it is rarely complete across browsers, shared caches, and intermediate proxies.
 
-The other cost is load. When a broad purge clears a popular object, the requests that were being absorbed at the edge can arrive at the origin together. A purge is a timed operation, not just a triggered one; staging matters as much as correctness.
+The other cost is load.
 
-A purge also only manages copies. If the origin publishes a wrong value, a clean purge distributes that wrong value faster and to more places. Freshness and accuracy are different properties, and an invalidation event cannot supply the second.
+When a broad purge clears a popular object, the requests that were being absorbed at the edge can arrive at the origin together.
+
+A purge is a timed operation, not just a triggered one; staging matters as much as correctness.
+
+A purge also only manages copies.
+
+If the origin publishes a wrong value, a clean purge distributes that wrong value faster and to more places.
+
+Freshness and accuracy are different properties, and an invalidation event cannot supply the second.
 
 ## When does a short lifetime beat a purge?
 
 A short lifetime bounds staleness without tracking individual objects, which suits data that changes often but tolerates a bounded lag. The cost is paid on every request rather than at the moment of an edit. On this site robots.txt is served with `public, max-age=0, must-revalidate`, a zero freshness window with revalidation.
 
-That response was captured on 22 November 2026 as HTTP/2 200, with an etag, an age value, and `server: Vercel`. The etag gives the origin something to compare against, so a conditional request can return a small "not modified" answer. Those fields support revalidation; they are not freshness directives themselves.
+That response was captured on 22 November 2026 as HTTP/2 200, with an etag, an age value, and `server: Vercel`.
 
-A zero lifetime is not the same as no caching. The file can still be stored and reused, but a cache that reuses it must check first. This is a conservative contract for a file that is small and must reflect the current crawler rules, and it keeps the decision visible in one header line.
+The etag gives the origin something to compare against, so a conditional request can return a small "not modified" answer.
+
+Those fields support revalidation; they are not freshness directives themselves.
+
+A zero lifetime is not the same as no caching.
+
+The file can still be stored and reused, but a cache that reuses it must check first.
+
+This is a conservative contract for a file that is small and must reflect the current crawler rules, and it keeps the decision visible in one header line.
 
 ## What do versioned URLs change?
 
 A versioned URL turns an edit into a new object rather than an invalidation event. If the bytes change, the name changes, and no existing copy ever goes stale. That removes the purge problem entirely, but it moves the work into build conventions and deployment: every reference must point at the new name.
 
-This option does not fit llms-full.txt. Its URL is stable, and the file is assembled from curated article and case-study bodies at build time under Cache Components. An edit to a prose body therefore needs a rebuild to be visible, and there is no per-edit URL to switch to. Versioning would require changing how the file is published, not just how it is expired.
+This option does not fit llms-full.txt.
+
+Its URL is stable, and the file is assembled from curated article and case-study bodies at build time under Cache Components.
+
+An edit to a prose body therefore needs a rebuild to be visible, and there is no per-edit URL to switch to.
+
+Versioning would require changing how the file is published, not just how it is expired.
 
 That is the trade: versioning is strongest when the build can mint a new name, and weakest when the contract is tied to a fixed, well-known path. Choosing it late is a build change rather than a header change.
 
@@ -49,9 +91,19 @@ That is the trade: versioning is strongest when the build can mint a new name, a
 
 It lets a shared cache serve a stale copy while it fetches a replacement in the background. The llms-full.txt response sets `public, max-age=0, s-maxage=86400, stale-while-revalidate=604800`. Browsers must check each reuse, shared caches reuse for one day, and a copy older than a day can still be served for up to seven days during refresh.
 
-Before the 22 November change, that file was assembled on each request from roughly 7 MB of plain text and carried no cache header at all. Every fetch repeated the work. The new header does not change the assembly code or the content; it changes who is allowed to reuse the result and for how long.
+Before the 22 November change, that file was assembled on each request from roughly 7 MB of plain text and carried no cache header at all.
 
-The header is a decision, not a discovery. One day of shared reuse and seven days of stale service express a willingness to let a shared copy lag behind an edit. Whether the change helped any visitor is a question for measurement, and none was taken. The directive vocabulary is covered in more detail in [Cache-Control as a Contract: What Each Directive Costs](/articles/cache-control-headers-costs-explained).
+Every fetch repeated the work.
+
+The new header does not change the assembly code or the content; it changes who is allowed to reuse the result and for how long.
+
+The header is a decision, not a discovery.
+
+One day of shared reuse and seven days of stale service express a willingness to let a shared copy lag behind an edit.
+
+Whether the change helped any visitor is a question for measurement, and none was taken.
+
+The directive vocabulary is covered in more detail in [Cache-Control as a Contract: What Each Directive Costs](/articles/cache-control-headers-costs-explained).
 
 ## Which strategy fits each resource?
 
@@ -65,35 +117,69 @@ Start from two questions: can a new version get a new URL, and how long may a co
 | Needs an immediate correction | Explicit purge | Known copies are cleared on demand | The copy map is incomplete; a broad purge spikes origin load |
 | Is private to one visitor | private or no-store | No shared copy holds the response | Shared reuse is lost by design |
 
-The llms-full.txt header fits the third row and robots.txt fits the second. Neither was validated against traffic data. They are consistent with how often each resource changes, which is the most the observations support.
+The llms-full.txt header fits the third row and robots.txt fits the second.
+
+Neither was validated against traffic data.
+
+They are consistent with how often each resource changes, which is the most the observations support.
 
 ## What does a too-long lifetime cost?
 
 A long lifetime saves the most work right up to the moment a correction must appear. With the llms-full.txt header, a prose edit can take up to a day to reach a shared copy, and the stale window extends the period when an older copy may still be served. That is the price of not reassembling it on every request.
 
-The cost appears in three forms. Operationally, a purge needs a list of the caches holding the copy, which is rarely complete for shared and intermediate layers. Architecturally, a long lifetime is only safe when URL versioning exists, and adding it later changes the build. User-facing, a shortened lifetime returns work to the origin at peak times.
+The cost appears in three forms.
 
-None of these effects was measured on this site. They follow from how caches honour freshness, not from a before-and-after comparison. A long lifetime can be the right choice; the point is that it is chosen in the header rather than inherited by accident.
+Operationally, a purge needs a list of the caches holding the copy, which is rarely complete for shared and intermediate layers.
+
+Architecturally, a long lifetime is only safe when URL versioning exists, and adding it later changes the build.
+
+User-facing, a shortened lifetime returns work to the origin at peak times.
+
+None of these effects was measured on this site.
+
+They follow from how caches honour freshness, not from a before-and-after comparison.
+
+A long lifetime can be the right choice; the point is that it is chosen in the header rather than inherited by accident.
 
 ## What does a too-short lifetime cost?
 
 A zero lifetime is not a correctness upgrade; it moves work back toward the origin. `max-age=0` on robots.txt means a cache reusing the file must check it first. The etag makes that check cheap, but it still costs a round trip. Without a shared cache to absorb repeats, the assembly cost would return on every request.
 
-Revalidation also assumes the origin can answer validation requests quickly. A policy that looks careful on paper becomes slow when the origin is slow, and shortening a lifetime globally raises work at the same moment traffic may be highest. Too-short and too-long are both costs, not a safe default and a risky one.
+Revalidation also assumes the origin can answer validation requests quickly.
 
-A short lifetime does not make staleness vanish either. It bounds how long a copy can be reused without checking, and mechanisms such as stale-while-revalidate can still serve an older copy during the refresh. The contract is always a tolerance, never a guarantee of immediacy.
+A policy that looks careful on paper becomes slow when the origin is slow, and shortening a lifetime globally raises work at the same moment traffic may be highest.
+
+Too-short and too-long are both costs, not a safe default and a risky one.
+
+A short lifetime does not make staleness vanish either.
+
+It bounds how long a copy can be reused without checking, and mechanisms such as stale-while-revalidate can still serve an older copy during the refresh.
+
+The contract is always a tolerance, never a guarantee of immediacy.
 
 ## What can invalidation not tell you?
 
 It cannot make the source correct, reach every layer that holds a copy, or prove a speed change. A clean purge distributes a wrong origin value faster and wider. Browsers and intermediate proxies keep their own rules, so a purge at one layer is not a global reset. Any latency claim needs measurement, and none was taken here.
 
-It cannot choose which data deserves freshness, either. That is a decision about the cost of a stale value versus the cost of a purge, and the mechanism only enforces a choice once made. For the AI-facing files on this site, the broader question of how those formats are governed is separate from how long a copy may be reused; see [llms.txt, robots.txt and IETF drafts, sorted by evidence](/articles/llms-txt-robots-txt-and-ietf-drafts-sorting-ai-file-formats-by-evidence).
+It cannot choose which data deserves freshness, either.
+
+That is a decision about the cost of a stale value versus the cost of a purge, and the mechanism only enforces a choice once made.
+
+For the AI-facing files on this site, the broader question of how those formats are governed is separate from how long a copy may be reused; see [llms.txt, robots.txt and IETF drafts, sorted by evidence](/articles/llms-txt-robots-txt-and-ietf-drafts-sorting-ai-file-formats-by-evidence).
 
 ## Should I record the decision with a recheck date?
 
 Yes. A lifetime chosen for today's build process can become wrong after a deployment change. Note the resource, the directives, the change frequency that justified them, and what would make them wrong. On this site the trigger for llms-full.txt would be a change in how the file is assembled; for robots.txt it would be a move off the current edge.
 
-A short note alongside the configuration is enough. The value is not documentation for its own sake but the ability for a later reviewer to tell a deliberate decision from a default copied once and forgotten. Invalidation rules accumulate quietly, and without a date and a reason, no one can say which ones still reflect the system they describe.
+A short note alongside the configuration is enough.
+
+The value is not documentation for its own sake but the ability for a later reviewer to tell a deliberate decision from a default copied once and forgotten.
+
+Invalidation rules accumulate quietly, and without a date and a reason, no one can say which ones still reflect the system they describe.
+
+<KeyPoint>
+Choose purge, TTL, versioning or stale-while-revalidate according to the freshness contract.
+</KeyPoint>
 
 ## References & Further Reading
 

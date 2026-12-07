@@ -9,27 +9,67 @@ tags:
   - Web Performance
 ---
 
+<Lead>
+A crawler has to resolve a hostname before it requests a page. The article traces real `dig` output for novandri.com and shows where DNS diagnosis stops.
+</Lead>
+
+## In short
+
+DNS resolves hostnames to IP addresses before a request begins. The article traces real `dig` output from novandri.com, separates TTL from record-type failures and identifies where DNS diagnosis ends.
+
+{/* note-style:batch60 */}
+
 DNS resolves a hostname to IP addresses before any request is sent, and it says nothing about indexing or ranking.
 
-A crawler fetch begins with a name, not a URL. Before any status code exists, a resolver has to turn `novandri.com` into IP addresses. DNS is a resolution chain with caches at several layers, and it answers one narrow question: which addresses serve this name? It says nothing about indexing, ranking, or content quality.
+A crawler fetch begins with a name, not a URL.
+
+Before any status code exists, a resolver has to turn `novandri.com` into IP addresses.
+
+DNS is a resolution chain with caches at several layers, and it answers one narrow question: which addresses serve this name?
+
+It says nothing about indexing, ranking, or content quality.
 
 ## What does DNS resolve before a crawler sends a request?
 
 DNS maps a hostname to the addresses a client connects to. A crawler asks a resolver for `A` records (IPv4) or `AAAA` records (IPv6), then opens a socket to one of the returned addresses. TLS, redirects, and HTML all come later. A failure at this stage produces no HTTP response to diagnose at all.
 
-RFC 1034 describes the domain name database and RFC 1035 its message formats. Neither says anything about search engines. What they give you is a predictable shape: the answer arrives as resource records with a type, a value, and a lifetime. Reading those three fields separately is what keeps a DNS diagnosis from collapsing into guesswork about "the site being down." The failure modes are correspondingly narrow: a name that does not resolve, a nameserver that does not answer, or a record of the wrong type. All of them stop the handshake before it starts, and none of them looks like a 404 in a log.
+RFC 1034 describes the domain name database and RFC 1035 its message formats.
+
+Neither says anything about search engines.
+
+What they give you is a predictable shape: the answer arrives as resource records with a type, a value, and a lifetime.
+
+Reading those three fields separately is what keeps a DNS diagnosis from collapsing into guesswork about "the site being down." The failure modes are correspondingly narrow: a name that does not resolve, a nameserver that does not answer, or a record of the wrong type.
+
+All of them stop the handshake before it starts, and none of them looks like a 404 in a log.
 
 ## What is the resolution chain from root to authoritative server?
 
 Resolution walks down a hierarchy. A recursive resolver checks its cache, then asks a root server, which points to the `.com` servers, which point to the authoritative nameserver for the zone. That last server returns the record and its TTL. Each hop can fail independently.
 
-The command to reproduce the walk is `dig +trace +nodnssec novandri.com`; I am not quoting trace output I did not capture, so treat that as a recipe rather than evidence. Operationally, a cached answer short-circuits the walk entirely. Two resolvers can therefore hold different answers at the same instant without either being wrong, which is why a single `dig` result is a local observation, not a global fact. The `NS` records at the delegation point are the handoff between those tiers. For this domain they name `ns1.vercel-dns.com` and `ns2.vercel-dns.com`, which is what `vercel domains inspect novandri.com` reported. If those two servers disagree, the problem is inside the zone rather than anywhere upstream.
+The command to reproduce the walk is `dig +trace +nodnssec novandri.com`; I am not quoting trace output I did not capture, so treat that as a recipe rather than evidence.
+
+Operationally, a cached answer short-circuits the walk entirely.
+
+Two resolvers can therefore hold different answers at the same instant without either being wrong, which is why a single `dig` result is a local observation, not a global fact.
+
+The `NS` records at the delegation point are the handoff between those tiers.
+
+For this domain they name `ns1.vercel-dns.com` and `ns2.vercel-dns.com`, which is what `vercel domains inspect novandri.com` reported.
+
+If those two servers disagree, the problem is inside the zone rather than anywhere upstream.
 
 ## How do A, CNAME, and NS records differ?
 
 An `A` record maps a name to an IPv4 address. A `CNAME` maps a name to another name, and an `NS` record delegates a zone to a set of nameservers. These are different operations, not synonyms. An empty CNAME answer is a result, not a missing lookup.
 
-RFC 1034 forbids a CNAME from coexisting with other record types at the same name, which is why the zone apex cannot be a plain CNAME: it already carries `NS` and `SOA` records. Providers work around that by flattening the target into `A` records at the edge. Vercel documents this behaviour for apex domains, which is why a `dig +short` answer can look like plain addresses even when a hostname is configured as an alias inside the platform. The record type you see on the wire is not always the record type stored in the dashboard.
+RFC 1034 forbids a CNAME from coexisting with other record types at the same name, which is why the zone apex cannot be a plain CNAME: it already carries `NS` and `SOA` records.
+
+Providers work around that by flattening the target into `A` records at the edge.
+
+Vercel documents this behaviour for apex domains, which is why a `dig +short` answer can look like plain addresses even when a hostname is configured as an alias inside the platform.
+
+The record type you see on the wire is not always the record type stored in the dashboard.
 
 ## What did the real dig output for novandri.com show?
 
@@ -47,37 +87,83 @@ $ dig +short www.novandri.com A
 $ dig +short www.novandri.com CNAME
 ```
 
-The third command printed no lines. The two `A` sets overlap on `64.29.17.1` but are not identical: the apex also lists `216.198.79.65`, while `www` lists `216.198.79.1`. The order differs too. Neither detail is an error. Multiple addresses are normal for an anycasted edge, and `dig +short` prints what the authoritative server returned without sorting it for you. The empty CNAME answer says `www` is served from its own `A` records rather than an alias record. None of this tells you which hostname a search engine treats as canonical.
+The third command printed no lines.
+
+The two `A` sets overlap on `64.29.17.1` but are not identical: the apex also lists `216.198.79.65`, while `www` lists `216.198.79.1`.
+
+The order differs too.
+
+Neither detail is an error.
+
+Multiple addresses are normal for an anycasted edge, and `dig +short` prints what the authoritative server returned without sorting it for you.
+
+The empty CNAME answer says `www` is served from its own `A` records rather than an alias record.
+
+None of this tells you which hostname a search engine treats as canonical.
 
 ## What is the difference between an empty answer and a failed lookup?
 
 An empty answer to a query for one record type can be a valid response meaning "this name exists but has no record of that type." It is not the same as the name being absent from the zone. Confusing the two sends you looking for a missing hostname when the actual question is which record type you asked for.
 
-I used `dig +short` here, which suppresses the status line, so I am not reporting a status code I did not record. To see it, run `dig www.novandri.com CNAME` without the short flag and read the flags in the header section. That distinction matters during migrations: a hostname can resolve perfectly through `A` records while a CNAME query returns nothing, which is a configuration choice rather than an outage.
+I used `dig +short` here, which suppresses the status line, so I am not reporting a status code I did not record.
+
+To see it, run `dig www.novandri.com CNAME` without the short flag and read the flags in the header section.
+
+That distinction matters during migrations: a hostname can resolve perfectly through `A` records while a CNAME query returns nothing, which is a configuration choice rather than an outage.
 
 ## What does a TTL actually promise during a change?
 
 A TTL is the number of seconds an authoritative server asks resolvers to keep a record. It is a lifetime, not a publication schedule. RFC 1035 defines the field but leaves caching policy to each resolver. When a record changes, caches expire on their own timelines; calling that "global propagation" hides the mechanism.
 
-The practical consequence is modest. Lower a TTL before a planned cutover, then verify both the authoritative answer and the answers you get through a recursive resolver. Do not promise that every crawler will see the new address within the old TTL's window. Measure the convergence you actually observe and record the timestamps, because the promise and the observation are different artifacts. To separate them, query the authoritative server directly with `dig @ns1.vercel-dns.com novandri.com A`, then repeat through your usual resolver. A difference between the two is caching; agreement means the change has reached the source. That comparison is cheap and worth recording before the next edit.
+The practical consequence is modest.
+
+Lower a TTL before a planned cutover, then verify both the authoritative answer and the answers you get through a recursive resolver.
+
+Do not promise that every crawler will see the new address within the old TTL's window.
+
+Measure the convergence you actually observe and record the timestamps, because the promise and the observation are different artifacts.
+
+To separate them, query the authoritative server directly with `dig @ns1.vercel-dns.com novandri.com A`, then repeat through your usual resolver.
+
+A difference between the two is caching; agreement means the change has reached the source.
+
+That comparison is cheap and worth recording before the next edit.
 
 ## Why was the www failure not a DNS or redirect problem?
 
 The `www` hostname resolved correctly. Its `A` records were present, so DNS was healthy. The failure appeared later, when the TLS client checked the certificate name and rejected it. A redirect lives above that handshake, so no status code existed to inspect. Layer order decides which tool tells you anything.
 
-That distinction is easy to lose in a ticket titled "www is broken." Running `dig` first rules resolution in or out in seconds, and running it again after a certificate fix adds nothing. The certificate details are in [HTTPS, TLS, and SEO](/articles/https-tls-and-seo-diagnose-certificates-and-redirects), and the ordered stages from lookup to render are set out in [How Crawlers Actually Fetch Pages](/articles/how-crawlers-actually-fetch-pages-protocol-limits-and-caching). Once a socket opens, a 308 can finally be observed: the apex upgrades HTTP to HTTPS in one hop, with no `www` step in between.
+That distinction is easy to lose in a ticket titled "www is broken." Running `dig` first rules resolution in or out in seconds, and running it again after a certificate fix adds nothing.
+
+The certificate details are in [HTTPS, TLS, and SEO](/articles/https-tls-and-seo-diagnose-certificates-and-redirects), and the ordered stages from lookup to render are set out in [How Crawlers Actually Fetch Pages](/articles/how-crawlers-actually-fetch-pages-protocol-limits-and-caching).
+
+Once a socket opens, a 308 can finally be observed: the apex upgrades HTTP to HTTPS in one hop, with no `www` step in between.
 
 ## What can DNS not tell you about SEO?
 
 DNS answers where to connect. It cannot tell you whether a URL is indexed, which page is canonical, whether content was rendered, or where a site ranks. A clean `A` record and a healthy nameserver pair say nothing about crawl demand or traffic. Those questions belong to other layers and other evidence.
 
-I have not measured a traffic or ranking outcome for the `www` fix, so I am not attaching numbers to it. The verifiable artifact is the record output and the command that produced it. If you want a search claim, pair the DNS evidence with Search Console data collected before and after the change, with the dates written down. Without that, "DNS is fixed" describes an action, not an effect.
+I have not measured a traffic or ranking outcome for the `www` fix, so I am not attaching numbers to it.
+
+The verifiable artifact is the record output and the command that produced it.
+
+If you want a search claim, pair the DNS evidence with Search Console data collected before and after the change, with the dates written down.
+
+Without that, "DNS is fixed" describes an action, not an effect.
 
 ## How do you check DNS during a migration without guessing?
 
 Check the authoritative answer and the resolver answer separately, and check each hostname you actually serve. Compare `www` with the apex rather than assuming they share records. Keep the TTL modest before a cutover, then verify what you observe. A clean zone is a precondition, not a guarantee.
 
-Useful commands are `dig +trace +nodnssec novandri.com` for the delegation path, `dig @ns1.vercel-dns.com novandri.com A` to query one authoritative server directly, and `vercel domains verify novandri.com --json` to compare current records with what the platform expects. If two nameservers disagree, you have a zone replication problem; if they agree but resolvers do not, you have caching. Those are different fixes, and the first step in either is knowing which layer you are looking at.
+Useful commands are `dig +trace +nodnssec novandri.com` for the delegation path, `dig @ns1.vercel-dns.com novandri.com A` to query one authoritative server directly, and `vercel domains verify novandri.com --json` to compare current records with what the platform expects.
+
+If two nameservers disagree, you have a zone replication problem; if they agree but resolvers do not, you have caching.
+
+Those are different fixes, and the first step in either is knowing which layer you are looking at.
+
+<KeyPoint>
+Use DNS evidence to diagnose resolution before investigating HTTP or search behavior.
+</KeyPoint>
 
 ## References & Further Reading
 

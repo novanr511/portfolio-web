@@ -9,57 +9,161 @@ tags:
   - Evaluation
 ---
 
+<Lead>
+The root layout loads Google Tag Manager with afterInteractive scripts, placing a denied Consent Mode default before gtm.js. The code reveals the sequence, but no performance measurements establish its cost.
+</Lead>
+
+## In short
+
+Third-party code brings main-thread work and a dependency that can change outside the site's release cycle; the article also distinguishes the tag manager from a first-party pre-paint theme script and a noscript fallback. Source inspection confirms these choices, but not their timing, responsiveness, or privacy outcomes.
+
+{/* note-style:batch150 */}
+
 A third-party script costs main-thread time and imports code you do not control; this site runs GTM behind Consent Mode, a theme script, and a noscript fallback.
 
-A third-party script is someone else's code running on your page. It delivers a feature and imports a dependency you do not control, one that can change without your next deploy. This site makes several concrete choices in that space: Google Tag Manager loaded behind Consent Mode, an inline pre-paint theme script, and a noscript fallback. Each is visible in the repository. This article took no script-performance measurements, no latency readings and no Core Web Vitals field data, so no timing or responsiveness result is claimed.
+A third-party script is someone else's code running on your page.
+
+It delivers a feature and imports a dependency you do not control, one that can change without your next deploy.
+
+This site makes several concrete choices in that space: Google Tag Manager loaded behind Consent Mode, an inline pre-paint theme script, and a noscript fallback.
+
+Each is visible in the repository.
+
+This article took no script-performance measurements, no latency readings and no Core Web Vitals field data, so no timing or responsiveness result is claimed.
 
 ## What does a third-party script actually cost?
 
 A third-party script costs main-thread time during parse, execution and any work it triggers, plus the risk that its code changes without your deploy. The bill arrives at interaction time, not install time. None of that was measured here, so the cost is described as a mechanism to check, not as a number observed on this site.
 
-The cost has two parts. The immediate one is main-thread work: the browser parses and executes code it did not write, and that work lands wherever the loading strategy puts it. The lasting one is dependency: the vendor can ship a change, add a network call or withdraw the service without a release on your side. Neither part is visible in a feature demo. Because no measurement was taken here, the responsible move is to name them as mechanisms to look for, not as numbers. A tag that appears harmless in a local check can still own a long task on a mid-range phone during a real interaction. The diagnosis sequence — find the interaction, then attribute the work — is the subject of [What INP Optimization Actually Measures](/articles/what-inp-optimization-actually-measures).
+The cost has two parts.
+
+The immediate one is main-thread work: the browser parses and executes code it did not write, and that work lands wherever the loading strategy puts it.
+
+The lasting one is dependency: the vendor can ship a change, add a network call or withdraw the service without a release on your side.
+
+Neither part is visible in a feature demo.
+
+Because no measurement was taken here, the responsible move is to name them as mechanisms to look for, not as numbers.
+
+A tag that appears harmless in a local check can still own a long task on a mid-range phone during a real interaction.
+
+The diagnosis sequence — find the interaction, then attribute the work — is the subject of [What INP Optimization Actually Measures](/articles/what-inp-optimization-actually-measures).
 
 ## Which third-party scripts does this site actually run?
 
 The root layout loads Google Tag Manager with two next/script entries, both `strategy="afterInteractive"`: the consent-default initialiser and the gtm.js source. It also ships an inline pre-paint theme script in the head and a `noscript` style rule. These are source-level facts; no script-performance measurement was taken for any of them.
 
-Two next/script entries handle the tag manager, both with `strategy="afterInteractive"`: one pushes the consent default into the data layer, and the other loads the gtm.js source. The consent initialiser is deliberately kept first so it runs before gtm.js. Separately, an inline script in the head applies the stored theme before paint, and a `noscript` style block keeps scroll-reveal content visible. These are source-level facts you can verify by reading the root layout. What they are not is a performance report. No script-performance measurement was taken for any of them, and no latency or field metric is attached to the tag manager's execution.
+Two next/script entries handle the tag manager, both with `strategy="afterInteractive"`: one pushes the consent default into the data layer, and the other loads the gtm.js source.
+
+The consent initialiser is deliberately kept first so it runs before gtm.js.
+
+Separately, an inline script in the head applies the stored theme before paint, and a `noscript` style block keeps scroll-reveal content visible.
+
+These are source-level facts you can verify by reading the root layout.
+
+What they are not is a performance report.
+
+No script-performance measurement was taken for any of them, and no latency or field metric is attached to the tag manager's execution.
 
 ## Why is GTM loaded afterInteractive behind Consent Mode?
 
 `afterInteractive` keeps tag code out of the initial HTML parse so it does not compete with first paint. The consent default runs first, denying `ad_storage`, `analytics_storage`, `ad_user_data` and `ad_personalization` with `wait_for_update: 500`, so no analytics storage is written before a choice. That ordering is deliberate, but its timing was not measured.
 
-The two choices solve different problems. `afterInteractive` is a timing decision: it keeps tag code out of the initial HTML parse so it does not compete with first paint. Consent Mode is a behavioural decision: the default command sets `ad_storage`, `analytics_storage`, `ad_user_data` and `ad_personalization` to `denied`, with `wait_for_update: 500`, giving the banner a window to communicate a choice before tags act. The order matters — the default must exist before gtm.js processes the data layer. This site configures no measured outcome for that ordering, so the claim is limited to what the code says. The trade-offs of a signal versus a lawful permission are explored in [Consent Mode Trade-Offs](/articles/consent-mode-trade-offs).
+The two choices solve different problems. `afterInteractive` is a timing decision: it keeps tag code out of the initial HTML parse so it does not compete with first paint.
+
+Consent Mode is a behavioural decision: the default command sets `ad_storage`, `analytics_storage`, `ad_user_data` and `ad_personalization` to `denied`, with `wait_for_update: 500`, giving the banner a window to communicate a choice before tags act.
+
+The order matters — the default must exist before gtm.js processes the data layer.
+
+This site configures no measured outcome for that ordering, so the claim is limited to what the code says.
+
+The trade-offs of a signal versus a lawful permission are explored in [Consent Mode Trade-Offs](/articles/consent-mode-trade-offs).
 
 ## What does the pre-paint theme script do?
 
 The inline theme script reads the stored preference from localStorage, falls back to the operating system's dark-mode setting, and adds the dark class to the document before paint. Its purpose is to avoid a flash of the wrong theme. It is a small, deliberate piece of first-party JavaScript; no timing or performance figure was captured for it.
 
-The script is inline in the head, which is the point: it runs before the page paints. It reads the stored theme from localStorage, falls back to the operating system's colour-scheme preference when nothing is stored, and adds the `dark` class to the document if needed. The result is that a returning visitor does not see a light flash that the browser corrects a moment later. It is first-party JavaScript, small and deliberate, but it is still code on the critical path. No timing figure was captured for it here, so its value is argued from what it prevents, not from a measured saving. [How to Get INP Optimization Right](/articles/how-to-get-inp-optimization-right) discusses where such pre-paint work sits relative to interaction cost.
+The script is inline in the head, which is the point: it runs before the page paints.
+
+It reads the stored theme from localStorage, falls back to the operating system's colour-scheme preference when nothing is stored, and adds the `dark` class to the document if needed.
+
+The result is that a returning visitor does not see a light flash that the browser corrects a moment later.
+
+It is first-party JavaScript, small and deliberate, but it is still code on the critical path.
+
+No timing figure was captured for it here, so its value is argued from what it prevents, not from a measured saving.
+
+[How to Get INP Optimization Right](/articles/how-to-get-inp-optimization-right) discusses where such pre-paint work sits relative to interaction cost.
 
 ## Where does the noscript fallback fit?
 
 The `noscript` style rule keeps scroll-reveal content visible when scripting is unavailable, so the article text is not hidden behind an effect that never runs. It is a resilience decision about content availability. It does not tell you anything about script cost or interaction responsiveness, and none of those measurements were taken here.
 
-The styling keeps scroll-reveal sections at full opacity and no translation when JavaScript is off, so the text stays readable rather than waiting on an effect that cannot run. Grouping it with the tag decisions is useful because all three — theme script, tag manager, fallback — are choices about what the page does when script execution is or is not available. None of them was timed. The fallback is a resilience guarantee about readability; it says nothing about how quickly the page responds once scripting is active.
+The styling keeps scroll-reveal sections at full opacity and no translation when JavaScript is off, so the text stays readable rather than waiting on an effect that cannot run.
+
+Grouping it with the tag decisions is useful because all three — theme script, tag manager, fallback — are choices about what the page does when script execution is or is not available.
+
+None of them was timed.
+
+The fallback is a resilience guarantee about readability; it says nothing about how quickly the page responds once scripting is active.
 
 ## What would I need to measure to judge the cost?
 
 You would need a performance trace attributing long tasks to the tag, field INP segmented by interaction, and a before-and-after comparison with the tag removed. None of that exists for this site. A network waterfall would show when gtm.js loads; a consent and privacy review would show what the tag is permitted to send. Both are checks, not captured measurements.
 
-An honest audit starts with attribution, not intuition. A performance trace would show whether long tasks belong to the tag or to a first-party handler. Field INP, segmented by interaction and element, would say which control visitors actually find slow. A before-and-after comparison with the tag removed would test the hypothesis directly. A network waterfall would show when gtm.js loads; a consent and privacy review would show what the tag is permitted to send. None of those artefacts exist for this site. That is a limit of the evidence, not a finding that the tag is cheap. The diagnostic workflow for locating the slow layer is in [Web Performance from DNS to Browser: Find the Slow Layer](/articles/web-performance-from-dns-to-browser-find-the-slow-layer).
+An honest audit starts with attribution, not intuition.
+
+A performance trace would show whether long tasks belong to the tag or to a first-party handler.
+
+Field INP, segmented by interaction and element, would say which control visitors actually find slow.
+
+A before-and-after comparison with the tag removed would test the hypothesis directly.
+
+A network waterfall would show when gtm.js loads; a consent and privacy review would show what the tag is permitted to send.
+
+None of those artefacts exist for this site.
+
+That is a limit of the evidence, not a finding that the tag is cheap.
+
+The diagnostic workflow for locating the slow layer is in [Web Performance from DNS to Browser: Find the Slow Layer](/articles/web-performance-from-dns-to-browser-find-the-slow-layer).
 
 ## What can't a third-party script guarantee?
 
 It cannot guarantee a feature keeps working, because its owner can change or withdraw it without your release. It does not remove privacy obligations, and it cannot fix an accessibility failure in your own markup. Consent Mode is a technical signal, not permission. Those limits are boundaries of the evidence, not claims about measured behaviour.
 
-Vendor code is a dependency with its own release cycle. A feature that works today can break when the vendor changes an endpoint, and your deploy calendar will not protect you. Consent Mode does not change that: it is a technical signal about how tags behave after a choice, not a legal basis for processing. A script also does not fix an accessibility failure in your own markup, and it does not remove obligations that sit outside the consent signal. These are limits of what the evidence can establish, not claims about measured behaviour on this site. Treating a tag as a set-and-forget component is the mistake the audit is meant to catch.
+Vendor code is a dependency with its own release cycle.
+
+A feature that works today can break when the vendor changes an endpoint, and your deploy calendar will not protect you.
+
+Consent Mode does not change that: it is a technical signal about how tags behave after a choice, not a legal basis for processing.
+
+A script also does not fix an accessibility failure in your own markup, and it does not remove obligations that sit outside the consent signal.
+
+These are limits of what the evidence can establish, not claims about measured behaviour on this site.
+
+Treating a tag as a set-and-forget component is the mistake the audit is meant to catch.
 
 ## How should I decide whether a tag is worth keeping?
 
 Name the decision each tag supports, the owner who answers for it, and the condition that would trigger removal. Then gather the evidence that could overturn the choice: field interaction data, a trace, and a change log. On this site the sequencing decisions are visible in source; the measurements are not, so the decision stays open.
 
-Make the decision auditable with four lines. State what decision the tag supports, who owns that decision, what condition would trigger its removal, and what evidence would change the answer. Then gather that evidence: field interaction data, a trace with vendor attribution, and a dated record of the configuration. On this site the sequencing choices are visible in source — `afterInteractive` loading, a denied consent default, a pre-paint theme script, a `noscript` fallback — but the measurements are not. So the decision stays open rather than closed. That is a more useful starting point than a confident verdict built on code you have read but never timed. The distinction between a design decision and a measured result is the thread running through the whole archive.
+Make the decision auditable with four lines.
+
+State what decision the tag supports, who owns that decision, what condition would trigger its removal, and what evidence would change the answer.
+
+Then gather that evidence: field interaction data, a trace with vendor attribution, and a dated record of the configuration.
+
+On this site the sequencing choices are visible in source — `afterInteractive` loading, a denied consent default, a pre-paint theme script, a `noscript` fallback — but the measurements are not.
+
+So the decision stays open rather than closed.
+
+That is a more useful starting point than a confident verdict built on code you have read but never timed.
+
+The distinction between a design decision and a measured result is the thread running through the whole archive.
+
+<KeyPoint>
+For each tag, name its purpose and owner, then identify the evidence and condition that would justify removing it.
+</KeyPoint>
 
 ## References & Further Reading
 

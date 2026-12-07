@@ -10,63 +10,165 @@ tags:
   - Data Engineering
 ---
 
+<Lead>
+An agent's run ends, and the next one needs a record of what happened. This system stores SQLite checkpoints and a run registry as episodic history, then retrieves artifacts as working memory.
+</Lead>
+
+## In short
+
+A real agent's memory split: SQLite checkpoints and a run registry as episodic history, retrieved artifacts as working memory, and no learned personal memory by design.
+
+{/* note-style:batch60 */}
+
 An agent keeps what it needs for this run, a record of what it did across runs, and sometimes nothing learned at all.
 
-An agent that writes research memos holds two very different kinds of state. During a single run it needs the numbers it just retrieved. Across runs it needs a record of what it actually did. The agent built for the BTC Monthly ML study made that split explicit, and then made a third decision: to keep no learned personal memory at all. That last choice is the most instructive, because it shows what each memory type buys and what it quietly costs.
+An agent that writes research memos holds two very different kinds of state.
+
+During a single run it needs the numbers it just retrieved.
+
+Across runs it needs a record of what it actually did.
+
+The agent built for the BTC Monthly ML study made that split explicit, and then made a third decision: to keep no learned personal memory at all.
+
+That last choice is the most instructive, because it shows what each memory type buys and what it quietly costs.
 
 ## What counts as memory in an agent system?
 
 Memory is any state the system keeps outside the current prompt so a later step or a later run can use it. That includes the live context of one run, a store of durable facts, and a log of past executions. The three are often bundled under one label, but they fail differently and deserve separate designs.
 
-The label is genuinely overloaded. A context window is rewritten from scratch on every run; a vector store survives a restart; a run registry records a specific execution that happened at a known time. Treating all three as "memory" hides the question that matters, which is who is allowed to trust what. Working state is trusted because it was just assembled. A stored fact is trusted only as far as its source is current. An episode is trusted as a description of what occurred, not as a description of what is true.
+The label is genuinely overloaded.
+
+A context window is rewritten from scratch on every run; a vector store survives a restart; a run registry records a specific execution that happened at a known time.
+
+Treating all three as "memory" hides the question that matters, which is who is allowed to trust what.
+
+Working state is trusted because it was just assembled.
+
+A stored fact is trusted only as far as its source is current.
+
+An episode is trusted as a description of what occurred, not as a description of what is true.
 
 ## What does short-term working memory hold?
 
 Working memory is whatever the current run needs in view: the user's request, steps already taken, and evidence retrieved so far. In the BTC agent the retrieved artifacts played this role. Each percentage had to be fetched and held in context before it could be written into a memo, so working memory was bounded by what retrieval returned.
 
-This is the smallest and least mysterious layer, and also the one most often mistaken for the whole system. A language model does not carry working state between calls; the framework reconstructs it each turn. For the BTC agent, that meant a figure such as `0.980 ROC-AUC` was only available after the retrieval step had located the artifact containing it. Working memory buys coherence inside a run — the agent can refer to a number it retrieved three steps earlier — but it buys nothing across runs, and it competes with the request itself for context space. Its quality is entirely inherited from retrieval.
+This is the smallest and least mysterious layer, and also the one most often mistaken for the whole system.
+
+A language model does not carry working state between calls; the framework reconstructs it each turn.
+
+For the BTC agent, that meant a figure such as `0.980 ROC-AUC` was only available after the retrieval step had located the artifact containing it.
+
+Working memory buys coherence inside a run — the agent can refer to a number it retrieved three steps earlier — but it buys nothing across runs, and it competes with the request itself for context space.
+
+Its quality is entirely inherited from retrieval.
 
 ## Where does long-term storage help, and where does it hurt?
 
 Long-term storage keeps facts that stay true across runs: a corpus, a schema, a set of rules. Its benefit is that knowledge survives a restart without retraining. Its cost is staleness. A stored fact is a copy, not a source, and nothing in the store tells you the original has changed unless you build a path to check it.
 
-In this agent the durable layer is the project's artifact files on disk — metric JSON, ablation tables, multiple-testing output — not an accumulating profile of a user. That distinction matters. The artifacts are versioned, inspectable, and owned by the study; they are a source rather than a paraphrase of one. A conventional semantic memory of customer preferences would not have the same property: a preference recorded six months ago may no longer hold, and unless the store carries a date and an update path, the agent cannot know. Long-term storage is worth having when the thing stored is stable and attributable, and a liability when it is neither.
+In this agent the durable layer is the project's artifact files on disk — metric JSON, ablation tables, multiple-testing output — not an accumulating profile of a user.
+
+That distinction matters.
+
+The artifacts are versioned, inspectable, and owned by the study; they are a source rather than a paraphrase of one.
+
+A conventional semantic memory of customer preferences would not have the same property: a preference recorded six months ago may no longer hold, and unless the store carries a date and an update path, the agent cannot know.
+
+Long-term storage is worth having when the thing stored is stable and attributable, and a liability when it is neither.
 
 ## What makes episodic run history different?
 
 Episodic memory records specific past executions: what was asked, which tools ran, what came back, and what the agent concluded. Unlike a durable fact, an episode is tied to a moment. The BTC agent's SQLite checkpoints and run registry served this role, letting any completed run be inspected after the fact.
 
-An episode is not a fact about the world; it is evidence about a process. That is exactly what trajectory evaluation needs. Checking an agent only by its final answer collapses a careful run and a lucky guess into the same label, whereas the checkpoint and registry preserve the path: which artifact was fetched, what the tool returned, and where the offline fallback was used. The practical cost is storage that grows with every run and a record that can be misread as proof of correctness. A green check in a log says the run completed, not that the reasoning was sound; the distinction is developed in [Agent Evaluation Examples](/articles/agent-evaluation-examples).
+An episode is not a fact about the world; it is evidence about a process.
+
+That is exactly what trajectory evaluation needs.
+
+Checking an agent only by its final answer collapses a careful run and a lucky guess into the same label, whereas the checkpoint and registry preserve the path: which artifact was fetched, what the tool returned, and where the offline fallback was used.
+
+The practical cost is storage that grows with every run and a record that can be misread as proof of correctness.
+
+A green check in a log says the run completed, not that the reasoning was sound; the distinction is developed in [Agent Evaluation Examples](/articles/agent-evaluation-examples).
 
 ## How did the BTC agent implement each type?
 
 The mapping is concrete. Retrieved artifacts were working memory, present only while a memo was being written. SQLite checkpoints and the run registry were episodic history, preserving the path taken through each run. Durable semantic memory was deliberately absent: the agent had no store of learned user facts that accumulated over time.
 
-The system was built with LangGraph around a lexical retrieval layer — BM25 and TF-IDF over project artifacts, merged with reciprocal rank fusion — feeding an OpenAI-compatible model with an offline fallback. The `number_audit` module then checked every percentage in a generated memo against the retrieved context, failing when a number could not be found in a source artifact. The published status was 193 checks with none failed, alongside 55 tests passed and one skipped. Each of those components sits in one of the three layers: retrieval and generation in working memory, checkpoints and registry in episodic history, and the artifacts themselves as the durable corpus that stands in for long-term knowledge.
+The system was built with LangGraph around a lexical retrieval layer — BM25 and TF-IDF over project artifacts, merged with reciprocal rank fusion — feeding an OpenAI-compatible model with an offline fallback.
+
+The `number_audit` module then checked every percentage in a generated memo against the retrieved context, failing when a number could not be found in a source artifact.
+
+The published status was 193 checks with none failed, alongside 55 tests passed and one skipped.
+
+Each of those components sits in one of the three layers: retrieval and generation in working memory, checkpoints and registry in episodic history, and the artifacts themselves as the durable corpus that stands in for long-term knowledge.
 
 ## Why leave out learned personal memory?
 
 Adding a personal memory store would let the agent carry preferences between sessions, but it would also create a second source of truth that no audit covers. For a system whose value rests on traceability, that is a poor trade. The agent was built to answer from artifacts it could show, not from accumulated impressions of a user.
 
-The omission is a real limitation, not a virtue. Every run starts cold, so there is no continuity of instruction and no adaptation to a recurring request. A support agent handling the same customer for months would want that continuity, and would accept the staleness risk in exchange. A research agent whose memos are checked against source files would not: a learned preference about how to phrase a result is precisely the kind of influence that cannot be traced to an artifact. The choice follows from the job. Memory is not a feature to add by default; it is a commitment to maintain a store, and this project declined that commitment.
+The omission is a real limitation, not a virtue.
+
+Every run starts cold, so there is no continuity of instruction and no adaptation to a recurring request.
+
+A support agent handling the same customer for months would want that continuity, and would accept the staleness risk in exchange.
+
+A research agent whose memos are checked against source files would not: a learned preference about how to phrase a result is precisely the kind of influence that cannot be traced to an artifact.
+
+The choice follows from the job.
+
+Memory is not a feature to add by default; it is a commitment to maintain a store, and this project declined that commitment.
 
 ## What determines whether the right memory surfaces?
 
 A stored item is useful only if retrieval returns it. The BTC agent's corpus was full of exact strings — `0.980 ROC-AUC`, `outputs/model_metrics.json`, `mtd_z_remaining` — where a one-digit change alters the claim. Lexical retrieval with BM25 and TF-IDF, merged by reciprocal rank fusion, beat dense similarity for that material.
 
-This is where the memory analogy stops being helpful and retrieval design takes over. A semantic index would place `0.980 ROC-AUC` and a near-identical figure at almost the same point, which is the wrong behavior when the digit is the claim. For conceptual questions, such as which feature block mattered most, dense retrieval would be useful; metadata filtering would need to happen inside the search so the ranking considers only eligible artifacts. The general rule is narrow: dense for meaning, lexical for identifiers, and fusion when a corpus contains both. That retrieval decision is examined in more depth in [RAG Explained](/articles/rag-explained).
+This is where the memory analogy stops being helpful and retrieval design takes over.
+
+A semantic index would place `0.980 ROC-AUC` and a near-identical figure at almost the same point, which is the wrong behavior when the digit is the claim.
+
+For conceptual questions, such as which feature block mattered most, dense retrieval would be useful; metadata filtering would need to happen inside the search so the ranking considers only eligible artifacts.
+
+The general rule is narrow: dense for meaning, lexical for identifiers, and fusion when a corpus contains both.
+
+That retrieval decision is examined in more depth in [RAG Explained](/articles/rag-explained).
 
 ## Can an audit of memory prove the agent was right?
 
 No. The `number_audit` checked every percentage in a memo against the retrieved context, and the published run recorded 193 checks with none failed. That establishes consistency between memo and artifacts. It does not establish that the method was valid: an agent can faithfully reproduce a misleading comparison.
 
-The study supplies the counterexample. At day 25 the walk-forward model reaches 92.5% accuracy and 0.980 ROC-AUC across 133 out-of-sample months, but the zero-parameter rule `sign(mtd_ret)` reaches 94.0%, and every model-versus-rule comparison carries a Holm-adjusted p-value of 1.0. The 92.5% is `P(GREEN | move so far this month)`, a descriptive fact about a month that is nearly over, not an edge executable at the prior month-end price. No PnL, slippage, or transaction costs were computed, so no economic claim is made. A run registry can prove that this comparison was retrieved and reported faithfully. It cannot prove that the comparison was the right one to make.
+The study supplies the counterexample.
+
+At day 25 the walk-forward model reaches 92.5% accuracy and 0.980 ROC-AUC across 133 out-of-sample months, but the zero-parameter rule `sign(mtd_ret)` reaches 94.0%, and every model-versus-rule comparison carries a Holm-adjusted p-value of 1.0.
+
+The 92.5% is `P(GREEN | move so far this month)`, a descriptive fact about a month that is nearly over, not an edge executable at the prior month-end price.
+
+No PnL, slippage, or transaction costs were computed, so no economic claim is made.
+
+A run registry can prove that this comparison was retrieved and reported faithfully.
+
+It cannot prove that the comparison was the right one to make.
 
 ## How should you decide what to keep?
 
 Start from the question the agent must answer, then keep only state that question needs. If a figure must be traceable, hold the retrieved artifact, not a paraphrase. If a run must be replayable, keep checkpoints and a registry. If nothing requires continuity between sessions, store no personal memory at all.
 
-The decision test is short. Name the three layers explicitly, even if one is empty. Keep working state small and structured. Attach a source and a date to anything that persists. Retrieve a few relevant items rather than everything that matches, and expire records on a defined trigger. Then measure the thing that actually fails: on a fixed set of past requests, did the right item surface, and did it change the answer for the better? Re-run that check after any change to the model or retriever, because a memory system that passed before the upgrade is measuring a different system afterward.
+The decision test is short.
+
+Name the three layers explicitly, even if one is empty.
+
+Keep working state small and structured.
+
+Attach a source and a date to anything that persists.
+
+Retrieve a few relevant items rather than everything that matches, and expire records on a defined trigger.
+
+Then measure the thing that actually fails: on a fixed set of past requests, did the right item surface, and did it change the answer for the better?
+
+Re-run that check after any change to the model or retriever, because a memory system that passed before the upgrade is measuring a different system afterward.
+
+<KeyPoint>
+Separate run history, working context and learned personal memory according to the agent's needs.
+</KeyPoint>
 
 ## References & Further Reading
 

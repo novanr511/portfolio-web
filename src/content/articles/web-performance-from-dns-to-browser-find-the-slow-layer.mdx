@@ -9,9 +9,23 @@ tags:
   - Crawlability
 ---
 
+<Lead>
+A page feels slow, but the wait may begin before the browser requests a document. In one TLS failure on novandri.com, the connection stopped before any HTTP response existed.
+</Lead>
+
+## In short
+
+A layer-by-layer triage table for slow pages, covering DNS, TCP, TLS, TTFB, transfer and rendering. It includes a first-hand TLS failure that happens before any HTTP response exists.
+
+{/* note-style:batch30 */}
+
 Work from DNS and TLS through TTFB, transfer and rendering, and give each symptom to the system that owns that layer.
 
-A slow page has a layer, and the layer decides the fix. Work from DNS, TCP and TLS through time to first byte, transfer, and rendering, and assign each symptom to the system that owns it. A TLS failure is the clearest case: no HTTP response arrives, so there is no TTFB, no HTML, and no paint to optimise.
+A slow page has a layer, and the layer decides the fix.
+
+Work from DNS, TCP and TLS through time to first byte, transfer, and rendering, and assign each symptom to the system that owns it.
+
+A TLS failure is the clearest case: no HTTP response arrives, so there is no TTFB, no HTML, and no paint to optimise.
 
 <KeyFigures items={[
   { value: "29 MB → ~500 KB", label: "Generated PNGs converted to WebP in the maison WordPress theme — a transfer-layer fix, not a server fix", source: "First-hand migration on this site" },
@@ -30,7 +44,11 @@ The navigation waterfall exposes boundaries. Each boundary is owned by a differe
 | Parse / render | Fast first byte, blank or jumping page | DevTools Performance trace | Defer scripts, trim render-blocking CSS, reserve layout |
 | Interaction | Page paints but responds slowly to input | Long-task markers, field INP breakdown | Break up main-thread work, reduce handler cost |
 
-The ordering is not just tidy. Layers above the first byte can prevent the layers below from running at all, and a healthy-looking lower layer can mask a broken upper one. A perfect Lighthouse score on a URL that a crawler cannot connect to is still a broken page.
+The ordering is not just tidy.
+
+Layers above the first byte can prevent the layers below from running at all, and a healthy-looking lower layer can mask a broken upper one.
+
+A perfect Lighthouse score on a URL that a crawler cannot connect to is still a broken page.
 
 ## What happens before HTTP exists?
 
@@ -44,11 +62,27 @@ curl failed to verify the legitimacy of the server and therefore could not
 establish a secure connection to it.
 ```
 
-The apex works. `curl -I https://novandri.com/` returns HTTP/2 200 with `x-vercel-cache: HIT` and preload links for the self-hosted font files. The certificate presented for the `www` variant does not cover that name, so TLS validation fails during `time_appconnect`. The request is never sent, `time_starttransfer` never completes, and there is no response body to download. No amount of JavaScript splitting, image compression, or font optimisation on that hostname would change the outcome, because none of those layers is reached.
+The apex works. `curl -I https://novandri.com/` returns HTTP/2 200 with `x-vercel-cache: HIT` and preload links for the self-hosted font files.
 
-This is also a crawlability problem before it is a performance problem. A crawler that cannot validate the certificate gets no HTML to parse, no links to follow, and no structured data to read. The fix lives in certificate naming and redirect configuration, not in the front end. The [HTTPS and TLS diagnosis walkthrough](/articles/https-tls-and-seo-diagnose-certificates-and-redirects) covers that class of failure in more detail.
+The certificate presented for the `www` variant does not cover that name, so TLS validation fails during `time_appconnect`.
 
-The general lesson is to read the error before reading the timing. A curl exit code or a browser security warning tells you that negotiation failed; a slow-but-successful timing breakdown tells you where time accumulated. Those are different investigations, and mixing them produces confident fixes for the wrong layer.
+The request is never sent, `time_starttransfer` never completes, and there is no response body to download.
+
+No amount of JavaScript splitting, image compression, or font optimisation on that hostname would change the outcome, because none of those layers is reached.
+
+This is also a crawlability problem before it is a performance problem.
+
+A crawler that cannot validate the certificate gets no HTML to parse, no links to follow, and no structured data to read.
+
+The fix lives in certificate naming and redirect configuration, not in the front end.
+
+The [HTTPS and TLS diagnosis walkthrough](/articles/https-tls-and-seo-diagnose-certificates-and-redirects) covers that class of failure in more detail.
+
+The general lesson is to read the error before reading the timing.
+
+A curl exit code or a browser security warning tells you that negotiation failed; a slow-but-successful timing breakdown tells you where time accumulated.
+
+Those are different investigations, and mixing them produces confident fixes for the wrong layer.
 
 ## How do I read TTFB without fooling myself?
 
@@ -67,21 +101,55 @@ Status:    %{http_code}\n" \
   -o /dev/null https://novandri.com/
 ```
 
-Read the numbers as differences, not absolutes. The gap between `time_appconnect` and `time_starttransfer` is the part the origin and any cache in front of it own; the gap between `time_starttransfer` and `time_total` is the payload arriving. On the apex response above, the `x-vercel-cache: HIT` header explains why the origin is not the bottleneck for that request — the edge served it.
+Read the numbers as differences, not absolutes.
 
-Two limits keep this honest. A single curl run is one vantage point, one network path, and one cache state. It is a lab sample, not the distribution of real visits that field data reports. And a cold cache miss will look like a slow origin even when the warm path is fast. Run the recipe several times, note the cache header each time, and compare it with field data before changing anything on the server.
+The gap between `time_appconnect` and `time_starttransfer` is the part the origin and any cache in front of it own; the gap between `time_starttransfer` and `time_total` is the payload arriving.
 
-For the user-facing metric that often trips people up here, remember that a fast first byte does not guarantee a fast LCP. The browser still has to discover the hero, fetch it, and paint it. The [Core Web Vitals decision tree](/articles/core-web-vitals-diagnose-lcp-inp-cls) picks up at that boundary.
+On the apex response above, the `x-vercel-cache: HIT` header explains why the origin is not the bottleneck for that request — the edge served it.
+
+Two limits keep this honest.
+
+A single curl run is one vantage point, one network path, and one cache state.
+
+It is a lab sample, not the distribution of real visits that field data reports.
+
+And a cold cache miss will look like a slow origin even when the warm path is fast.
+
+Run the recipe several times, note the cache header each time, and compare it with field data before changing anything on the server.
+
+For the user-facing metric that often trips people up here, remember that a fast first byte does not guarantee a fast LCP.
+
+The browser still has to discover the hero, fetch it, and paint it.
+
+The [Core Web Vitals decision tree](/articles/core-web-vitals-diagnose-lcp-inp-cls) picks up at that boundary.
 
 ## What changes after the first byte?
 
 Once HTML starts arriving, the browser parses it into a DOM and fetches the resources the document references. Stylesheets in the head block rendering until their CSS object model is ready, because painting unstyled content would show a flash of the wrong layout. Classic script tags without attributes pause the parser while they download and execute. Those two behaviours explain a page with an excellent TTFB that still shows a blank screen for seconds.
 
-The remedies are specific to the blocking resource. Scripts that need the finished DOM use `defer`; independent utilities use `async`; ES modules defer by default. Critical above-the-fold CSS can be inlined while the rest loads asynchronously. Third-party tags can be scheduled after the initial interaction rather than in the critical path.
+The remedies are specific to the blocking resource.
 
-This site applies a few of those choices in its root layout. Fonts are self-hosted through `next/font` and emitted as preload links in the head, so the font request does not add a third-party connection during the critical path. The theme preference script is inline and runs before paint to avoid a flash of the wrong theme, and a `noscript` style rule keeps scroll-reveal content visible when JavaScript is unavailable. Google Tag Manager is loaded with `afterInteractive` strategy. These are deliberate sequencing decisions; they are not presented here as measured timings.
+Scripts that need the finished DOM use `defer`; independent utilities use `async`; ES modules defer by default.
 
-A useful cross-check is to compare the network panel with a Performance trace. If the waterfall says bytes are arriving quickly but the trace shows a long period before first paint, the bottleneck is rendering rather than transfer. If the trace shows paint followed by long tasks, you are into interaction responsiveness rather than load.
+Critical above-the-fold CSS can be inlined while the rest loads asynchronously.
+
+Third-party tags can be scheduled after the initial interaction rather than in the critical path.
+
+This site applies a few of those choices in its root layout.
+
+Fonts are self-hosted through `next/font` and emitted as preload links in the head, so the font request does not add a third-party connection during the critical path.
+
+The theme preference script is inline and runs before paint to avoid a flash of the wrong theme, and a `noscript` style rule keeps scroll-reveal content visible when JavaScript is unavailable.
+
+Google Tag Manager is loaded with `afterInteractive` strategy.
+
+These are deliberate sequencing decisions; they are not presented here as measured timings.
+
+A useful cross-check is to compare the network panel with a Performance trace.
+
+If the waterfall says bytes are arriving quickly but the trace shows a long period before first paint, the bottleneck is rendering rather than transfer.
+
+If the trace shows paint followed by long tasks, you are into interaction responsiveness rather than load.
 
 ## How do I turn a waterfall into a fix?
 
@@ -94,7 +162,17 @@ Work the checklist in dependency order, and stop as soon as the evidence points 
 5. Inspect the head for render-blocking stylesheets and synchronous scripts.
 6. Inspect the trace for layout work and long tasks after paint.
 
-The point of the sequence is to make each fix falsifiable. If you add edge caching, the cache header and the TTFB should change. If you convert images, the transferred bytes should change. If neither moves, the hypothesis was wrong and the next layer deserves attention.
+The point of the sequence is to make each fix falsifiable.
+
+If you add edge caching, the cache header and the TTFB should change.
+
+If you convert images, the transferred bytes should change.
+
+If neither moves, the hypothesis was wrong and the next layer deserves attention.
+
+<KeyPoint>
+Find the slowest layer before changing the page; before HTTP, there is no status code to diagnose.
+</KeyPoint>
 
 ## References & Further Reading
 

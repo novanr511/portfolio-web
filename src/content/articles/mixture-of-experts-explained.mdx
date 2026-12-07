@@ -8,27 +8,61 @@ tags:
   - Evaluation
 ---
 
+<Lead>
+DeepSeek-V3’s report pairs 671B total parameters with 37B activated per token. That gap looks like a dramatic saving until you ask where the other parameters live and what it takes to route tokens across them.
+</Lead>
+
+## In short
+
+Sparse routing reduces per-token arithmetic, not the need to store the full model, and communication and load balance can erase practical gains. With no MoE experiment run here, the article offers a decision test: check memory and overhead, then compare against a dense baseline on your own task.
+
+{/* note-style:batch420 */}
+
 A sparse mixture of experts lowers the compute per token, but routing, memory and communication still count.
 
-Mixture-of-experts coverage tends to celebrate parameter counts. The decision a team actually faces is narrower: does sparsity reduce the resource you are short of, once routing, memory and communication are counted? This article explains the mechanism from the research papers, attributes every figure to a named source or labels it ASSUMED, and uses two first-hand decisions as analogies. I ran no MoE training or serving experiment for it, and no throughput or quality number below is my measurement.
+Mixture-of-experts coverage tends to celebrate parameter counts.
+
+The decision a team actually faces is narrower: does sparsity reduce the resource you are short of, once routing, memory and communication are counted?
+
+This article explains the mechanism from the research papers, attributes every figure to a named source or labels it ASSUMED, and uses two first-hand decisions as analogies.
+
+I ran no MoE training or serving experiment for it, and no throughput or quality number below is my measurement.
 
 ## What decision does sparsity actually change?
 
 A dense model uses every parameter for every token; a sparse mixture of experts activates a subset chosen by a router. That changes the arithmetic per token, not the memory footprint or the training difficulty. The decision is whether lower per-token compute helps the resource you are short of once routing and communication are counted.
 
-Sparsity decouples two numbers that a dense model ties together: total capacity and per-token work. A model can hold more knowledge while doing the arithmetic of a smaller one. What it cannot do is make all of that knowledge free — the full parameter set still has to exist somewhere. Keeping those facts separate is the whole discipline of reading an MoE claim.
+Sparsity decouples two numbers that a dense model ties together: total capacity and per-token work.
+
+A model can hold more knowledge while doing the arithmetic of a smaller one.
+
+What it cannot do is make all of that knowledge free — the full parameter set still has to exist somewhere.
+
+Keeping those facts separate is the whole discipline of reading an MoE claim.
 
 ## How does routing work in a named design?
 
 An MoE layer has experts, a router and a weighted combination. Mixtral 8x7B's router selects two experts for the current token at each layer and combines their outputs. Shazeer and colleagues introduced the sparsely-gated layer; the Switch Transformer simplified routing to one expert. These are source-reported designs, not systems I deployed.
 
-Experts are separate feed-forward networks with their own parameters. The router scores them for each token and picks the top-k; the chosen outputs are weighted by those scores and summed. The choice is made per token at every layer, so different tokens take different paths. The Switch paper describes the result as a sparsely-activated model with a large parameter count and roughly constant computational cost, and names complexity, communication cost and training instability as the barriers to adoption.
+Experts are separate feed-forward networks with their own parameters.
+
+The router scores them for each token and picks the top-k; the chosen outputs are weighted by those scores and summed.
+
+The choice is made per token at every layer, so different tokens take different paths.
+
+The Switch paper describes the result as a sparsely-activated model with a large parameter count and roughly constant computational cost, and names complexity, communication cost and training instability as the barriers to adoption.
 
 ## What do the published parameter figures actually say?
 
 DeepSeek-V3's technical report gives 671B total parameters and 37B activated per token. Both figures are source-reported, not reproduced here. Dividing them yields about 18x, a derived ratio that describes arithmetic only. It says nothing about memory, network traffic, or the engineering effort to keep a distributed serving stack healthy.
 
-Total and active parameters answer different questions. Total capacity is what must be stored; active parameters approximate the per-token arithmetic. A reader who quotes only the smaller number implies a saving that the larger number does not deliver. The DeepSeek report also describes an auxiliary-loss-free load-balancing strategy and a multi-token prediction objective — evidence that routing and balance are first-class engineering problems, not footnotes.
+Total and active parameters answer different questions.
+
+Total capacity is what must be stored; active parameters approximate the per-token arithmetic.
+
+A reader who quotes only the smaller number implies a saving that the larger number does not deliver.
+
+The DeepSeek report also describes an auxiliary-loss-free load-balancing strategy and a multi-token prediction objective — evidence that routing and balance are first-class engineering problems, not footnotes.
 
 ## What is assumed in a worked serving example?
 
@@ -43,31 +77,65 @@ The example below uses published figures with hypothetical serving assumptions. 
 | Total-to-active ratio | ≈18.1 | `DERIVED` arithmetic |
 | Traffic, batch size, sharding | Not supplied | `ASSUMED` — no measurement |
 
-Three caveats decide whether any saving is real. All 671B parameters must be resident somewhere, so a model that does not fit one accelerator needs sharding — the Switch paper's communication cost. Router computation, dispatch and output combination add overhead that can dominate at short sequences or small batches. And if one expert takes most tokens, it becomes a bottleneck while others idle.
+Three caveats decide whether any saving is real.
+
+All 671B parameters must be resident somewhere, so a model that does not fit one accelerator needs sharding — the Switch paper's communication cost.
+
+Router computation, dispatch and output combination add overhead that can dominate at short sequences or small batches.
+
+And if one expert takes most tokens, it becomes a bottleneck while others idle.
 
 ## What does the RAG agent's offline fallback say about availability?
 
 The author built a local retrieval agent whose drafting step used an OpenAI-compatible model with an offline fallback and SQLite checkpoints. That is a first-hand availability decision, not an MoE test. It shows what a system did when its preferred path was unreachable; it measures neither routing quality nor throughput, and no MoE experiment was run here.
 
-The fallback had a trigger, a local path and a durable record: no API key, continued operation with reduced capability, and checkpoints that let a later run resume. Applied to serving, it is a reminder that a route needs a defined failure behaviour — what happens when a dependency is down — and a record you can inspect afterwards. That is continuity, not evidence that expert routing is correct. The mechanism is documented in [RAG Explained](/articles/rag-explained).
+The fallback had a trigger, a local path and a durable record: no API key, continued operation with reduced capability, and checkpoints that let a later run resume.
+
+Applied to serving, it is a reminder that a route needs a defined failure behaviour — what happens when a dependency is down — and a record you can inspect afterwards.
+
+That is continuity, not evidence that expert routing is correct.
+
+The mechanism is documented in [RAG Explained](/articles/rag-explained).
 
 ## What does the llms-full.txt decision say about where cost is paid?
 
 The site's llms-full.txt was assembled on every request; the documented decision moved assembly to build time. Per-request work is paid on each fetch, build-time work once, at the price of staleness. That is a first-hand cost-placement decision, offered as an analogy for where inference work happens — not as a measurement of MoE serving.
 
-Active-parameter counts describe arithmetic. They do not describe where the model lives, how experts are sharded, or what a request pays in network traffic. Moving a cost to build time made it predictable and bounded; moving computation to a device makes latency and availability predictable while surrendering central control. The analogy helps ask which cost is actually being reduced. Its limit is that a static file has no accuracy surface, while a routed model does. The site's [evidence ranking for llms.txt and llms-full.txt](/articles/llms-txt-robots-txt-and-ietf-drafts-sorting-ai-file-formats-by-evidence) records what those files can support.
+Active-parameter counts describe arithmetic.
+
+They do not describe where the model lives, how experts are sharded, or what a request pays in network traffic.
+
+Moving a cost to build time made it predictable and bounded; moving computation to a device makes latency and availability predictable while surrendering central control.
+
+The analogy helps ask which cost is actually being reduced.
+
+Its limit is that a static file has no accuracy surface, while a routed model does.
+
+The site's [evidence ranking for llms.txt and llms-full.txt](/articles/llms-txt-robots-txt-and-ietf-drafts-sorting-ai-file-formats-by-evidence) records what those files can support.
 
 ## Why does load balance become an operational metric?
 
 In a dense model every parameter is used on every token, so utilisation is predictable. In an MoE model the router decides which experts work, and that decision can skew. Expert skew, undertrained experts and routing oscillation all need per-expert statistics, not just aggregate latency. None was measured here.
 
-An expert that receives a disproportionate share of tokens becomes a bottleneck while others idle, reducing throughput despite spare capacity. An expert that rarely receives tokens in training learns little, so routing to it later produces poor output. Small input changes can send similar tokens to different experts, which makes behaviour harder to reproduce; a fixed evaluation set is the way to detect that. DeepSeek-V3's auxiliary-loss-free strategy is a specific published answer to the first two, and routing quality is task-dependent — published evaluations describe the authors' test sets, not yours.
+An expert that receives a disproportionate share of tokens becomes a bottleneck while others idle, reducing throughput despite spare capacity.
+
+An expert that rarely receives tokens in training learns little, so routing to it later produces poor output.
+
+Small input changes can send similar tokens to different experts, which makes behaviour harder to reproduce; a fixed evaluation set is the way to detect that.
+
+DeepSeek-V3's auxiliary-loss-free strategy is a specific published answer to the first two, and routing quality is task-dependent — published evaluations describe the authors' test sets, not yours.
 
 ## When is MoE the wrong choice?
 
 MoE is the wrong choice when the full parameter set cannot be held in memory, when the model is too small for routing overhead to pay off, or when the team lacks distributed-systems capacity. Edge devices and tiny models are poor fits. A dense baseline of similar active size is the comparator, not an imaginary alternative.
 
-Low-memory environments rule out a model whose full weights cannot be resident, whatever the active count. At small scale, the routing machinery costs more than the experts save. Serving often requires sharding, expert parallelism and careful batching — complexity that the Switch work set out to reduce but did not eliminate. The counterargument that dense models are simpler and often cheap enough is fair for many applications; MoE persists where the largest models benefit most and the infrastructure exists.
+Low-memory environments rule out a model whose full weights cannot be resident, whatever the active count.
+
+At small scale, the routing machinery costs more than the experts save.
+
+Serving often requires sharding, expert parallelism and careful batching — complexity that the Switch work set out to reduce but did not eliminate.
+
+The counterargument that dense models are simpler and often cheap enough is fair for many applications; MoE persists where the largest models benefit most and the infrastructure exists.
 
 ## What can this evidence not settle, and how do you decide?
 
@@ -82,6 +150,10 @@ This article settles no MoE performance question. Routing quality is task-depend
 7. Treat expert activation as a mechanism, not an explanation of an answer.
 
 Different experts being active does not mean each has a clean human-readable role, so do not read a routing decision as a reason. For the wider model context, see [LLM Model Landscape 2026](/articles/llm-model-landscape-2026); for the infrastructure constraint, see [Why GPU Computing Is Becoming a Strategic Resource](/articles/why-gpu-computing-is-becoming-a-strategic-resource); for the small-model alternative, see [Small Language Models: When Smaller Is the Right Choice](/articles/small-language-models-when-smaller-is-the-right-choice).
+
+<KeyPoint>
+Compare total and active parameters separately, and include memory, routing, and communication costs before choosing MoE.
+</KeyPoint>
 
 ## References & Further Reading
 

@@ -9,37 +9,87 @@ tags:
   - Technical SEO
 ---
 
-A warm cache can still serve the wrong answer if the directives disagree along the path. A response can be cached, warm, and still be wrong. The headers that decide what a visitor receives are interpreted separately by every browser, proxy and CDN on the path, so an origin's intent survives only as far as the written rules carry it. This article reads those rules from [RFC 9111](https://www.rfc-editor.org/rfc/rfc9111), then checks them against two files this site serves.
+<Lead>
+A response can be cached, warm and still wrong when directives disagree along the path. The article reads the obligations from a standards-track specification and its own capture.
+</Lead>
+
+## In short
+
+Some instructions bind and others are optional, so a warm cache is not proof of a current answer. Revalidation, Age and Vary belong in the audit, not just a hit rate.
+
+{/* note-style:batch660 */}
+
+A warm cache can still serve the wrong answer if the directives disagree along the path.
+
+A response can be cached, warm, and still be wrong.
+
+The headers that decide what a visitor receives are interpreted separately by every browser, proxy and CDN on the path, so an origin's intent survives only as far as the written rules carry it.
+
+This article reads those rules from [RFC 9111](https://www.rfc-editor.org/rfc/rfc9111), then checks them against two files this site serves.
 
 ## What does it mean to call Cache-Control a contract?
 
 Cache-Control is a set of instructions the origin publishes and each cache interprets locally. RFC 9111 makes some instructions mandatory and leaves others optional, so the header is closer to a contract with defined clauses and undefined gaps than to a suggestion. Reading it correctly means knowing which clauses bind, which are advisory, and which need a separate specification.
 
-The document is a Standards Track RFC, published in June 2022 as STD 98, and it obsoletes RFC 7234. That status matters because the obligations are written in capital letters: MUST, MUST NOT, MAY. A shared cache and a private cache read the same header set through different rule books. A cache may also decline to store a response altogether, because caching is optional in HTTP. The contract therefore binds a cache that chooses to participate; it does not force participation. Request directives and response directives are separate lists too, and the presence of one does not copy it into the other.
+The document is a Standards Track RFC, published in June 2022 as STD 98, and it obsoletes RFC 7234.
+
+That status matters because the obligations are written in capital letters: MUST, MUST NOT, MAY.
+
+A shared cache and a private cache read the same header set through different rule books.
+
+A cache may also decline to store a response altogether, because caching is optional in HTTP.
+
+The contract therefore binds a cache that chooses to participate; it does not force participation.
+
+Request directives and response directives are separate lists too, and the presence of one does not copy it into the other.
 
 ## How does a cache decide whether a response is fresh?
 
 Freshness is a calculation, not a flag. RFC 9111 section 4.2.1 takes the first applicable value: s-maxage for a shared cache, then max-age, then Expires minus Date, then heuristics. If max-age or s-maxage is present, recipients ignore Expires. A response is fresh while its calculated age stays below that lifetime.
 
-The ordering is the first thing operators miss. s-maxage wins for a CDN or reverse proxy even when max-age is present, which means one header set yields two different freshness lifetimes: one for the shared tier and one for the browser. Expires is the third fallback and the one to retire. Section 5.3 is explicit that a recipient must ignore it when either Cache-Control directive supplies an expiration time. Heuristics are allowed only when no explicit expiration exists, and the RFC encourages a value no larger than a fraction of the interval since Last-Modified, often a tenth. Nothing in that calculation asks what the operator intended.
+The ordering is the first thing operators miss. s-maxage wins for a CDN or reverse proxy even when max-age is present, which means one header set yields two different freshness lifetimes: one for the shared tier and one for the browser.
+
+Expires is the third fallback and the one to retire.
+
+Section 5.3 is explicit that a recipient must ignore it when either Cache-Control directive supplies an expiration time.
+
+Heuristics are allowed only when no explicit expiration exists, and the RFC encourages a value no larger than a fraction of the interval since Last-Modified, often a tenth.
+
+Nothing in that calculation asks what the operator intended.
 
 ## Why does revalidation matter more than a cache hit?
 
 A hit avoids the origin; a revalidation asks the origin a cheap question. RFC 9111 section 4.3 defines validation through If-None-Match with ETag or If-Modified-Since with Last-Modified, using the validators defined in [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110). A 304 carries no body, so the cache refreshes metadata without transferring the representation. A cache that cannot revalidate must refetch the full body.
 
-That distinction explains a common symptom: the edge reports a high hit ratio while origin bandwidth still climbs. If stored responses lack validators, or if the directive set forbids reuse, a "hit" at one layer can still trigger a full request at the next. Two response directives govern strictness. no-cache does not mean "do not cache"; it permits storage but requires successful validation before reuse. must-revalidate goes further: once the entry is stale, the cache may not serve it stale. Section 4.3.3 also allows a cache facing a 5xx during validation to forward that error or fall back to a stored response, subject to the stale rules.
+That distinction explains a common symptom: the edge reports a high hit ratio while origin bandwidth still climbs.
+
+If stored responses lack validators, or if the directive set forbids reuse, a "hit" at one layer can still trigger a full request at the next.
+
+Two response directives govern strictness. no-cache does not mean "do not cache"; it permits storage but requires successful validation before reuse. must-revalidate goes further: once the entry is stale, the cache may not serve it stale.
+
+Section 4.3.3 also allows a cache facing a 5xx during validation to forward that error or fall back to a stored response, subject to the stale rules.
 
 ## Can a cache serve stale content on purpose?
 
 Only when the protocol permits it. RFC 9111 section 4.2.4 forbids stale responses when no-cache, must-revalidate or an applicable s-maxage is present, and otherwise requires disconnection or explicit permission from the client or origin. stale-while-revalidate and stale-if-error come from [RFC 5861](https://www.rfc-editor.org/rfc/rfc5861), an Informational document, not from RFC 9111.
 
-RFC 5861 was published in May 2010 as an Independent Submission and is explicitly not on the Standards Track. stale-while-revalidate=30 allows a stale copy to be served for up to thirty seconds while revalidation happens in the background, a latency optimisation. stale-if-error=1200 allows up to twelve hundred seconds of stale service when the origin returns a 5xx, an availability optimisation. RFC 9111 section 4.2.4 points at those extensions but does not adopt them. Because unrecognised directives are ignored, a cache without RFC 5861 support simply skips them, which is safe but means the operator cannot assume stale serving is active.
+RFC 5861 was published in May 2010 as an Independent Submission and is explicitly not on the Standards Track. stale-while-revalidate=30 allows a stale copy to be served for up to thirty seconds while revalidation happens in the background, a latency optimisation. stale-if-error=1200 allows up to twelve hundred seconds of stale service when the origin returns a 5xx, an availability optimisation.
+
+RFC 9111 section 4.2.4 points at those extensions but does not adopt them.
+
+Because unrecognised directives are ignored, a cache without RFC 5861 support simply skips them, which is safe but means the operator cannot assume stale serving is active.
 
 ## How should you read the Age header?
 
 Age is the response's estimated seconds since the origin generated or validated it, summed across every cache on the path plus transit time. It is not the time this particular edge has held the copy. Read Age against the effective freshness lifetime: an Age approaching s-maxage means the next request is near revalidation.
 
-Section 4.2.3 defines Age as the sum of residency in each cache along the path, not as a local timer. That makes it the right instrument for end-to-end staleness. As of 22 November 2026, the two machine-readable files on this site carried the header policies below. The sample responses show the contrast plainly:
+Section 4.2.3 defines Age as the sum of residency in each cache along the path, not as a local timer.
+
+That makes it the right instrument for end-to-end staleness.
+
+As of 22 November 2026, the two machine-readable files on this site carried the header policies below.
+
+The sample responses show the contrast plainly:
 
 ```text
 $ curl -sSI https://novandri.com/llms-full.txt
@@ -56,13 +106,29 @@ age: 1087
 x-vercel-cache: HIT
 ```
 
-The llms-full.txt response declares a day of shared freshness plus a seven-day stale-while-revalidate window, and its Age of zero is consistent with a freshly generated response. The robots.txt response is the opposite policy: max-age=0 with must-revalidate instructs each cache to check before reuse. Yet the edge reports HIT with a non-zero Age, which is a reminder that a cache-status label is not a freshness verdict. Read the directive and Age together.
+The llms-full.txt response declares a day of shared freshness plus a seven-day stale-while-revalidate window, and its Age of zero is consistent with a freshly generated response.
+
+The robots.txt response is the opposite policy: max-age=0 with must-revalidate instructs each cache to check before reuse.
+
+Yet the edge reports HIT with a non-zero Age, which is a reminder that a cache-status label is not a freshness verdict.
+
+Read the directive and Age together.
 
 ## What does Vary do to the cache key?
 
 Vary adds nominated request header fields to the cache key. A response with Vary: Accept-Language must be stored separately for each language value, and a cache must not reuse a stored entry when those fields differ. That is correct behaviour and a common cause of a hit rate that falls after a site starts sending more variants.
 
-The field is defined in RFC 9110 section 12.5.5 and consumed by RFC 9111 section 4.1. Two failure modes follow from the same header. If the edge ignores Vary while the origin sends it, the wrong language variant can reach the wrong visitor. If the edge honours it and the site serves many combinations, the key space multiplies and the hit rate falls. Both are configuration outcomes, not protocol bugs. For the crawler side of that path, see [CDN Caching and Googlebot: Avoid Origin Overload](/articles/cdn-caching-and-googlebot-avoid-origin-overload).
+The field is defined in RFC 9110 section 12.5.5 and consumed by RFC 9111 section 4.1.
+
+Two failure modes follow from the same header.
+
+If the edge ignores Vary while the origin sends it, the wrong language variant can reach the wrong visitor.
+
+If the edge honours it and the site serves many combinations, the key space multiplies and the hit rate falls.
+
+Both are configuration outcomes, not protocol bugs.
+
+For the crawler side of that path, see [CDN Caching and Googlebot: Avoid Origin Overload](/articles/cdn-caching-and-googlebot-avoid-origin-overload).
 
 ## What should you check on Monday?
 
@@ -81,13 +147,35 @@ curl -sSI -H 'Cache-Control: no-cache' https://example.com/ | \
   grep -iE '^(HTTP|cache-control|age|expires|vary|x-cache|via|etag)'
 ```
 
-Adding no-cache to the request is the client-side way of asking the cache to validate before reuse. In the worked example, an operator reports a warm CDN and rising origin bandwidth. Reading the headers in RFC 9111 order shows s-maxage present and an Expires date in the past, which must be ignored. Age sits near the effective lifetime, so the copy is close to revalidation, and if the response has no validator the next request refetches the full body. Checking Vary may reveal a newly added Accept-Language variant multiplying the key space. The bounded outcome is a header change that restores the intended hit ratio and a decision about stale serving; no availability claim is made unless the extensions are confirmed active.
+Adding no-cache to the request is the client-side way of asking the cache to validate before reuse.
+
+In the worked example, an operator reports a warm CDN and rising origin bandwidth.
+
+Reading the headers in RFC 9111 order shows s-maxage present and an Expires date in the past, which must be ignored.
+
+Age sits near the effective lifetime, so the copy is close to revalidation, and if the response has no validator the next request refetches the full body.
+
+Checking Vary may reveal a newly added Accept-Language variant multiplying the key space.
+
+The bounded outcome is a header change that restores the intended hit ratio and a decision about stale serving; no availability claim is made unless the extensions are confirmed active.
 
 ## Where does the contract metaphor stop?
 
 A contract suggests one agreement; RFC 9111 describes local interpretations. Caches may ignore directives they do not recognise, may decline to store a response, and may compute heuristic freshness when no explicit expiration exists. The origin writes the terms, but each cache decides which clauses it implements. Honest configuration accounts for that gap.
 
-Section 5.2.3 requires caches to ignore unrecognised Cache-Control directives, which is how new extensions can be deployed safely and also why a directive on paper is not a guarantee in production. Caching itself is optional, and application caches sit outside the HTTP rules even when they share the vocabulary. The out-of-band contract mentioned in section 4.2.4 is precisely the case where an operator arranges stale serving outside the protocol, with no header to prove it. The two responses sampled above make the point concrete: one declares a long shared lifetime with an extension from an Informational RFC, the other declares mandatory revalidation, and both are described as hits or prerenders by the edge. Where those files fit in the wider request path is covered in [Web Performance from DNS to Browser: Find the Slow Layer](/articles/web-performance-from-dns-to-browser-find-the-slow-layer), and the file-format evidence behind llms.txt is set out in [llms.txt, robots.txt and IETF Drafts: Sorting AI File Formats by Evidence](/articles/llms-txt-robots-txt-and-ietf-drafts-sorting-ai-file-formats-by-evidence).
+Section 5.2.3 requires caches to ignore unrecognised Cache-Control directives, which is how new extensions can be deployed safely and also why a directive on paper is not a guarantee in production.
+
+Caching itself is optional, and application caches sit outside the HTTP rules even when they share the vocabulary.
+
+The out-of-band contract mentioned in section 4.2.4 is precisely the case where an operator arranges stale serving outside the protocol, with no header to prove it.
+
+The two responses sampled above make the point concrete: one declares a long shared lifetime with an extension from an Informational RFC, the other declares mandatory revalidation, and both are described as hits or prerenders by the edge.
+
+Where those files fit in the wider request path is covered in [Web Performance from DNS to Browser: Find the Slow Layer](/articles/web-performance-from-dns-to-browser-find-the-slow-layer), and the file-format evidence behind llms.txt is set out in [llms.txt, robots.txt and IETF Drafts: Sorting AI File Formats by Evidence](/articles/llms-txt-robots-txt-and-ietf-drafts-sorting-ai-file-formats-by-evidence).
+
+<KeyPoint>
+Check freshness and revalidation, not just whether a cache hit occurred.
+</KeyPoint>
 
 ## References & Further Reading
 

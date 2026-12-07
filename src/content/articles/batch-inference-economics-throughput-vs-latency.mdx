@@ -9,17 +9,51 @@ tags:
   - Evaluation
 ---
 
+<Lead>
+Filling a batch takes time, and that wait is added to each response. The article sets the operating point as a choice about acceptable latency, not a hardware constant.
+</Lead>
+
+## In short
+
+Batching lowers cost per request by raising throughput while individual answers slow down. The serving figures are source-reported or assumed; the first-hand artifact is a build-time route.
+
+{/* note-style:batch600 */}
+
 Batching uses the hardware more fully by making requests wait, so throughput rises while each answer takes longer.
 
-A serving system can answer one request quickly and still be expensive at a thousand. Batching — processing requests together so the hardware is used more fully — exchanges waiting time for throughput. I have measured neither throughput nor latency on a serving stack. The figures below are source-reported from named sources, or ASSUMED and DERIVED inside an illustration. The one first-hand item is this site's build-time llms-full.txt route: evidence about where work is paid, not a benchmark. This article is about choosing an operating point, not vLLM internals or KV-cache bytes.
+A serving system can answer one request quickly and still be expensive at a thousand.
+
+Batching — processing requests together so the hardware is used more fully — exchanges waiting time for throughput.
+
+I have measured neither throughput nor latency on a serving stack.
+
+The figures below are source-reported from named sources, or ASSUMED and DERIVED inside an illustration.
+
+The one first-hand item is this site's build-time llms-full.txt route: evidence about where work is paid, not a benchmark.
+
+This article is about choosing an operating point, not vLLM internals or KV-cache bytes.
 
 ## Why do throughput and latency pull against each other?
 
 Batching fills hardware by processing requests together, so cost per request falls as throughput rises. Filling a batch takes time, and that wait is added to each response. In the region where batching matters the two metrics move in opposite directions; the operating point is a choice about acceptable latency, not a hardware constant.
 
-Three quantities describe the system. Arrival rate is requests per second, set by users. Batch size is how many requests share one pass; larger batches use the accelerator better but take longer to fill. Service time grows less than proportionally with batch size until memory or bandwidth saturates. Throughput, in completions per second, determines cost per request at fixed hardware cost. Latency is time from arrival to response, and the tail is what a person notices.
+Three quantities describe the system.
 
-The Google SRE chapter on service level objectives names request latency and throughput in requests per second as common SLIs, and notes that queries per second are essentially determined by user demand. It warns that higher QPS often brings larger latencies and that services hit a performance cliff beyond some load threshold (source-reported). Demand is given; the serving side must choose where on the curve to sit.
+Arrival rate is requests per second, set by users.
+
+Batch size is how many requests share one pass; larger batches use the accelerator better but take longer to fill.
+
+Service time grows less than proportionally with batch size until memory or bandwidth saturates.
+
+Throughput, in completions per second, determines cost per request at fixed hardware cost.
+
+Latency is time from arrival to response, and the tail is what a person notices.
+
+The Google SRE chapter on service level objectives names request latency and throughput in requests per second as common SLIs, and notes that queries per second are essentially determined by user demand.
+
+It warns that higher QPS often brings larger latencies and that services hit a performance cliff beyond some load threshold (source-reported).
+
+Demand is given; the serving side must choose where on the curve to sit.
 
 The mechanism belongs elsewhere: continuous batching and paged allocation in [Serving Frameworks](/articles/serving-frameworks-what-vllm-style-batching-changes), cache growth in [KV Cache and Memory](/articles/kv-cache-and-memory-why-long-conversations-get-expensive). The question here is narrower — which point on the curve should you buy?
 
@@ -27,11 +61,27 @@ The mechanism belongs elsewhere: continuous batching and paged allocation in [Se
 
 Kwon and colleagues report that PagedAttention nearly eliminates KV-cache waste and that vLLM raises throughput two to four times at comparable latency against FasterTransformer and Orca. That is source-reported from SOSP 2023 on their systems and workloads. It establishes that allocation affects the batch a server can hold, not that your stack will see the same multiple.
 
-The paper's argument concerns a constraint on batching: each request's key-value cache is large and changes size during generation, and fragmentation plus duplication waste memory that could hold another sequence. Paged allocation borrows virtual memory from operating systems; vLLM adds sharing within and across requests. The reported result is 2–4× throughput at the same latency, with larger gains for longer sequences and models (source-reported; I reproduced none of it).
+The paper's argument concerns a constraint on batching: each request's key-value cache is large and changes size during generation, and fragmentation plus duplication waste memory that could hold another sequence.
 
-The caveat is in the denominators. FasterTransformer and Orca were the comparators, on the authors' models and workloads in 2023. That multiple is evidence memory management matters, not a coefficient to carry into different hardware or traffic. A team with short requests and little concurrency may gain little, because the waste the paper removes never accumulated.
+Paged allocation borrows virtual memory from operating systems; vLLM adds sharing within and across requests.
 
-OpenAI's model catalogue is the other kind of number. It publishes per-million-token input and output prices, which a cost-per-request calculation needs. I quote no rate: prices change, and a stale figure is worse than none. The current page is linked below.
+The reported result is 2–4× throughput at the same latency, with larger gains for longer sequences and models (source-reported; I reproduced none of it).
+
+The caveat is in the denominators.
+
+FasterTransformer and Orca were the comparators, on the authors' models and workloads in 2023.
+
+That multiple is evidence memory management matters, not a coefficient to carry into different hardware or traffic.
+
+A team with short requests and little concurrency may gain little, because the waste the paper removes never accumulated.
+
+OpenAI's model catalogue is the other kind of number.
+
+It publishes per-million-token input and output prices, which a cost-per-request calculation needs.
+
+I quote no rate: prices change, and a stale figure is worse than none.
+
+The current page is linked below.
 
 ## What does an ASSUMED queue example show?
 
@@ -39,7 +89,13 @@ ASSUMED: one request takes 40 ms alone, a batch of sixteen takes 160 ms, and arr
 
 With a batch of one, each request starts immediately and finishes in 40 ms; 1,000 ms divided by 40 ms gives roughly 25 completions per second (DERIVED). Against ASSUMED arrivals of 100 per second, the backlog grows — a capacity shortfall, not a tuning question.
 
-With a batch of sixteen, a pass takes 160 ms and returns sixteen results, so throughput is 100 per second (DERIVED), matching arrivals. The cost appears at the edges. A request arriving just after a batch fills waits for the next pass, then for its share of processing; ASSUMED queue plus service puts its tail near 200 ms. The median request and the last in a burst differ, which is why an average hides the problem.
+With a batch of sixteen, a pass takes 160 ms and returns sixteen results, so throughput is 100 per second (DERIVED), matching arrivals.
+
+The cost appears at the edges.
+
+A request arriving just after a batch fills waits for the next pass, then for its share of processing; ASSUMED queue plus service puts its tail near 200 ms.
+
+The median request and the last in a burst differ, which is why an average hides the problem.
 
 The model is deliberately simple: it ignores prefill versus decode, length variance and continuous admission. Those details change the numbers, not the shape — capacity must match arrivals, and larger batches spend latency to do it.
 
@@ -49,9 +105,19 @@ Batching pays when latency is not user-visible — offline jobs, bulk scoring, e
 
 Document processing, nightly analysis and evaluation harnesses are the natural cases: the requester is a pipeline, and a larger batch lowers the bill with nobody watching a spinner. High-volume endpoints with flexible targets behave similarly, provided the target is written down first.
 
-Interactive chat and search sit at the other end. Bursty arrivals fill batches unevenly, so tail latency spikes even when the mean looks acceptable. Mixed workloads add a third problem: a long request occupies a slot a short one could have used, which is why length bucketing exists. The SRE chapter recommends distinct objectives for heterogeneous workloads (source-reported).
+Interactive chat and search sit at the other end.
 
-A faster accelerator does not dissolve the trade: it shortens service time and fill time together. The tension comes from queueing, not silicon speed. For hardware, see [Why GPU Computing Is Becoming a Strategic Resource](/articles/why-gpu-computing-is-becoming-a-strategic-resource); for token prices, see [LLM Inference Cost Pitfalls](/articles/llm-inference-cost-pitfalls).
+Bursty arrivals fill batches unevenly, so tail latency spikes even when the mean looks acceptable.
+
+Mixed workloads add a third problem: a long request occupies a slot a short one could have used, which is why length bucketing exists.
+
+The SRE chapter recommends distinct objectives for heterogeneous workloads (source-reported).
+
+A faster accelerator does not dissolve the trade: it shortens service time and fill time together.
+
+The tension comes from queueing, not silicon speed.
+
+For hardware, see [Why GPU Computing Is Becoming a Strategic Resource](/articles/why-gpu-computing-is-becoming-a-strategic-resource); for token prices, see [LLM Inference Cost Pitfalls](/articles/llm-inference-cost-pitfalls).
 
 ## How do I set a latency budget before choosing a batch size?
 
@@ -59,19 +125,45 @@ Start from the user experience and work backwards. Choose a tail percentile, all
 
 The SRE chapter is explicit that averages conceal long tails, advises deriving SLOs from what users care about, and warns against copying a target from current performance (source-reported). For a serving system: agree the percentile and window first, then decide what each component may consume.
 
-ASSUMED: a two-second target at the 95th percentile, split into 100 ms of network, 200 ms of queueing and the rest for generation. Those numbers are illustrative; none was observed. The split makes the queue's share explicit. When queue time approaches its slice, the system nears overload whatever the average says.
+ASSUMED: a two-second target at the 95th percentile, split into 100 ms of network, 200 ms of queueing and the rest for generation.
 
-Measure queue time separately from service time. It is most affected by batch size and the earliest sign that arrivals have outrun capacity — the SRE chapter describes the cliff beyond a load threshold. An alert on queue growth gives room to shed load before users see the tail. I have configured no such alert for a model service; this is a specification, not a control I have operated.
+Those numbers are illustrative; none was observed.
+
+The split makes the queue's share explicit.
+
+When queue time approaches its slice, the system nears overload whatever the average says.
+
+Measure queue time separately from service time.
+
+It is most affected by batch size and the earliest sign that arrivals have outrun capacity — the SRE chapter describes the cliff beyond a load threshold.
+
+An alert on queue growth gives room to shed load before users see the tail.
+
+I have configured no such alert for a model service; this is a specification, not a control I have operated.
 
 ## What does the llms-full.txt decision add, and what can't it prove?
 
 This site moved llms-full.txt assembly from every request to build time. That is a first-hand decision about where work is paid: repeated assembly per fetch, or a static artifact that can go stale. It says nothing about token throughput or model latency, and I collected no serving metric for it.
 
-As recorded in the 22 November 2026 migration note, the historical route assembled a large markdown file from the archive on each request with no cache header. The current route prerenders it at build time and serves it with a bounded shared-cache lifetime. No traffic or cost outcome was measured.
+As recorded in the 22 November 2026 migration note, the historical route assembled a large markdown file from the archive on each request with no cache header.
 
-What matters here is the shape of the decision, not the file. Work done once at build is bounded; work done on every fetch scales with demand and puts availability in the request path. Batch inference makes a similar choice about another resource — pay per request or pay once — but the analogy stops there. A markdown file has no accuracy surface or request-length distribution.
+The current route prerenders it at build time and serves it with a bounded shared-cache lifetime.
 
-The artifact shows where a cost is paid and lets me write that down. It does not show that batching a model would be cheap, that a batch size is optimal, or that a latency target would be met. Treating an adjacent decision as a measurement makes an economics argument say more than it knows.
+No traffic or cost outcome was measured.
+
+What matters here is the shape of the decision, not the file.
+
+Work done once at build is bounded; work done on every fetch scales with demand and puts availability in the request path.
+
+Batch inference makes a similar choice about another resource — pay per request or pay once — but the analogy stops there.
+
+A markdown file has no accuracy surface or request-length distribution.
+
+The artifact shows where a cost is paid and lets me write that down.
+
+It does not show that batching a model would be cheap, that a batch size is optimal, or that a latency target would be met.
+
+Treating an adjacent decision as a measurement makes an economics argument say more than it knows.
 
 ## What should I measure before I claim an economic gain?
 
@@ -87,9 +179,25 @@ In sequence:
 6. Watch queue growth as the early overload signal.
 7. Repeat after a model, precision or hardware change.
 
-Two cautions survive the checklist. Cost per request is not cost per useful answer: a larger batch lowers unit price while a different model may raise accuracy, and only a task-level evaluation can decide. A queue that cannot drain makes older responses useless, a failure latency percentiles alone will not explain. [Speculative Decoding](/articles/speculative-decoding-how-draft-models-speed-up-inference) spends compute differently on the same budget, worth comparing once you have measurements.
+Two cautions survive the checklist.
 
-This article offers a way to choose an operating point, not a throughput figure. The 2–4× multiple belongs to Kwon and colleagues; the 25-versus-100 requests per second to an ASSUMED example; the build-time artifact to a text route. I measured none of them. Write the latency target first and let the batch size follow.
+Cost per request is not cost per useful answer: a larger batch lowers unit price while a different model may raise accuracy, and only a task-level evaluation can decide.
+
+A queue that cannot drain makes older responses useless, a failure latency percentiles alone will not explain.
+
+[Speculative Decoding](/articles/speculative-decoding-how-draft-models-speed-up-inference) spends compute differently on the same budget, worth comparing once you have measurements.
+
+This article offers a way to choose an operating point, not a throughput figure.
+
+The 2–4× multiple belongs to Kwon and colleagues; the 25-versus-100 requests per second to an ASSUMED example; the build-time artifact to a text route.
+
+I measured none of them.
+
+Write the latency target first and let the batch size follow.
+
+<KeyPoint>
+Set a latency budget before choosing a batch size.
+</KeyPoint>
 
 ## References & Further Reading
 

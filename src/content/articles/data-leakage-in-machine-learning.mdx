@@ -9,13 +9,33 @@ tags:
   - Evaluation
 ---
 
-Data leakage is when a model gets to use a fact that nobody could have known at the moment the prediction was made. It is not a modelling bug; it is a mismatch between the information a model used and the information that existed when the prediction was made. A 133-month Bitcoin study made this explicit with information sets from the previous month-end to day 27. The question to remember: when was the prediction made?
+<Lead>
+A model gets a feature that only arrives after the decision it is meant to support. The backtest may look strong, but the model could not have known that value at prediction time.
+</Lead>
+
+## In short
+
+Leakage is a mismatch between what a model knew and what existed at decision time. Use information sets, release dating, and feed audits to catch it.
+
+{/* note-style:batch30 */}
+
+Data leakage is when a model gets to use a fact that nobody could have known at the moment the prediction was made.
+
+It is not a modelling bug; it is a mismatch between the information a model used and the information that existed when the prediction was made.
+
+A 133-month Bitcoin study made this explicit with information sets from the previous month-end to day 27.
+
+The question to remember: when was the prediction made?
 
 ## What question does leakage actually ask?
 
 The useful definition is about availability, not intent. A feature can be legal to collect, accurate, and still impermissible for a particular forecast moment. Arguments about leakage often stall because one person says the data is real and another says it is future; both are answering different questions. The narrower question settles it: at the moment the decision would have been made, could this value already have been known?
 
-A dataset that cannot answer that question for each row cannot support an honest backtest. Every column needs a "known at" time, and the label needs a "finalised at" time that comes after the prediction moment. Without those two timestamps, a high score is ambiguous by construction.
+A dataset that cannot answer that question for each row cannot support an honest backtest.
+
+Every column needs a "known at" time, and the label needs a "finalised at" time that comes after the prediction moment.
+
+Without those two timestamps, a high score is ambiguous by construction.
 
 ## How do information sets formalise the prediction moment?
 
@@ -27,41 +47,103 @@ The Bitcoin study defines the label from month-end closes: GREEN when the close 
 | `D10`, `D13`, `D20`, `D25`, `D27` | Day `d` of month `t` | `MS` plus month-to-date price movement through day `d` |
 | `EOM` | End of month `t` | Lookahead audit only, not a forecast |
 
-The same models are trained and evaluated for each set; the only change is which feature block is admitted. Accuracy at `MS` is a genuine forecast because no part of the target month is used. Accuracy at `D25` estimates `P(GREEN | information through day 25)`. Accuracy at `EOM` is not forecasting at all — it uses the outcome — and is included only as an audit of whether a model wins because information travelled forward.
+The same models are trained and evaluated for each set; the only change is which feature block is admitted.
 
-The measured curve shows why the distinction matters. Accuracy rises from 45.9% at `MS` to 70.7% at `D10`, 88.7% at `D20`, and 92.5% at `D25`; the untrained sign rule follows the same shape. The `EOM` audit returns 93.2%, no more convincing than the honest `D27` result of 94.7%. If peeking at the answer adds nothing, the high score came from information already visible, not from a hidden pattern. By day 25 the 92.5% figure is `P(GREEN | move already happened this month)` — descriptive, not a tradable edge.
+Accuracy at `MS` is a genuine forecast because no part of the target month is used.
+
+Accuracy at `D25` estimates `P(GREEN | information through day 25)`.
+
+Accuracy at `EOM` is not forecasting at all — it uses the outcome — and is included only as an audit of whether a model wins because information travelled forward.
+
+The measured curve shows why the distinction matters.
+
+Accuracy rises from 45.9% at `MS` to 70.7% at `D10`, 88.7% at `D20`, and 92.5% at `D25`; the untrained sign rule follows the same shape.
+
+The `EOM` audit returns 93.2%, no more convincing than the honest `D27` result of 94.7%.
+
+If peeking at the answer adds nothing, the high score came from information already visible, not from a hidden pattern.
+
+By day 25 the 92.5% figure is `P(GREEN | move already happened this month)` — descriptive, not a tradable edge.
 
 ## What is target leakage?
 
 Target leakage occurs when the label is encoded in a feature, directly or through an aggregate. A churn risk score computed after the churn event is the answer wearing a feature's clothing. Target encoding computed over the whole dataset has the same flaw: each row contributes to its own encoding, so the model learns a smoothed copy of the answer.
 
-The case study's label comes from Returnsview, while the in-progress month is never used as a label, and the 71 hand-curated events (spanning 2010 to June 2025) are reduced to "days since" and "count in trailing window" values before they enter the 144–155-feature panel. Those choices remove the most common route by which a future outcome hides inside a feature. A dataset recording "final outcome" without a "known at" timestamp would fail the same test immediately.
+The case study's label comes from Returnsview, while the in-progress month is never used as a label, and the 71 hand-curated events (spanning 2010 to June 2025) are reduced to "days since" and "count in trailing window" values before they enter the 144–155-feature panel.
+
+Those choices remove the most common route by which a future outcome hides inside a feature.
+
+A dataset recording "final outcome" without a "known at" timestamp would fail the same test immediately.
 
 ## When does a hand-curated event become a leak?
 
 Event calendars are attractive features because they are compact and interpretable. They are also a common source of forward information. The Bitcoin study's calendar contains 71 hand-curated events from 2010 to June 2025, and each one is admitted only as a "days since" or "count in trailing window" value. Both forms look backward from the prediction moment. A field recording the eventual outcome of an event, or a timestamp that was only fixed after the fact, would reverse that direction.
 
-The audit for an event feature is the same as for a macro series. For each event, write down when it became publicly knowable, not merely when it occurred. A scheduled release with a known date can be used from the moment it is announced; an unscheduled event cannot be used before it happens. A retrospective classification added during dataset construction cannot be used at all. Encoding these rules in the feature builder, rather than in a note, is what keeps a later refactor from quietly admitting a future value.
+The audit for an event feature is the same as for a macro series.
+
+For each event, write down when it became publicly knowable, not merely when it occurred.
+
+A scheduled release with a known date can be used from the moment it is announced; an unscheduled event cannot be used before it happens.
+
+A retrospective classification added during dataset construction cannot be used at all.
+
+Encoding these rules in the feature builder, rather than in a note, is what keeps a later refactor from quietly admitting a future value.
 
 ## How does temporal leakage creep into a backtest?
 
 A random split on ordered data lets a model train on tomorrow to predict yesterday. With autocorrelated series this produces a score that looks excellent and means nothing. The study uses 60 initial training months followed by an expanding walk-forward evaluation over 133 out-of-sample months. Its 12-month path forecast goes further: 24 origins, with the model refitted before each one. Without that refit, the evaluation would optimistically reuse parameters that had already seen the future.
 
-Preprocessing is a second route. A scaler, imputer, or feature selector fitted on all rows absorbs statistics from the validation fold. The study keeps scaling, imputation, and selection inside a scikit-learn `Pipeline` fitted only on the training window, so no transformer ever sees test data. This is structural enforcement: correctness does not depend on someone remembering a rule during an experiment. A checklist helps once; a pipeline helps every time. The same availability question applies to the 19 cross-asset series from Yahoo Finance. A price that closes in another time zone, or on a different trading calendar, is not available at the moment a daily row is built. Mapping each series to its own close time is part of the same release-dating discipline used for the BLS data; a daily join that assumes all markets close simultaneously can quietly import a future price. The evaluation consequences of an inflated score are a separate topic, covered in [Classification Metrics Beyond Accuracy](/articles/classification-metrics-beyond-accuracy).
+Preprocessing is a second route.
+
+A scaler, imputer, or feature selector fitted on all rows absorbs statistics from the validation fold.
+
+The study keeps scaling, imputation, and selection inside a scikit-learn `Pipeline` fitted only on the training window, so no transformer ever sees test data.
+
+This is structural enforcement: correctness does not depend on someone remembering a rule during an experiment.
+
+A checklist helps once; a pipeline helps every time.
+
+The same availability question applies to the 19 cross-asset series from Yahoo Finance.
+
+A price that closes in another time zone, or on a different trading calendar, is not available at the moment a daily row is built.
+
+Mapping each series to its own close time is part of the same release-dating discipline used for the BLS data; a daily join that assumes all markets close simultaneously can quietly import a future price.
+
+The evaluation consequences of an inflated score are a separate topic, covered in [Classification Metrics Beyond Accuracy](/articles/classification-metrics-beyond-accuracy).
 
 ## Why does a macro release date matter?
 
 Release-lag leakage is the case where the value exists but does not exist yet. The BLS API v2 supplies CPI, core CPI, PPI, nonfarm payrolls, unemployment, and average hourly earnings for the study, and the CPI figure for a month is published roughly two weeks after that month ends. Using the CPI value for month `t` to predict the month's direction at `MS` or `D10` gives the model information that no participant had at that moment.
 
-The remedy is release dating: shift every macro series to its publication date, so a forecast on day `d` may use only releases that had already occurred. The study applies CPI +15 days, PPI +16 days, and payroll +7 days. That is a data decision, not a hyperparameter to tune — the cut-off is fixed by the publication calendar.
+The remedy is release dating: shift every macro series to its publication date, so a forecast on day `d` may use only releases that had already occurred.
 
-A remaining limitation is worth stating plainly. The BLS values used are final or revised figures, not the values available at the historical release date. Release dating fixes when a value became available; it does not reconstruct historical vintages. A dataset keyed by reference month will happily join a final value to every day in that month, and nothing in the schema complains. The check is procedural: write down the publication lag for each external series, shift accordingly, then verify for one concrete prediction date that every value in the row had been published by then.
+The study applies CPI +15 days, PPI +16 days, and payroll +7 days.
+
+That is a data decision, not a hyperparameter to tune — the cut-off is fixed by the publication calendar.
+
+A remaining limitation is worth stating plainly.
+
+The BLS values used are final or revised figures, not the values available at the historical release date.
+
+Release dating fixes when a value became available; it does not reconstruct historical vintages.
+
+A dataset keyed by reference month will happily join a final value to every day in that month, and nothing in the schema complains.
+
+The check is procedural: write down the publication lag for each external series, shift accordingly, then verify for one concrete prediction date that every value in the row had been published by then.
 
 ## What do disagreeing data feeds reveal?
 
 Leakage audits also cover source integrity. The study takes labels from Returnsview and month-to-date price features from Bitstamp via a GitHub mirror — independent sources that do not always agree. Across the joined data the median return difference was 0.17 percentage points, the maximum was 18.6 points during 2011–2013, and three months disagreed in sign: GREEN in one feed, RED in the other.
 
-Those three months were discarded. From 196 available months after alignment, 133 test months remain. The decision shrinks the sample, but it prevents the model from learning labels that contradict the features used to predict them. A fourth provider, Yahoo Finance, contributes 19 cross-asset series. The full provenance, protocol, and outputs are documented in the [case study](/projects/btc-monthly-ml).
+Those three months were discarded.
+
+From 196 available months after alignment, 133 test months remain.
+
+The decision shrinks the sample, but it prevents the model from learning labels that contradict the features used to predict them.
+
+A fourth provider, Yahoo Finance, contributes 19 cross-asset series.
+
+The full provenance, protocol, and outputs are documented in the [case study](/projects/btc-monthly-ml).
 
 Source disagreement is a leakage problem in disguise: if the feature and the label describe different realities, the apparent relationship is an artefact of the join rather than a fact about the market. Checks for duplicated rows after a join belong in the same audit, because a multiplied row is often a leaked row.
 
@@ -69,15 +151,33 @@ Source disagreement is a leakage problem in disguise: if the feature and the lab
 
 The study includes one information set, `EOM`, that is explicitly not a forecast. At end-of-month the model is allowed the final outcome, and the resulting accuracy is 93.2% with 0.991 ROC-AUC. That is higher than the honest `MS` score of 45.9% and close to the day-27 score of 94.7%. The comparison is a diagnostic, not a result to quote.
 
-Its value is in what it rules out. If the honest late-month score had been far below the lookahead score, the difference would suggest that the model was failing to use information it was entitled to. If the lookahead score had been dramatically higher than every honest score, that would point to a model dependent on information it could not have had. Instead the two are close, which supports the study's reading: by day 25 the move is nearly final and already visible to everyone. A leakage check works best when it is designed to fail loudly, with a deliberately contaminated run kept beside the clean one for comparison.
+Its value is in what it rules out.
+
+If the honest late-month score had been far below the lookahead score, the difference would suggest that the model was failing to use information it was entitled to.
+
+If the lookahead score had been dramatically higher than every honest score, that would point to a model dependent on information it could not have had.
+
+Instead the two are close, which supports the study's reading: by day 25 the move is nearly final and already visible to everyone.
+
+A leakage check works best when it is designed to fail loudly, with a deliberately contaminated run kept beside the clean one for comparison.
 
 ## How is the rule enforced rather than remembered?
 
 The study's final control is procedural. A skill guard prevents a signal unless the model beats the majority prediction and reaches an inner-validation ROC-AUC of at least 0.53. The last 12 months are frozen and opened once. A 193-check consistency audit verifies that numbers in the dashboard and reports still match pipeline files, with 0 failures.
 
-That audit guarantees consistency, not method validity. It answers whether the article matches the outputs, not whether the method was correct. Keeping those two questions separate prevents a helper tool from being mistaken for scientific evidence — the same category error as treating a high score on a leaky feature as a discovery.
+That audit guarantees consistency, not method validity.
 
-The protocol also limits how much exploration can leak into inference. Some exploration preceded the final design, which weakens statistical claims even though the holdout was frozen. Reporting that limitation is part of the audit trail: a reader should be able to tell which decisions were made before the scores were seen and which were made after. The 193 checks cover the arithmetic of the report, not the ordering of those decisions, so the ordering has to be written down separately.
+It answers whether the article matches the outputs, not whether the method was correct.
+
+Keeping those two questions separate prevents a helper tool from being mistaken for scientific evidence — the same category error as treating a high score on a leaky feature as a discovery.
+
+The protocol also limits how much exploration can leak into inference.
+
+Some exploration preceded the final design, which weakens statistical claims even though the holdout was frozen.
+
+Reporting that limitation is part of the audit trail: a reader should be able to tell which decisions were made before the scores were seen and which were made after.
+
+The 193 checks cover the arithmetic of the report, not the ordering of those decisions, so the ordering has to be written down separately.
 
 ## What should a pre-training audit check?
 
@@ -93,6 +193,10 @@ Before the first model run, work through these in order:
 8. Run a deliberately trivial model. If it scores near-perfectly, find out why before celebrating.
 
 Leakage is a property of the whole data contract. The only durable defence is to make the information set explicit in code, then test the score that comes out of it.
+
+<KeyPoint>
+A feature is valid only if it was available at the moment of the decision.
+</KeyPoint>
 
 ## References & Further Reading
 

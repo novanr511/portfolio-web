@@ -9,65 +9,179 @@ tags:
   - Evaluation
 ---
 
-A priority hint cannot override the browser's own ordering of critical resources. An image arrives after the stylesheet, and someone suggests adding a priority header. It sounds like a lever: tell the server what matters first and the page gets faster. The trouble is that a priority signal is a request to a scheduler, not an instruction, and on many deployments it changes nothing you can observe. This site is a useful place to test that claim honestly, because it does carry a fetchPriority hint on one image, and this article measured neither the wire nor the result. What follows is a way to decide whether the lever is worth reaching for.
+<Lead>
+The home portrait has fetchPriority set to high, yet no wire trace shows whether the browser sent a priority signal or whether it changed delivery. That gap separates a source-level hint from an observed result.
+</Lead>
+
+## In short
+
+RFC 9218 defines urgency and incremental-delivery preferences, not a required scheduling outcome; servers and intermediaries can interpret or ignore them. A useful test verifies the signal on the wire and compares repeated, controlled runs, with conclusions limited to the tested path and conditions.
+
+{/* note-style:batch120 */}
+
+A priority hint cannot override the browser's own ordering of critical resources.
+
+An image arrives after the stylesheet, and someone suggests adding a priority header.
+
+It sounds like a lever: tell the server what matters first and the page gets faster.
+
+The trouble is that a priority signal is a request to a scheduler, not an instruction, and on many deployments it changes nothing you can observe.
+
+This site is a useful place to test that claim honestly, because it does carry a fetchPriority hint on one image, and this article measured neither the wire nor the result.
+
+What follows is a way to decide whether the lever is worth reaching for.
 
 ## What is the Priority field actually defined to do?
 
 RFC 9218 defines the Priority HTTP field and protocol-specific PRIORITY_UPDATE frames for expressing response-priority preferences. Its initial parameters are u, urgency from 0 to 7 with lower meaning higher precedence, and i, whether a response can be consumed incrementally. Both are suggestions to a scheduler, not commands that a server must obey.
 
-Before HTTP/2, browsers had little to say about response order; requests largely queued and servers answered. HTTP/2 introduced a priority tree that could express dependencies and weights, but it was complex and inconsistently implemented. RFC 9218 replaces that with an extensible scheme carried in a field that works across HTTP versions, plus dedicated frames a client sends to reprioritize a response after the request is sent. The important word is extensible: u and i are the initially registered parameters, not the entire vocabulary.
+Before HTTP/2, browsers had little to say about response order; requests largely queued and servers answered.
 
-There is also a distinction between the field and the frames. The Priority field travels end to end with the request, while PRIORITY_UPDATE frames are scoped to a single protocol hop under HTTP/2 or HTTP/3. An intermediary may read the field, rewrite it, or act on its own connection without forwarding anything to the backend. Treat the field as a structured way to say what the client would prefer, and treat every participant on the path as free to decide what is actually possible.
+HTTP/2 introduced a priority tree that could express dependencies and weights, but it was complex and inconsistently implemented.
+
+RFC 9218 replaces that with an extensible scheme carried in a field that works across HTTP versions, plus dedicated frames a client sends to reprioritize a response after the request is sent.
+
+The important word is extensible: u and i are the initially registered parameters, not the entire vocabulary.
+
+There is also a distinction between the field and the frames.
+
+The Priority field travels end to end with the request, while PRIORITY_UPDATE frames are scoped to a single protocol hop under HTTP/2 or HTTP/3.
+
+An intermediary may read the field, rewrite it, or act on its own connection without forwarding anything to the backend.
+
+Treat the field as a structured way to say what the client would prefer, and treat every participant on the path as free to decide what is actually possible.
 
 ## Why can't a client force a server to send one response first?
 
 Priority is one input to a server scheduler that also weighs CPU, storage, congestion, cache state, application dependencies, and fairness. A high-urgency signal can be combined with other inputs or ignored outright. The RFC mandates no scheduling algorithm, so no particular transmission order follows from the field alone.
 
-A server scheduler has a job the client cannot see. It may be serving other requests, protecting a backend, respecting congestion windows, or reading from cache, where order is meaningless because the bytes are already local. RFC 9218 explicitly allows a server to combine priority parameters with other inputs or ignore them. Fairness is part of this: serving every high-urgency response to completion before anything else can starve lower-priority work indefinitely, so implementations may deliberately give other streams some bandwidth. That is a reason a field cannot specify an outcome.
+A server scheduler has a job the client cannot see.
 
-Intermediaries widen the gap. A proxy or CDN may interpret the client's signal, reschedule its own connections, or forward a different value to an origin. A signal observed at the browser-facing edge does not prove that every downstream server received the same value or applied the same policy. The field describes a preference; the scheduler and the path own the result.
+It may be serving other requests, protecting a backend, respecting congestion windows, or reading from cache, where order is meaningless because the bytes are already local.
+
+RFC 9218 explicitly allows a server to combine priority parameters with other inputs or ignore them.
+
+Fairness is part of this: serving every high-urgency response to completion before anything else can starve lower-priority work indefinitely, so implementations may deliberately give other streams some bandwidth.
+
+That is a reason a field cannot specify an outcome.
+
+Intermediaries widen the gap.
+
+A proxy or CDN may interpret the client's signal, reschedule its own connections, or forward a different value to an origin.
+
+A signal observed at the browser-facing edge does not prove that every downstream server received the same value or applied the same policy.
+
+The field describes a preference; the scheduler and the path own the result.
 
 ## What do u and i actually describe?
 
 The u parameter is an integer from 0 to 7, defaulting to 3, that expresses absolute urgency; it is not a deadline or a reserved time slot. The i parameter is a Boolean, defaulting to false, saying the client can use chunks as they arrive. Neither establishes that a server will stream, accept, or act on the preference.
 
-The two parameters are easy to state and easy to overread. A u of 0 is the highest precedence and 7 the lowest, with 3 used when nothing is sent; the values are absolute, with 7 reserved for background work; a server compares them only when responses compete. The i parameter says the client can make progress as bytes arrive, which suits a streamed resource and not, say, a complete document needed before anything can render.
+The two parameters are easy to state and easy to overread.
 
-Neither parameter is an authorization or business-policy statement. Marking a resource urgent does not make it important to the application, and it does not establish that the server accepted the hint, streamed the response, or delivered chunks the client found useful. The field is a vocabulary for preferences, which is a smaller thing than a guarantee about delivery.
+A u of 0 is the highest precedence and 7 the lowest, with 3 used when nothing is sent; the values are absolute, with 7 reserved for background work; a server compares them only when responses compete.
+
+The i parameter says the client can make progress as bytes arrive, which suits a streamed resource and not, say, a complete document needed before anything can render.
+
+Neither parameter is an authorization or business-policy statement.
+
+Marking a resource urgent does not make it important to the application, and it does not establish that the server accepted the hint, streamed the response, or delivered chunks the client found useful.
+
+The field is a vocabulary for preferences, which is a smaller thing than a guarantee about delivery.
 
 ## How is this different from the priority hints this site already uses?
 
 The home portrait is rendered through next/image with fetchPriority set to high, a browser hint that can influence request scheduling and may surface as an HTTP priority signal. That is a choice in source, not evidence of an on-wire effect. This article captured no wire trace, no field data, no Lighthouse score, and no latency figure for that image.
 
-It helps to separate three layers that are often collapsed. The source-level hint is what a developer writes. The wire-level signal is what the browser actually sends after its own scheduling decides when to discover and request that image. The outcome is the timing you observe. A hint in source does not guarantee a signal on the wire, and a signal on the wire does not guarantee a change in outcome.
+It helps to separate three layers that are often collapsed.
 
-The home portrait's sizes and fetchPriority values are real, verified in the page source, but no wire trace, no Core Web Vitals field data, no Search Console data, no Lighthouse score, and no measured latency exist for this article. The same discipline applies to the other choices on this site: next/font with display swap, a stable static articles list, and Consent Mode with storage denied are decisions about bytes and timing boundaries, not measured speedups. A source-level hint and a measured result belong in different columns.
+The source-level hint is what a developer writes.
 
-Priority is also easy to confuse with Early Hints. [HTTP 103 Early Hints](/articles/http-103-early-hints-what-the-interim-response-can-do) changes when a client learns that a resource exists; priority signals concern how responses may be scheduled once requested. One does not imply the other. For the wider question of what a metric can and cannot establish, see [Core Web Vitals: A Decision Framework Without Field Data](/articles/core-web-vitals-a-decision-framework) and [What INP Optimization Actually Measures](/articles/what-inp-optimization-actually-measures).
+The wire-level signal is what the browser actually sends after its own scheduling decides when to discover and request that image.
+
+The outcome is the timing you observe.
+
+A hint in source does not guarantee a signal on the wire, and a signal on the wire does not guarantee a change in outcome.
+
+The home portrait's sizes and fetchPriority values are real, verified in the page source, but no wire trace, no Core Web Vitals field data, no Search Console data, no Lighthouse score, and no measured latency exist for this article.
+
+The same discipline applies to the other choices on this site: next/font with display swap, a stable static articles list, and Consent Mode with storage denied are decisions about bytes and timing boundaries, not measured speedups.
+
+A source-level hint and a measured result belong in different columns.
+
+Priority is also easy to confuse with Early Hints.
+
+[HTTP 103 Early Hints](/articles/http-103-early-hints-what-the-interim-response-can-do) changes when a client learns that a resource exists; priority signals concern how responses may be scheduled once requested.
+
+One does not imply the other.
+
+For the wider question of what a metric can and cannot establish, see [Core Web Vitals: A Decision Framework Without Field Data](/articles/core-web-vitals-a-decision-framework) and [What INP Optimization Actually Measures](/articles/what-inp-optimization-actually-measures).
 
 ## What would count as evidence that a priority change worked?
 
 A controlled comparison that changes only the signal, with the same content, cache state, server configuration, and network conditions, plus a wire capture confirming the field or frame was sent. Timing differences must be repeated and scoped to that browser, protocol, and edge. A single run never generalises.
 
-A test is only informative if the signal is the thing that changed. Keep page content, server configuration, cache state, and network conditions as comparable as possible across runs, then verify on the wire that the field or frame was actually sent; a hint the browser never emits is not a test of the header. Next, confirm that the serving implementation supports and uses RFC 9218, because a browser setting alone says nothing about the edge. Then compare resource start and finish timing, and the page metric that matters, across repeated runs rather than one lucky trace.
+A test is only informative if the signal is the thing that changed.
 
-Finally check the trade-offs. Did other resources starve, did completion times rise elsewhere, and did other clients on the same intermediary change? Report the browser, protocol, edge, and server configuration with the result, and say plainly when no measurement was taken. No invented benchmark belongs here: a number without a named method and a captured trace is a claim, not evidence, and this article supplies none.
+Keep page content, server configuration, cache state, and network conditions as comparable as possible across runs, then verify on the wire that the field or frame was actually sent; a hint the browser never emits is not a test of the header.
+
+Next, confirm that the serving implementation supports and uses RFC 9218, because a browser setting alone says nothing about the edge.
+
+Then compare resource start and finish timing, and the page metric that matters, across repeated runs rather than one lucky trace.
+
+Finally check the trade-offs.
+
+Did other resources starve, did completion times rise elsewhere, and did other clients on the same intermediary change?
+
+Report the browser, protocol, edge, and server configuration with the result, and say plainly when no measurement was taken.
+
+No invented benchmark belongs here: a number without a named method and a captured trace is a claim, not evidence, and this article supplies none.
 
 ## When is acting on priority the wrong decision?
 
 When responses are not contending, when the server ignores RFC 9218, or when the real bottleneck is main-thread work, image bytes, or a render-blocking stylesheet. Priority tuning then spends effort on a control the deployment never reads, while the actual cause stays untouched and the apparent win is noise.
 
-Prioritisation may be invisible when responses are not competing for constrained resources. If the connection is idle, the cache is warm, or the server has capacity to spare, changing urgency has nothing to reorder. The honest conclusion is that the signal did not matter here, not that the header is universally useless.
+Prioritisation may be invisible when responses are not competing for constrained resources.
 
-A fair critic would push harder still. RFC 9218 permits servers to ignore the parameters and defines the PRIORITY_UPDATE frames that carry a reprioritization signal; the HTTP/2 and HTTP/3 specifications define the transports, not any scheduling behaviour. On a deployment that does not implement the scheme, a header change is a guaranteed no-op, so the useful first question is whether the stack honours the signal at all. Framing the field as a per-resource lever risks sending a team into deep timing tests for a control nobody reads. That criticism is correct and it sharpens the decision: verify server support before designing the experiment. If support is absent, work on the main-thread work, image bytes, or render-blocking stylesheet instead.
+If the connection is idle, the cache is warm, or the server has capacity to spare, changing urgency has nothing to reorder.
+
+The honest conclusion is that the signal did not matter here, not that the header is universally useless.
+
+A fair critic would push harder still.
+
+RFC 9218 permits servers to ignore the parameters and defines the PRIORITY_UPDATE frames that carry a reprioritization signal; the HTTP/2 and HTTP/3 specifications define the transports, not any scheduling behaviour.
+
+On a deployment that does not implement the scheme, a header change is a guaranteed no-op, so the useful first question is whether the stack honours the signal at all.
+
+Framing the field as a per-resource lever risks sending a team into deep timing tests for a control nobody reads.
+
+That criticism is correct and it sharpens the decision: verify server support before designing the experiment.
+
+If support is absent, work on the main-thread work, image bytes, or render-blocking stylesheet instead.
 
 ## What can you honestly conclude from a priority experiment?
 
 You can conclude that under the tested conditions the signal was seen on the wire and a timing difference appeared, nothing more. You cannot claim a universal HTTP/2 or HTTP/3 result, a ranking effect, or a user outcome you did not measure. Scope the claim to exactly what you captured.
 
-The standards here are narrower than the conclusions people draw from them. RFC 9218 defines both the vocabulary of preferences and the PRIORITY_UPDATE frames that carry reprioritization signals; RFC 9113 and RFC 9114 define HTTP/2 and HTTP/3 themselves. None of them defines a ranking effect, a user outcome, or a performance guarantee for a particular site. A scoped observation is still useful: it tells you what happened under named conditions, which is more than a general claim that one protocol is faster.
+The standards here are narrower than the conclusions people draw from them.
 
-Keep the protocol fact, the wire observation, and the user claim in separate columns of the notes, and write down which source supports each. If you did not collect field data, say so in the same paragraph as the result. That separation is the whole point of treating a priority change as an experiment rather than a tip. The decision it supports is narrow but real: whether a specific signal, on a specific path, under specific contention, is worth keeping.
+RFC 9218 defines both the vocabulary of preferences and the PRIORITY_UPDATE frames that carry reprioritization signals; RFC 9113 and RFC 9114 define HTTP/2 and HTTP/3 themselves.
+
+None of them defines a ranking effect, a user outcome, or a performance guarantee for a particular site.
+
+A scoped observation is still useful: it tells you what happened under named conditions, which is more than a general claim that one protocol is faster.
+
+Keep the protocol fact, the wire observation, and the user claim in separate columns of the notes, and write down which source supports each.
+
+If you did not collect field data, say so in the same paragraph as the result.
+
+That separation is the whole point of treating a priority change as an experiment rather than a tip.
+
+The decision it supports is narrow but real: whether a specific signal, on a specific path, under specific contention, is worth keeping.
+
+<KeyPoint>
+Check that the serving stack honors the signal before testing whether it changes resource timing.
+</KeyPoint>
 
 ## References & Further Reading
 

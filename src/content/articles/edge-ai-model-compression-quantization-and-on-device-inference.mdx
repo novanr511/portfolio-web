@@ -8,45 +8,111 @@ tags:
   - Evaluation
 ---
 
+<Lead>
+A worked 20-million-parameter example shrinks the assumed weight term from about 80 MB at 32-bit precision to roughly 20 MB at 8-bit. The arithmetic is illustrative, not a device benchmark, and leaves activations, runtime, and real latency unresolved.
+</Lead>
+
+## In short
+
+Compression is useful only when measurements on target hardware show that memory, latency, energy, and accuracy stay within stated limits. The paper figures describe their evaluated workloads, while this article ran no compression experiment; pruning, calibration mismatch, and thermal throttling remain reasons to test rather than assume a saving.
+
+{/* note-style:batch420 */}
+
 Compression only earns its place when you have evidence from the device that will run it that the loss is acceptable.
 
-Compression advice is usually written as a list of techniques: prune, quantize, distil, deploy. That ordering hides the decision. The real question is what evidence would let you reject a compressed model, and whether you have any from the device that will run it. This article uses named papers and official docs for the methods, labels every figure as source-reported or ASSUMED, and offers two first-hand decisions as analogies. I ran no compression or on-device experiment for it, and no result below is presented as a measurement I made.
+Compression advice is usually written as a list of techniques: prune, quantize, distil, deploy.
+
+That ordering hides the decision.
+
+The real question is what evidence would let you reject a compressed model, and whether you have any from the device that will run it.
+
+This article uses named papers and official docs for the methods, labels every figure as source-reported or ASSUMED, and offers two first-hand decisions as analogies.
+
+I ran no compression or on-device experiment for it, and no result below is presented as a measurement I made.
 
 ## Why does a data-centre model fail on a device?
 
 A data-centre model fails on a device because memory, compute, power, and connectivity are fixed budgets rather than elastic ones. A model that fits a server may not fit a phone's memory, and sustained inference raises heat while draining battery. The goal is a model that meets a stated budget on the target hardware, not merely a smaller file.
 
-Most networks store parameters at 32-bit precision, four bytes each. That is derived arithmetic, not a measurement: a model with a billion parameters needs about four gigabytes for weights alone, before activations, runtime, or the operating system. Phones and embedded devices have far less memory to spare. Connectivity matters too — a round trip to a server adds latency and makes availability depend on a network link. Compression is a way of buying headroom in several budgets at once, and each technique spends a different resource.
+Most networks store parameters at 32-bit precision, four bytes each.
+
+That is derived arithmetic, not a measurement: a model with a billion parameters needs about four gigabytes for weights alone, before activations, runtime, or the operating system.
+
+Phones and embedded devices have far less memory to spare.
+
+Connectivity matters too — a round trip to a server adds latency and makes availability depend on a network link.
+
+Compression is a way of buying headroom in several budgets at once, and each technique spends a different resource.
 
 ## What does the deep-compression pipeline actually trade away?
 
 Han and colleagues combine pruning, trained quantization and Huffman coding, reporting storage reductions of 35x to 49x without affecting accuracy on the tasks they evaluated. That headline is source-reported, not reproduced here. The qualification matters more than the ratio: "without affecting accuracy" is bounded to the models and workloads in the paper, not to yours.
 
-The three stages are not interchangeable. Pruning removes connections that contribute little — the paper reports cutting connections by 9x to 13x — but a sparse model runs faster only if the runtime and chip can skip zeroed weights. Quantization reduces each connection from 32 to 5 bits with weight sharing; that is usually the largest memory gain. Huffman coding is lossless and changes no numerical behaviour. The authors retrain after the first two stages to recover accuracy, which is why these numbers describe a pipeline with training in the loop, not a file conversion you run once. A smaller file that the hardware cannot exploit has bought storage alone.
+The three stages are not interchangeable.
+
+Pruning removes connections that contribute little — the paper reports cutting connections by 9x to 13x — but a sparse model runs faster only if the runtime and chip can skip zeroed weights.
+
+Quantization reduces each connection from 32 to 5 bits with weight sharing; that is usually the largest memory gain.
+
+Huffman coding is lossless and changes no numerical behaviour.
+
+The authors retrain after the first two stages to recover accuracy, which is why these numbers describe a pipeline with training in the loop, not a file conversion you run once.
+
+A smaller file that the hardware cannot exploit has bought storage alone.
 
 ## Why does integer-only inference need retraining?
 
 Jacob and colleagues propose inference with integer-only arithmetic using scale and zero-point parameters, co-designed with training to preserve end-to-end accuracy. Their result is source-reported: it improved the accuracy-latency trade on common CPUs, including MobileNets. It does not predict how your model behaves on your hardware, and I did not run it.
 
-A naive conversion to lower precision changes the numbers and costs accuracy. The co-designed training procedure is the answer, not a post-hoc cast. The paper demonstrates ImageNet classification and COCO detection on commonly available integer-only hardware. Google's LiteRT guidance makes the same caution from the practitioner side: accuracy changes depend on the individual model and are difficult to predict in advance. ONNX Runtime's official quantization guide likewise treats lower precision as a trade-off to validate. Those are reasons to re-measure after quantization, not reasons to avoid it.
+A naive conversion to lower precision changes the numbers and costs accuracy.
+
+The co-designed training procedure is the answer, not a post-hoc cast.
+
+The paper demonstrates ImageNet classification and COCO detection on commonly available integer-only hardware.
+
+Google's LiteRT guidance makes the same caution from the practitioner side: accuracy changes depend on the individual model and are difficult to predict in advance.
+
+ONNX Runtime's official quantization guide likewise treats lower precision as a trade-off to validate.
+
+Those are reasons to re-measure after quantization, not reasons to avoid it.
 
 ## What does distillation add that quantization does not?
 
 Distillation transfers behaviour rather than precision: a small student is trained to reproduce a teacher's outputs, including the soft probabilities that rank near-misses. Hinton, Vinyals and Dean frame it as a way to replace an accurate but cumbersome ensemble. It complements quantization, but the student inherits the teacher's blind spots.
 
-You can distil into a small architecture and then quantize the result; the levers stack. What they cannot do is add knowledge the teacher lacked. If the teacher is wrong on a subgroup, the student learns that error more cheaply. For a decision, the sequencing matters: choose an efficient architecture before spending effort compressing an arbitrary large one, then treat distillation and quantization as separate experiments with separate acceptance checks. Model compression is covered in more practical terms in [Quantization in Practice for Beginners](/articles/quantization-in-practice-for-beginners).
+You can distil into a small architecture and then quantize the result; the levers stack.
+
+What they cannot do is add knowledge the teacher lacked.
+
+If the teacher is wrong on a subgroup, the student learns that error more cheaply.
+
+For a decision, the sequencing matters: choose an efficient architecture before spending effort compressing an arbitrary large one, then treat distillation and quantization as separate experiments with separate acceptance checks.
+
+Model compression is covered in more practical terms in [Quantization in Practice for Beginners](/articles/quantization-in-practice-for-beginners).
 
 ## What does the RAG agent's offline fallback tell you about availability?
 
 The author built a local retrieval agent whose drafting step had an OpenAI-compatible model with an offline fallback and SQLite checkpoints. That is a first-hand availability decision, not a compression test: when the remote path was unavailable, a local path kept the run going. It says nothing about whether a quantized model fits a device or how fast it runs.
 
-The fallback had a trigger, a local path, and a durable record: no API key, reduced-capability local generation, and checkpoints that let a later run resume. That structure is worth copying when you plan on-device work — a known failure, a defined local response, and a record you can inspect. But it is continuity of service, not model quality. For the mechanism behind this first-hand case, see [RAG Explained](/articles/rag-explained).
+The fallback had a trigger, a local path, and a durable record: no API key, reduced-capability local generation, and checkpoints that let a later run resume.
+
+That structure is worth copying when you plan on-device work — a known failure, a defined local response, and a record you can inspect.
+
+But it is continuity of service, not model quality.
+
+For the mechanism behind this first-hand case, see [RAG Explained](/articles/rag-explained).
 
 ## What does the llms-full.txt decision tell you about cost?
 
 The site's llms-full.txt was assembled on every request; the documented decision moved that assembly to build time. Per-request work costs bandwidth and time on each fetch, while build-time work costs staleness between builds. That is a first-hand cost-placement decision, not a model benchmark, and it maps to where inference work happens.
 
-On-device inference moves computation toward the user for the same family of reasons — availability and predictable cost — while giving up central control. The analogy has a clear limit: a text file either builds or it does not, whereas a compressed model has an accuracy surface that changes with input, subgroup and calibration set. The site's own [evidence ranking for llms.txt and llms-full.txt](/articles/llms-txt-robots-txt-and-ietf-drafts-sorting-ai-file-formats-by-evidence) explains what those files can support. Use the analogy to ask where work is paid for, not as proof that a model will fit.
+On-device inference moves computation toward the user for the same family of reasons — availability and predictable cost — while giving up central control.
+
+The analogy has a clear limit: a text file either builds or it does not, whereas a compressed model has an accuracy surface that changes with input, subgroup and calibration set.
+
+The site's own [evidence ranking for llms.txt and llms-full.txt](/articles/llms-txt-robots-txt-and-ietf-drafts-sorting-ai-file-formats-by-evidence) explains what those files can support.
+
+Use the analogy to ask where work is paid for, not as proof that a model will fit.
 
 ## What is an assumed memory budget, and what does it not prove?
 
@@ -61,13 +127,27 @@ Everything in this block is ASSUMED illustration. Substitute your own counts.
 | Runtime and framework | Tens of MB | Tens of MB | ASSUMED |
 | Operating system and app | Device-dependent | Device-dependent | Not estimated |
 
-The weight term is only one line. Peak memory includes activations, which for large inputs can rival the weights, plus runtime and the rest of the application. Latency is a separate calculation: a four-times-smaller file is not four times faster if the runtime converts 8-bit values back to floating point in software, or if memory bandwidth rather than arithmetic is the bottleneck. Those are questions for the target device, and this article supplies no answer to them.
+The weight term is only one line.
+
+Peak memory includes activations, which for large inputs can rival the weights, plus runtime and the rest of the application.
+
+Latency is a separate calculation: a four-times-smaller file is not four times faster if the runtime converts 8-bit values back to floating point in software, or if memory bandwidth rather than arithmetic is the bottleneck.
+
+Those are questions for the target device, and this article supplies no answer to them.
 
 ## Which failures does compression introduce?
 
 Three failures are specific enough to plan for: calibration mismatch, sparsity that the hardware cannot exploit, and thermal throttling. Each turns a headline saving into a smaller real-world one. None was measured for this article; they are mechanisms described in the sources and in device behaviour, offered as checks to run.
 
-Calibration maps continuous values onto a small set of levels using a sample of data. If that sample misses a camera, lighting condition, or language, accuracy can fall in a subgroup the aggregate metric never showed. Pruning yields a smaller file but not cheaper inference unless the chip skips zeroed weights. A device can meet a latency target for a minute and miss it after ten, once sustained inference raises temperature and the system lowers clock speed. A single-shot benchmark is a best case, not an operating point.
+Calibration maps continuous values onto a small set of levels using a sample of data.
+
+If that sample misses a camera, lighting condition, or language, accuracy can fall in a subgroup the aggregate metric never showed.
+
+Pruning yields a smaller file but not cheaper inference unless the chip skips zeroed weights.
+
+A device can meet a latency target for a minute and miss it after ten, once sustained inference raises temperature and the system lowers clock speed.
+
+A single-shot benchmark is a best case, not an operating point.
 
 ## How do you decide honestly with this evidence?
 
@@ -82,6 +162,10 @@ Define the budget and the rejection threshold before choosing a technique, then 
 7. Measure sustained performance, and re-measure when hardware, runtime or firmware changes.
 
 For the measurement method, see [Getting Started with On-device Inference](/articles/getting-started-with-on-device-inference); for the pitfalls after deployment, see [On-device Inference Mistakes to Avoid](/articles/on-device-inference-mistakes-to-avoid). The ratio from the deep-compression paper is a comparison tool, not a forecast for your workload.
+
+<KeyPoint>
+Set an accuracy floor and device budget first, then measure sustained inference on the actual hardware and runtime.
+</KeyPoint>
 
 ## References & Further Reading
 

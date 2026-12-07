@@ -8,15 +8,35 @@ tags:
   - Crawlability
 ---
 
+<Lead>
+You read `Disallow: /private/` and wonder which rule wins when paths overlap. RFC 9309 makes group selection and the most-specific matching path part of the answer.
+</Lead>
+
+## In short
+
+RFC 9309 defines how robots.txt groups are selected and paths matched. Use those rules to read a real file, and keep crawl control separate from index control.
+
+{/* note-style:batch30 */}
+
 A crawler does not read robots.txt like a shopping list — it selects a group, matches the longest path pattern and resolves ties by rule.
 
-Most robots.txt surprises come from reading the file the way a person reads a list. A crawler follows an algorithm: choose a group, match path prefixes, let the longest pattern win, resolve a tie. Once you know that order, the file stops being folklore and becomes something you can test byte by byte.
+Most robots.txt surprises come from reading the file the way a person reads a list.
+
+A crawler follows an algorithm: choose a group, match path prefixes, let the longest pattern win, resolve a tie.
+
+Once you know that order, the file stops being folklore and becomes something you can test byte by byte.
 
 ## Which group applies to a crawler?
 
 The first decision is group selection, and RFC 9309 states it precisely. Crawlers identify themselves with a product token and use case-insensitive matching to find the group for that token. The product token is not the whole `User-Agent` header; it is a short substring made of letters, underscores and hyphens. `Googlebot`, `Googlebot-Image` and `Google-Extended` are three different tokens, and a rule written for one does not cover the others.
 
-There are three cases. If one group matches, the crawler obeys it. If several groups match the same token, their rules are merged into one group. If none match, the crawler falls back to a `*` group if one exists, and if there is no `*` group, no rules apply.
+There are three cases.
+
+If one group matches, the crawler obeys it.
+
+If several groups match the same token, their rules are merged into one group.
+
+If none match, the crawler falls back to a `*` group if one exists, and if there is no `*` group, no rules apply.
 
 The merge case is the one that catches people. These two blocks do not mean "block `/search`, allow `/admin`":
 
@@ -30,7 +50,13 @@ Disallow: /admin
 
 They mean ExampleBot is subject to both rules; `/search` and `/admin` are both disallowed. Splitting one agent across two groups tightens the restriction, and it happens easily when several people append to a generated file.
 
-The related mistake is to put several `User-agent:` lines in a row and assume each gets its own policy. They do not. Consecutive product tokens form a single group that shares the rules below them. That detail matters for reading a real deployment, as the worked check below shows.
+The related mistake is to put several `User-agent:` lines in a row and assume each gets its own policy.
+
+They do not.
+
+Consecutive product tokens form a single group that shares the rules below them.
+
+That detail matters for reading a real deployment, as the worked check below shows.
 
 ## How are paths matched?
 
@@ -42,7 +68,11 @@ Disallow: /admin/
 Allow: /admin/public/
 ```
 
-`/admin/public/` is longer, so it wins. The same result would hold if the `Allow` line appeared first. No path-segment boundary is implied either: `Disallow: /admin` also matches `/administrator` and `/admin-tools`, because matching stops at the end of the rule's pattern, not at a slash.
+`/admin/public/` is longer, so it wins.
+
+The same result would hold if the `Allow` line appeared first.
+
+No path-segment boundary is implied either: `Disallow: /admin` also matches `/administrator` and `/admin-tools`, because matching stops at the end of the rule's pattern, not at a slash.
 
 RFC 9309 requires support for three special characters:
 
@@ -52,17 +82,43 @@ RFC 9309 requires support for three special characters:
 | `$` | End of the match pattern | `Disallow: /page.html$` |
 | `*` | Zero or more of any character | `Disallow: /*.pdf$` |
 
-The `$` is the practical one. Without it, `Disallow: /page.html` matches `/page.html?x=1` and every other variant with a query string. With it, only the exact path is blocked. That is the difference between excluding one URL and excluding a whole parameter family.
+The `$` is the practical one.
 
-Encoding is the quiet failure mode. The spec requires percent-encoding non-ASCII and reserved octets before comparison, and un-encoding percent-encoded ASCII octets in the request. A rule written against `/baz` can therefore match a request for `/%62%61%7A`. If a URL variant seems to slip past a rule that "should" have caught it, normalise the encoding before rewriting the rule.
+Without it, `Disallow: /page.html` matches `/page.html?x=1` and every other variant with a query string.
+
+With it, only the exact path is blocked.
+
+That is the difference between excluding one URL and excluding a whole parameter family.
+
+Encoding is the quiet failure mode.
+
+The spec requires percent-encoding non-ASCII and reserved octets before comparison, and un-encoding percent-encoded ASCII octets in the request.
+
+A rule written against `/baz` can therefore match a request for `/%62%61%7A`.
+
+If a URL variant seems to slip past a rule that "should" have caught it, normalise the encoding before rewriting the rule.
 
 ## Why crawl control is not index control
 
-`robots.txt` governs acquisition. It decides whether a crawler may fetch a path. It says nothing about what happens to a page after the bytes arrive. A `noindex` directive in the HTML or an `X-Robots-Tag` header governs whether a fetched page may be stored and shown.
+`robots.txt` governs acquisition.
 
-That separation produces two predictable mistakes. Disallowing a URL does not remove it from the index; a previously indexed page can remain with its old snippet, because the crawler can no longer fetch the page that would tell it to drop out. Keeping a page crawlable while adding `noindex` is the way to request removal, and it only works while the page stays fetchable.
+It decides whether a crawler may fetch a path.
 
-The reverse mistake is treating a `Disallow` as a way to consolidate duplicates. It is not. Canonicalisation does that job, and the two mechanisms operate at different stages.
+It says nothing about what happens to a page after the bytes arrive.
+
+A `noindex` directive in the HTML or an `X-Robots-Tag` header governs whether a fetched page may be stored and shown.
+
+That separation produces two predictable mistakes.
+
+Disallowing a URL does not remove it from the index; a previously indexed page can remain with its old snippet, because the crawler can no longer fetch the page that would tell it to drop out.
+
+Keeping a page crawlable while adding `noindex` is the way to request removal, and it only works while the page stays fetchable.
+
+The reverse mistake is treating a `Disallow` as a way to consolidate duplicates.
+
+It is not.
+
+Canonicalisation does that job, and the two mechanisms operate at different stages.
 
 There is one exception to the fetch rule: `/robots.txt` itself is implicitly allowed. A `Disallow: /` does not stop a crawler from reading the file that contains the `Disallow`.
 
@@ -70,9 +126,19 @@ There is one exception to the fetch rule: `/robots.txt` itself is implicitly all
 
 The source of this site's crawler policy is `src/app/robots.ts`. It declares three groups by intent: model-training agents (`GPTBot`, `ClaudeBot`, `CCBot`, `Google-Extended`, `Applebot-Extended`) get `Disallow: /`; answer-surface agents (`OAI-SearchBot`, `ChatGPT-User`, `Claude-SearchBot`, `PerplexityBot`) get `Allow: /` with `/keystatic` excluded; and `*` gets `Allow: /` with the same exclusion.
 
-The served file is the only thing a crawler reads, so it is the thing to inspect. Fetching `https://novandri.com/robots.txt` on 2026-11-22 returned a different shape: one group listing every one of those product tokens, with a single `Allow: /` and no `/keystatic` exclusion. Under the merge rule above, that is a single group shared by all named agents — not three groups with different policies. The source intent and the deployed bytes disagreed.
+The served file is the only thing a crawler reads, so it is the thing to inspect.
 
-I am not treating that snapshot as a permanent fact; deployments change. The point is the method. Read the bytes with `curl`, then apply the grouping rule: consecutive `User-agent:` lines are one group, and every line below them until the blank-line boundary belongs to all of them.
+Fetching `https://novandri.com/robots.txt` on 2026-11-22 returned a different shape: one group listing every one of those product tokens, with a single `Allow: /` and no `/keystatic` exclusion.
+
+Under the merge rule above, that is a single group shared by all named agents — not three groups with different policies.
+
+The source intent and the deployed bytes disagreed.
+
+I am not treating that snapshot as a permanent fact; deployments change.
+
+The point is the method.
+
+Read the bytes with `curl`, then apply the grouping rule: consecutive `User-agent:` lines are one group, and every line below them until the blank-line boundary belongs to all of them.
 
 ```bash
 curl -sS https://novandri.com/robots.txt | awk '
@@ -86,25 +152,57 @@ That grouping check is more useful than counting rules. A file with the right to
 
 ## What happens when the file is missing or unreachable
 
-The availability rules are asymmetric in a way that is easy to miss. A 4xx response means "unavailable", and the crawler may access any resource. A 5xx or network failure means "unreachable", and the crawler must assume complete disallow. The same broken deployment can therefore open or close a site depending on one digit in the status code.
+The availability rules are asymmetric in a way that is easy to miss.
 
-Redirects are bounded: crawlers should follow at least five consecutive ones, and rules fetched after a redirect are applied in the context of the original authority. Parsing is line-by-line, so a malformed line costs that rule rather than the whole file. Unknown records such as `Sitemap:` may be interpreted, but they must not terminate a group.
+A 4xx response means "unavailable", and the crawler may access any resource.
 
-Two hard limits are worth remembering. The file must be at the lowercase top-level `/robots.txt` path, UTF-8 encoded and served as `text/plain`. The parsing limit must be at least 500 kibibytes, so a generated file with thousands of rules can be truncated before the important ones. Crawlers should not reuse a cached copy for more than 24 hours, which is where the propagation delays announced by AI vendors come from.
+A 5xx or network failure means "unreachable", and the crawler must assume complete disallow.
+
+The same broken deployment can therefore open or close a site depending on one digit in the status code.
+
+Redirects are bounded: crawlers should follow at least five consecutive ones, and rules fetched after a redirect are applied in the context of the original authority.
+
+Parsing is line-by-line, so a malformed line costs that rule rather than the whole file.
+
+Unknown records such as `Sitemap:` may be interpreted, but they must not terminate a group.
+
+Two hard limits are worth remembering.
+
+The file must be at the lowercase top-level `/robots.txt` path, UTF-8 encoded and served as `text/plain`.
+
+The parsing limit must be at least 500 kibibytes, so a generated file with thousands of rules can be truncated before the important ones.
+
+Crawlers should not reuse a cached copy for more than 24 hours, which is where the propagation delays announced by AI vendors come from.
 
 ## How do caching and propagation affect a change?
 
 Crawlers may reuse a fetched robots.txt for up to 24 hours unless the file becomes unreachable. That figure explains the propagation windows vendors publish, and it has a plain operational consequence: a corrected file does not take effect for every client at once. A crawler that fetched the old version yesterday may keep applying it today.
 
-A rapid revert can be confusing for the same reason. If a rule was deployed at noon and rolled back in the afternoon, some clients may never have acted on the noon version while others are still acting on it. When testing a change, wait beyond the caching window before treating a crawler's behaviour as evidence that the rule failed.
+A rapid revert can be confusing for the same reason.
 
-Keep the file small and stable. A generated robots.txt with thousands of lines not only approaches the parsing limit but also invites group-merging mistakes that are hard to see in a diff. The cheapest verification is to fetch the served file, apply the grouping rule and compare the result with the policy you meant to publish, then repeat after the next deploy rather than assuming the template stayed correct.
+If a rule was deployed at noon and rolled back in the afternoon, some clients may never have acted on the noon version while others are still acting on it.
+
+When testing a change, wait beyond the caching window before treating a crawler's behaviour as evidence that the rule failed.
+
+Keep the file small and stable.
+
+A generated robots.txt with thousands of lines not only approaches the parsing limit but also invites group-merging mistakes that are hard to see in a diff.
+
+The cheapest verification is to fetch the served file, apply the grouping rule and compare the result with the policy you meant to publish, then repeat after the next deploy rather than assuming the template stayed correct.
 
 ## What to verify after a change
 
-Check the served file, not the template that generates it. Confirm the status code and content type, confirm the byte length is well under the parsing limit, and run the grouping check above. Then confirm that each product token appears in the group you intended, because spelling is case-insensitive but token names are not interchangeable.
+Check the served file, not the template that generates it.
+
+Confirm the status code and content type, confirm the byte length is well under the parsing limit, and run the grouping check above.
+
+Then confirm that each product token appears in the group you intended, because spelling is case-insensitive but token names are not interchangeable.
 
 For the wider policy question of which agents to allow and why, see [AI Crawlers Are Not Googlebot](/articles/ai-crawlers-are-not-googlebot-governing-crawlers-you-do-not-control). The [robots.txt, noindex and sitemap comparison](/articles/robots-txt-vs-noindex-vs-sitemap) separates the three controls that are most often confused.
+
+<KeyPoint>
+The selected user-agent group and most-specific path rule determine the directive a crawler applies.
+</KeyPoint>
 
 ## References & Further Reading
 

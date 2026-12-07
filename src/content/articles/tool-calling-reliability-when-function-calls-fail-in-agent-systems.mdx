@@ -10,55 +10,139 @@ tags:
   - Data Engineering
 ---
 
+<Lead>
+A research agent can call the wrong tool, pass invalid arguments or reuse stale results. Validation, call logs and evidence checks make those failure modes visible.
+</Lead>
+
+## In short
+
+Five tool-call failure modes, guards for each and a `number_audit` that checks consistency, a separate question from factual validity in a real research agent.
+
+{/* note-style:batch60 */}
+
 Reliability lives at the boundary around the model: validate arguments, record every call and check that numbers trace back to retrieved evidence.
 
-Tool calling is where an agent stops describing an action and performs one. Reliability is not a property of the model's judgement but of the boundary around it: validate arguments, record every call, and check that numbers trace to retrieved evidence. A research agent I built shows both the guards and their hard limit.
+Tool calling is where an agent stops describing an action and performs one.
+
+Reliability is not a property of the model's judgement but of the boundary around it: validate arguments, record every call, and check that numbers trace to retrieved evidence.
+
+A research agent I built shows both the guards and their hard limit.
 
 ## What goes wrong when an agent calls a tool?
 
 Five failure modes cover most incidents. The model picks the wrong tool, sends invalid arguments, reads a stale result, times out waiting for a dependency, or states a number it never retrieved. Each needs a different guard, so lumping them under one label hides which control actually applies.
 
-The five are worth separating precisely. A **wrong tool** is a selection error: the request maps to a search call when it needed an account lookup. **Invalid arguments** are a schema error: a required field is absent or a value has the wrong type. A **stale result** is a freshness error: the call succeeds but returns an artifact that no longer matches the current outputs. A **timeout** is an availability error: the dependency never answers in time. A **hallucinated result** is a grounding error: the prose contains a figure that came from parametric memory rather than from any retrieved document. None of these is fixed by asking the model to "be careful". Each is a different boundary condition, and the control has to meet it at the boundary where the call crosses from language into action.
+The five are worth separating precisely.
+
+A **wrong tool** is a selection error: the request maps to a search call when it needed an account lookup. **Invalid arguments** are a schema error: a required field is absent or a value has the wrong type.
+
+A **stale result** is a freshness error: the call succeeds but returns an artifact that no longer matches the current outputs.
+
+A **timeout** is an availability error: the dependency never answers in time.
+
+A **hallucinated result** is a grounding error: the prose contains a figure that came from parametric memory rather than from any retrieved document.
+
+None of these is fixed by asking the model to "be careful".
+
+Each is a different boundary condition, and the control has to meet it at the boundary where the call crosses from language into action.
 
 ## How do you catch a wrong-tool call?
 
 A run registry that logs every tool name and argument makes a wrong-tool call visible on replay instead of invisible in the final prose. Pair it with few, sharply distinct tool descriptions that say when not to use each tool. The model still chooses freely; the log makes the choice reviewable.
 
-This matters because a wrong-tool call can look healthy in the output: the memo reads fluently, and nothing in the final text records which tool produced it. The research agent kept a run registry so any run could be inspected afterwards — the exact call, its arguments, and what came back. That turns a mysterious answer into a replayable trajectory.
+This matters because a wrong-tool call can look healthy in the output: the memo reads fluently, and nothing in the final text records which tool produced it.
 
-Distinct definitions are the preventive half. Overlapping descriptions invite the model to guess between near-identical options. In the agent, retrieval was deliberately lexical: BM25 and TF-IDF over project artifacts merged with reciprocal rank fusion. The strings that had to be retrieved exactly — `0.980 ROC-AUC`, `outputs/model_metrics.json`, `mtd_z_remaining` — change meaning when one digit changes, so approximate semantic similarity was the wrong retrieval tool for them.
+The research agent kept a run registry so any run could be inspected afterwards — the exact call, its arguments, and what came back.
+
+That turns a mysterious answer into a replayable trajectory.
+
+Distinct definitions are the preventive half.
+
+Overlapping descriptions invite the model to guess between near-identical options.
+
+In the agent, retrieval was deliberately lexical: BM25 and TF-IDF over project artifacts merged with reciprocal rank fusion.
+
+The strings that had to be retrieved exactly — `0.980 ROC-AUC`, `outputs/model_metrics.json`, `mtd_z_remaining` — change meaning when one digit changes, so approximate semantic similarity was the wrong retrieval tool for them.
 
 ## What stops invalid arguments before they execute?
 
 Deterministic validation at the boundary, not a prompt. A schema check on receipt rejects a missing field or a wrong type before the call has any effect. In the research agent the corresponding guard was deterministic validation of arguments: a malformed request failed cleanly at the boundary instead of returning plausible nonsense that the memo would then quote.
 
-The principle is that the caller proposes and the boundary disposes. The model supplies a tool name and a set of arguments; code decides whether that call is well-formed and admissible. A prompt can lower the frequency of malformed calls, but it cannot be the control, because the whole point of a generative caller is that it may produce something unexpected. Validation that runs on every call, regardless of how the call was phrased, is the only version that scales.
+The principle is that the caller proposes and the boundary disposes.
 
-Validation also gives you a clean failure to recover from. A rejected call produces a specific error — which field, which type — that can be fed back into the run or logged for a later fixture. Silent acceptance produces a corrupt result that surfaces much further downstream, where the cause is far harder to find.
+The model supplies a tool name and a set of arguments; code decides whether that call is well-formed and admissible.
+
+A prompt can lower the frequency of malformed calls, but it cannot be the control, because the whole point of a generative caller is that it may produce something unexpected.
+
+Validation that runs on every call, regardless of how the call was phrased, is the only version that scales.
+
+Validation also gives you a clean failure to recover from.
+
+A rejected call produces a specific error — which field, which type — that can be fed back into the run or logged for a later fixture.
+
+Silent acceptance produces a corrupt result that surfaces much further downstream, where the cause is far harder to find.
 
 ## How do stale results and timeouts get handled?
 
 A timeout is handled by an offline fallback: the OpenAI-compatible model in the research agent could still generate when the remote path was unavailable. A stale result is caught by provenance rather than speed — the agent retrieved the artifact containing each figure before writing it, so a value that no longer matched its source failed the check.
 
-These two failures need opposite intuitions. A timeout is an availability problem, so the answer is redundancy: a second path that produces a usable result rather than an exception. An offline fallback is not a quality upgrade; it is a continuity mechanism that keeps the run from collapsing when a dependency is down. SQLite checkpoints served the same purpose from the other direction, letting a run resume from its last recorded state instead of replaying every earlier call after an interruption.
+These two failures need opposite intuitions.
 
-A stale result, by contrast, is a correctness problem and redundancy makes it worse if both paths return the same outdated value. The guard is provenance: fetch the source artifact at the moment of writing and check the figure against it. If the underlying outputs changed, the retrieved text changes with them, and a number that no longer matches cannot pass. Freshness is enforced by re-fetching, not by trusting a cache that looks convincing.
+A timeout is an availability problem, so the answer is redundancy: a second path that produces a usable result rather than an exception.
+
+An offline fallback is not a quality upgrade; it is a continuity mechanism that keeps the run from collapsing when a dependency is down.
+
+SQLite checkpoints served the same purpose from the other direction, letting a run resume from its last recorded state instead of replaying every earlier call after an interruption.
+
+A stale result, by contrast, is a correctness problem and redundancy makes it worse if both paths return the same outdated value.
+
+The guard is provenance: fetch the source artifact at the moment of writing and check the figure against it.
+
+If the underlying outputs changed, the retrieved text changes with them, and a number that no longer matches cannot pass.
+
+Freshness is enforced by re-fetching, not by trusting a cache that looks convincing.
 
 ## Why does a hallucinated number need a provenance check?
 
 Because a fabricated percentage looks identical to a real one in a memo. The `number_audit` checked every percentage in a generated memo against the retrieved context; a number that could not be found in a source artifact failed. The gate is provenance, not fluency — a well-written sentence with an invented figure does not pass.
 
-This is the failure mode retrieval alone does not solve. The agent could fetch the right artifacts and still have the generator reach into parametric memory for a plausible percentage. A language model does not signal which tokens were grounded, so the only reliable test is external: look for every percentage in the text actually fetched. If it is absent, the check fails.
+This is the failure mode retrieval alone does not solve.
 
-The published status was **193 checks with 0 failed**, alongside **55 tests passed and 1 skipped**. That is a green consistency gate across the figures in the memo. For the broader picture of scoring a whole run — tool selection, recovery, provenance, and cost — see [Agent Evaluation Examples](/articles/agent-evaluation-examples). What such a gate does not establish is the subject of the next section, and it is the most important qualification in this article.
+The agent could fetch the right artifacts and still have the generator reach into parametric memory for a plausible percentage.
+
+A language model does not signal which tokens were grounded, so the only reliable test is external: look for every percentage in the text actually fetched.
+
+If it is absent, the check fails.
+
+The published status was **193 checks with 0 failed**, alongside **55 tests passed and 1 skipped**.
+
+That is a green consistency gate across the figures in the memo.
+
+For the broader picture of scoring a whole run — tool selection, recovery, provenance, and cost — see [Agent Evaluation Examples](/articles/agent-evaluation-examples).
+
+What such a gate does not establish is the subject of the next section, and it is the most important qualification in this article.
 
 ## Where does a number audit stop being evidence?
 
 Here is the limit. The audit answers consistency — "does the memo match the outputs?" — not validity — "is the method correct?" A green check means every percentage traces to a retrieved artifact; it says nothing about whether the comparison behind those numbers was sound. Conflating the two turns a spelling check into false scientific authority.
 
-The case study makes the gap concrete. At day 25 the walk-forward model reaches 92.5% accuracy and 0.980 ROC-AUC across 133 out-of-sample months, but a zero-parameter rule, `sign(mtd_ret)`, reaches 94.0%, and every model-versus-rule comparison carries a Holm-adjusted p-value of 1.0. The audit verifies each of those figures against its source file. It cannot tell you that comparing against the sign rule was the right experimental design, or that the 92.5% is `P(GREEN | move so far this month)` — a descriptive quantity that rises because most of the month has already happened — rather than an executable edge. The full protocol is recorded in the [BTC Monthly ML case study](/projects/btc-monthly-ml). No PnL, Sharpe, slippage, or tradability claim is made.
+The case study makes the gap concrete.
 
-So treat the audit as one signal in the trajectory — provenance — and leave judgements about meaning to the people reading the work. Reporting "193 checks passed" without the qualification describes a consistency check and calls it peer review. The distinction is easy to state and remarkably easy to lose the moment a dashboard turns green.
+At day 25 the walk-forward model reaches 92.5% accuracy and 0.980 ROC-AUC across 133 out-of-sample months, but a zero-parameter rule, `sign(mtd_ret)`, reaches 94.0%, and every model-versus-rule comparison carries a Holm-adjusted p-value of 1.0.
+
+The audit verifies each of those figures against its source file.
+
+It cannot tell you that comparing against the sign rule was the right experimental design, or that the 92.5% is `P(GREEN | move so far this month)` — a descriptive quantity that rises because most of the month has already happened — rather than an executable edge.
+
+The full protocol is recorded in the [BTC Monthly ML case study](/projects/btc-monthly-ml).
+
+No PnL, Sharpe, slippage, or tradability claim is made.
+
+So treat the audit as one signal in the trajectory — provenance — and leave judgements about meaning to the people reading the work.
+
+Reporting "193 checks passed" without the qualification describes a consistency check and calls it peer review.
+
+The distinction is easy to state and remarkably easy to lose the moment a dashboard turns green.
 
 ## What belongs in a recovery checklist?
 
@@ -78,9 +162,23 @@ A fixed checklist makes recovery independent of the model noticing its own mista
 
 It cannot make the model's decision correct. A well-formed, fully validated call can still serve the wrong goal, and a poisoned document can steer a tool call that passes every schema check. Guards limit the damage; they do not supply judgement. That judgement stays with the reviewer reading the memo and the protocol behind it.
 
-A fixed set of checks covers the cases it was written for, not every future request. Tool schemas change, data drifts, and a model upgrade can alter the distribution of calls. The recorded scores describe the system tested — its prompts, tools, and model version — so those versions belong beside the results; when one changes, the result measures a different system.
+A fixed set of checks covers the cases it was written for, not every future request.
 
-None of that makes reliability engineering optional. It makes the claim narrower and more honest. Log the trajectory, validate at the boundary, keep a fallback, check provenance, and then state plainly what the checks do not cover. That is a more defensible position than a single green indicator presented as proof that the agent works.
+Tool schemas change, data drifts, and a model upgrade can alter the distribution of calls.
+
+The recorded scores describe the system tested — its prompts, tools, and model version — so those versions belong beside the results; when one changes, the result measures a different system.
+
+None of that makes reliability engineering optional.
+
+It makes the claim narrower and more honest.
+
+Log the trajectory, validate at the boundary, keep a fallback, check provenance, and then state plainly what the checks do not cover.
+
+That is a more defensible position than a single green indicator presented as proof that the agent works.
+
+<KeyPoint>
+Validate tool arguments, record calls and trace their outputs to evidence.
+</KeyPoint>
 
 ## References & Further Reading
 

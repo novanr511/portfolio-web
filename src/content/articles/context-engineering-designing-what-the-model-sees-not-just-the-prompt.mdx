@@ -9,29 +9,71 @@ tags:
   - Evaluation
 ---
 
+<Lead>
+A team can refine a system prompt for a week and still ship an unreliable agent, because retrieved passages, tool schemas and history occupy the same window and displace each other.
+</Lead>
+
+## In short
+
+Context engineering decides what the model reads at decision time, while prompt editing changes one component. The article offers a worked assembly and a test procedure, not a benchmark result.
+
+{/* note-style:batch540 */}
+
 It is the practice of deciding what else the model reads — retrieved passages, tools, history and order — because every admitted token displaces another.
 
-A team can spend a week refining a system prompt and still ship an unreliable agent. The prompt is only a fraction of what the model reads at decision time. Retrieved passages, tool schemas, accumulated history and previous step outputs occupy the same window, and every token admitted displaces another. The design question is not how to phrase the instruction but what belongs in the window when the model acts.
+A team can spend a week refining a system prompt and still ship an unreliable agent.
+
+The prompt is only a fraction of what the model reads at decision time.
+
+Retrieved passages, tool schemas, accumulated history and previous step outputs occupy the same window, and every token admitted displaces another.
+
+The design question is not how to phrase the instruction but what belongs in the window when the model acts.
 
 ## What is context engineering, and where does the prompt fit?
 
 Context engineering is the practice of assembling everything a model sees — instructions, retrieved knowledge, tool definitions, history, and intermediate results — so the information a decision needs is present and what distracts from it is not. Prompt engineering edits one component of that set. The distinction matters most for agents, which generate much of their own context across steps.
 
-Anthropic's 2025 note on effective context engineering draws the line precisely here. A prompt is text a developer writes once. An agent's context is assembled again at every step: a tool returns a result, a retriever adds passages, earlier turns accumulate. By the third step the window contains material no one hand-wrote. The same principle applies outside agents to any application with retrieval or multi-turn state, but it is easiest to see where the model writes part of its own input.
+Anthropic's 2025 note on effective context engineering draws the line precisely here.
+
+A prompt is text a developer writes once.
+
+An agent's context is assembled again at every step: a tool returns a result, a retriever adds passages, earlier turns accumulate.
+
+By the third step the window contains material no one hand-wrote.
+
+The same principle applies outside agents to any application with retrieval or multi-turn state, but it is easiest to see where the model writes part of its own input.
 
 ## Why does the distinction change how you debug an agent?
 
 A wrong answer often originates upstream of the instruction. Retrieval may have returned the wrong passage, or a stale tool result may still sit in the window, and rewording the prompt fixes neither. Diagnosis starts by listing what was actually present at the failing step, then asking which component supplied the misleading input. The prompt is one suspect among several.
 
-Treating context as the unit of debugging changes the questions. Instead of "how should I say this?", ask "what was in the window when the model chose that action?" The answer is a trace, not a hunch: which documents the retriever returned, what each tool emitted, which earlier turns were still present verbatim. Teams that keep this trace can separate a retrieval miss from an attention miss. Teams that only edit the prompt are guessing at a system they cannot see.
+Treating context as the unit of debugging changes the questions.
+
+Instead of "how should I say this?", ask "what was in the window when the model chose that action?" The answer is a trace, not a hunch: which documents the retriever returned, what each tool emitted, which earlier turns were still present verbatim.
+
+Teams that keep this trace can separate a retrieval miss from an attention miss.
+
+Teams that only edit the prompt are guessing at a system they cannot see.
 
 ## What actually occupies a model's context window?
 
 Five components typically share the window: system instructions, tool definitions, retrieved knowledge, conversation or task history, and the current request. Each has a token cost and an attention cost, and each displaces the others. The design task is to decide what each component contributes to the decision at hand relative to what it pushes out.
 
-Instructions should be short and stable: the rules and boundaries that do not change with the request. Tool definitions describe what the model may call, with schemas and a one-line account of when each is appropriate. Retrieved knowledge is selected for this decision, not for the topic in general. History is the accumulating record of earlier turns and intermediate results. The current request is the immediate input.
+Instructions should be short and stable: the rules and boundaries that do not change with the request.
 
-Position matters as well as presence. The "Lost in the Middle" result ([Liu et al., 2023](https://arxiv.org/abs/2307.03172)) found that relevant information placed in the middle of a long input is used less reliably than the same information at the edges. Assembly order is therefore part of the design, not a formatting detail.
+Tool definitions describe what the model may call, with schemas and a one-line account of when each is appropriate.
+
+Retrieved knowledge is selected for this decision, not for the topic in general.
+
+History is the accumulating record of earlier turns and intermediate results.
+
+The current request is the immediate input.
+
+Position matters as well as presence.
+
+The "Lost in the Middle" result ([Liu et al., 2023](https://arxiv.org/abs/2307.03172)) found that relevant information placed in the middle of a long input is used less reliably than the same information at the edges.
+
+Assembly order is therefore part of the design, not a formatting detail.
 
 ## What does a worked context assembly look like?
 
@@ -44,23 +86,53 @@ The clearest way to see the trade is a small hypothetical. Below, a support agen
 5. **Current request — ASSUMED 200 tokens.** "The item arrived damaged; I would like a refund."
 6. **Total — DERIVED 3,300 tokens.** 400 + 600 + 1,200 + 900 + 200 = 3,300, leaving an assumed 4,700 tokens of the 8,000-token budget unused.
 
-Several design choices sit behind those numbers. Compression is deliberate: history is summarised into named fields rather than truncated at a random point, so the facts the decision needs survive and pleasantries do not. Retrieved material is positioned near the decision, which is the response to the position sensitivity described above. Tools are few and specific: three well-described tools beat fifteen ambiguous ones because the model must choose among them at every step, and each extra definition is a token cost paid on every call.
+Several design choices sit behind those numbers.
+
+Compression is deliberate: history is summarised into named fields rather than truncated at a random point, so the facts the decision needs survive and pleasantries do not.
+
+Retrieved material is positioned near the decision, which is the response to the position sensitivity described above.
+
+Tools are few and specific: three well-described tools beat fifteen ambiguous ones because the model must choose among them at every step, and each extra definition is a token cost paid on every call.
 
 ## What can context engineering not do?
 
 It cannot create missing knowledge. If the retrieved passage does not contain the answer, arranging it more carefully will not supply one. It cannot guarantee attention either: well-positioned information can still be ignored, and evaluation on your own cases is the only evidence that matters. Boundaries on tools and refusals still have to be enforced outside the model.
 
-These are separate systems, not tuning knobs on the same one. Retrieval quality decides whether the right passage exists; context assembly decides whether it is visible at the right moment; evaluation decides whether the combination worked. A failure in the first is not repaired by work in the second.
+These are separate systems, not tuning knobs on the same one.
 
-The counterargument is that larger context windows make all of this unnecessary: if everything can be included, why choose? The reasoning fails in direction. A larger window increases what may be included, which raises the number of selection decisions rather than removing them. Capacity is not selection. A window filled with every available document is a larger haystack, not a better retrieval result. For the trade-off a long window actually buys, see [Long Context Windows](/articles/long-context-windows-what-they-buy).
+Retrieval quality decides whether the right passage exists; context assembly decides whether it is visible at the right moment; evaluation decides whether the combination worked.
+
+A failure in the first is not repaired by work in the second.
+
+The counterargument is that larger context windows make all of this unnecessary: if everything can be included, why choose?
+
+The reasoning fails in direction.
+
+A larger window increases what may be included, which raises the number of selection decisions rather than removing them.
+
+Capacity is not selection.
+
+A window filled with every available document is a larger haystack, not a better retrieval result.
+
+For the trade-off a long window actually buys, see [Long Context Windows](/articles/long-context-windows-what-they-buy).
 
 ## What evidence does this article actually rest on?
 
 I did not run a context experiment for this article and report no measured token cost, latency, or accuracy from my own systems. The first-hand artifact behind the retrieval discussion is the [RAG research agent](/projects/rag-research-agent) build log, which records a number-audit check. That is a build record, not a controlled comparison of context assemblies.
 
-The distinction matters because a build log can show that a mechanism was implemented and what it checked, while saying nothing about whether a different assembly would have performed better. The RAG agent's number audit verified that figures in a generated memo appeared in retrieved text; it did not compare placements, compression schemes, or tool counts. Everything quantitative in the worked example above is labelled ASSUMED or DERIVED for the same reason.
+The distinction matters because a build log can show that a mechanism was implemented and what it checked, while saying nothing about whether a different assembly would have performed better.
 
-The external claims here are narrower still. Anthropic's engineering note supplies the terminology and the scarce-resource framing; the Liu et al. paper supplies the position finding; the NIST framework supplies the governance context. None is a measurement of your application. For the instruction component specifically, see [How to Write a System Prompt That Actually Works](/articles/how-to-write-a-system-prompt-that-actually-works).
+The RAG agent's number audit verified that figures in a generated memo appeared in retrieved text; it did not compare placements, compression schemes, or tool counts.
+
+Everything quantitative in the worked example above is labelled ASSUMED or DERIVED for the same reason.
+
+The external claims here are narrower still.
+
+Anthropic's engineering note supplies the terminology and the scarce-resource framing; the Liu et al. paper supplies the position finding; the NIST framework supplies the governance context.
+
+None is a measurement of your application.
+
+For the instruction component specifically, see [How to Write a System Prompt That Actually Works](/articles/how-to-write-a-system-prompt-that-actually-works).
 
 ## What decision test can you run on your own agent?
 
@@ -74,7 +146,15 @@ Run the check at the failing step, not at the launch. List every component that 
 6. Evaluate on your own cases after any change to the assembly.
 7. Treat the window as dynamic and repeat the check at each agent step.
 
-This is a short list because the mechanism is small: a window has limited room, position affects use, and the components are chosen rather than given. The discipline is to decide deliberately and to mark what was not measured. For the retrieval layer that decides which passages exist to assemble, see [RAG Explained](/articles/rag-explained).
+This is a short list because the mechanism is small: a window has limited room, position affects use, and the components are chosen rather than given.
+
+The discipline is to decide deliberately and to mark what was not measured.
+
+For the retrieval layer that decides which passages exist to assemble, see [RAG Explained](/articles/rag-explained).
+
+<KeyPoint>
+Inspect everything in the window before blaming the wording of the prompt.
+</KeyPoint>
 
 ## References & Further Reading
 

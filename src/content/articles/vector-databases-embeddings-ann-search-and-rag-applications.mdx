@@ -9,17 +9,39 @@ tags:
   - Data Engineering
 ---
 
+<Lead>
+A RAG system retrieves a nearby vector but misses an exact identifier in the question. Index recall, metadata filtering and lexical search all shape what the system can find; the index alone cannot repair a missed identifier or late filter.
+</Lead>
+
+## In short
+
+ANN indexes trade memory for recall in different ways; filtering inside the search and lexical retrieval decide what a RAG system can actually find.
+
+{/* note-style:batch30 */}
+
 A vector database pairs a store with an index that trades memory for recall, but it cannot fix a missed identifier or a late filter.
 
-A vector database is a store plus an index, and the index is a decision about where to spend memory to buy recall. HNSW spends RAM, FAISS spends GPU compute and keeps exact search available, SPANN moves the bulk to disk. What the index cannot fix is a missed identifier or a filter applied too late.
+A vector database is a store plus an index, and the index is a decision about where to spend memory to buy recall.
+
+HNSW spends RAM, FAISS spends GPU compute and keeps exact search available, SPANN moves the bulk to disk.
+
+What the index cannot fix is a missed identifier or a filter applied too late.
 
 ## What is actually traded when search is approximate?
 
 Once text is embedded, "find similar documents" becomes nearest-neighbour search in a high-dimensional space. Brute force is exact: it computes every distance and returns the true k nearest neighbours. It is also linear in corpus size, which is why a billion-vector scan means a billion distance calculations per query.
 
-Approximate nearest-neighbour (ANN) search accepts a small probability of missing the true neighbour in exchange for examining a fraction of the corpus. That is not a defect to apologise for; it is the product being sold. The useful question is not "is it approximate?" but "what recall do we get at what latency and memory cost?"
+Approximate nearest-neighbour (ANN) search accepts a small probability of missing the true neighbour in exchange for examining a fraction of the corpus.
 
-Distance concentration makes the problem harder than it is in two dimensions. As dimensionality rises, the nearest and the hundredth nearest neighbour become nearly equidistant, so the pruning tricks that work in low dimensions lose their selectivity. Every index family in this space is a different answer to the same question: which resource do we spend to keep the search selective?
+That is not a defect to apologise for; it is the product being sold.
+
+The useful question is not "is it approximate?" but "what recall do we get at what latency and memory cost?"
+
+Distance concentration makes the problem harder than it is in two dimensions.
+
+As dimensionality rises, the nearest and the hundredth nearest neighbour become nearly equidistant, so the pruning tricks that work in low dimensions lose their selectivity.
+
+Every index family in this space is a different answer to the same question: which resource do we spend to keep the search selective?
 
 ## How do the main index families spend their budget?
 
@@ -29,35 +51,81 @@ Distance concentration makes the problem harder than it is in two dimensions. As
 | FAISS | GPU compute | A library of exact and approximate methods, not a single index | Small corpora where exact search is affordable, or when you want to measure exact against approximate |
 | SPANN | Memory-disk hierarchy | In-memory summary plus an inverted index over vectors stored on disk | Corpora too large to hold in RAM |
 
-Malkov and Yashunin describe HNSW as a hierarchy of graphs where starting in the upper layer, combined with scale separation, gives logarithmic complexity scaling ([Malkov and Yashunin, 2016](https://arxiv.org/abs/1603.09320)). The practical dial is the number of neighbours each node keeps: raise it and both recall and memory go up. No setting removes the trade-off.
+Malkov and Yashunin describe HNSW as a hierarchy of graphs where starting in the upper layer, combined with scale separation, gives logarithmic complexity scaling ([Malkov and Yashunin, 2016](https://arxiv.org/abs/1603.09320)).
 
-Johnson, Douze and Jégou put FAISS on the GPU and made the constant factor small enough that exact search became practical at a new scale — a k-NN graph over one billion vectors in under 12 hours on four Maxwell Titan X GPUs ([Johnson et al., 2017](https://arxiv.org/abs/1702.08734)). Because FAISS ships both exact and approximate methods, the exactness decision becomes a runtime choice rather than an architectural commitment. That is worth more than it sounds: you can measure the recall gap on your own data instead of trusting a paper's hardware.
+The practical dial is the number of neighbours each node keeps: raise it and both recall and memory go up.
 
-SPANN targets the case where RAM runs out. Chen and colleagues describe a memory-disk hybrid following the inverted-index methodology, reporting it is 2× faster than DiskANN at 90% recall with the same memory cost on billion-scale datasets ([Chen et al., 2021](https://arxiv.org/abs/2111.08566)). The stated recall target is honest — this is a system operating at 90%, not pretending to be exact.
+No setting removes the trade-off.
+
+Johnson, Douze and Jégou put FAISS on the GPU and made the constant factor small enough that exact search became practical at a new scale — a k-NN graph over one billion vectors in under 12 hours on four Maxwell Titan X GPUs ([Johnson et al., 2017](https://arxiv.org/abs/1702.08734)).
+
+Because FAISS ships both exact and approximate methods, the exactness decision becomes a runtime choice rather than an architectural commitment.
+
+That is worth more than it sounds: you can measure the recall gap on your own data instead of trusting a paper's hardware.
+
+SPANN targets the case where RAM runs out.
+
+Chen and colleagues describe a memory-disk hybrid following the inverted-index methodology, reporting it is 2× faster than DiskANN at 90% recall with the same memory cost on billion-scale datasets ([Chen et al., 2021](https://arxiv.org/abs/2111.08566)).
+
+The stated recall target is honest — this is a system operating at 90%, not pretending to be exact.
 
 ## Why does the bi-encoder come before the index?
 
 An ANN index only pays off if each document can be embedded once. Cross-encoders read the query and a candidate together, which gives better relevance but prevents precomputation. Reimers and Gurevych quantified the difference: finding the most similar pair among 10,000 sentences took about 65 hours with BERT and about 5 seconds with Sentence-BERT's bi-encoder, at comparable accuracy ([Reimers and Gurevych, 2019](https://arxiv.org/abs/1908.10084)).
 
-That is the prerequisite for the whole category. A vector store is fast because the expensive model runs once per document at ingestion and once per query — not once per query-document pair. The trade-off to keep in view is that a bi-encoder embeds each item independently, so its vector cannot depend on what it will be compared against. A cross-encoder can attend across both texts and rank better, but it cannot be indexed in the same way.
+That is the prerequisite for the whole category.
 
-A low-recall index and a bad embedding fail differently. The first never returns the chunk containing the answer; the second returns chunks that are topically near and semantically wrong. Fixing the index cannot repair the second failure, which is why embedding quality and an evaluation set come first. For the retrieval pipeline around the index, see [RAG Explained](/articles/rag-explained).
+A vector store is fast because the expensive model runs once per document at ingestion and once per query — not once per query-document pair.
+
+The trade-off to keep in view is that a bi-encoder embeds each item independently, so its vector cannot depend on what it will be compared against.
+
+A cross-encoder can attend across both texts and rank better, but it cannot be indexed in the same way.
+
+A low-recall index and a bad embedding fail differently.
+
+The first never returns the chunk containing the answer; the second returns chunks that are topically near and semantically wrong.
+
+Fixing the index cannot repair the second failure, which is why embedding quality and an evaluation set come first.
+
+For the retrieval pipeline around the index, see [RAG Explained](/articles/rag-explained).
 
 ## Why must metadata filtering happen inside the search?
 
 Real queries carry constraints: this tenant, this product line, documents updated after a given date, pages the user is allowed to see. There are two ways to apply them. Filter the top 100 after the search, or push the predicate into the index so the search only considers eligible vectors.
 
-The second is correct, and the reason is statistical rather than cosmetic. Post-filtering can return five results when you asked for ten, because most of the nearest neighbours were ineligible. Worse, the surviving results are biased: the ranking was computed over a set that included documents you were never going to show. A generated answer built on that shortlist inherits the bias silently.
+The second is correct, and the reason is statistical rather than cosmetic.
 
-Filtering inside the search keeps the candidate set and the ranking in the same universe. It also turns access control into a property of the retrieval call instead of a post-processing step a future developer might forget. That is why the capability belongs on the selection criteria list for a vector store: an engine that cannot filter during search will produce subtly wrong results under exactly the queries that matter most.
+Post-filtering can return five results when you asked for ten, because most of the nearest neighbours were ineligible.
+
+Worse, the surviving results are biased: the ranking was computed over a set that included documents you were never going to show.
+
+A generated answer built on that shortlist inherits the bias silently.
+
+Filtering inside the search keeps the candidate set and the ranking in the same universe.
+
+It also turns access control into a property of the retrieval call instead of a post-processing step a future developer might forget.
+
+That is why the capability belongs on the selection criteria list for a vector store: an engine that cannot filter during search will produce subtly wrong results under exactly the queries that matter most.
 
 ## When does dense retrieval lose to lexical search?
 
 Dense retrieval smooths exact strings into approximate meanings. Product codes, error strings, column names and figures lose their identity: `ECONNRESET` becomes "a connection problem", and a document containing the exact string can lose to a paraphrase of a different one. Hybrid search — running BM25 or TF-IDF alongside the dense list and merging with reciprocal rank fusion — is the standard fix ([Cormack et al., 2009](https://dl.acm.org/doi/10.1145/1571941.1572114)).
 
-That is not hypothetical for the [BTC Monthly ML case study](/projects/btc-monthly-ml). Its research agent, built with LangGraph, deliberately used lexical retrieval: BM25 and TF-IDF over project artifacts, merged by reciprocal rank fusion, rather than dense embeddings. The material decided the choice. What had to be retrieved exactly were percentages, paths and column names — `0.980 ROC-AUC`, `outputs/model_metrics.json`, `mtd_z_remaining`. An embedding maps `0.980 ROC-AUC` and a near-identical figure to almost the same point, which is precisely wrong when one digit changes the claim.
+That is not hypothetical for the [BTC Monthly ML case study](/projects/btc-monthly-ml).
 
-The agent retrieved the artifact containing each figure before writing it into a memo, and a `number_audit` module checked every percentage against the retrieved context. Lexical retrieval was the right layer for that job: the audit needed the exact string to be present, not a plausible paraphrase of it. The general rule is narrow — dense retrieval for meaning, lexical retrieval for identifiers, fusion when a corpus contains both — and it is decided by what a wrong answer costs.
+Its research agent, built with LangGraph, deliberately used lexical retrieval: BM25 and TF-IDF over project artifacts, merged by reciprocal rank fusion, rather than dense embeddings.
+
+The material decided the choice.
+
+What had to be retrieved exactly were percentages, paths and column names — `0.980 ROC-AUC`, `outputs/model_metrics.json`, `mtd_z_remaining`.
+
+An embedding maps `0.980 ROC-AUC` and a near-identical figure to almost the same point, which is precisely wrong when one digit changes the claim.
+
+The agent retrieved the artifact containing each figure before writing it into a memo, and a `number_audit` module checked every percentage against the retrieved context.
+
+Lexical retrieval was the right layer for that job: the audit needed the exact string to be present, not a plausible paraphrase of it.
+
+The general rule is narrow — dense retrieval for meaning, lexical retrieval for identifiers, fusion when a corpus contains both — and it is decided by what a wrong answer costs.
 
 ## What should you measure before choosing an index?
 
@@ -70,6 +138,10 @@ The agent retrieved the artifact containing each figure before writing it into a
 7. What does reindexing cost when the corpus changes? Rebuild and versioning costs usually dominate query cost.
 
 An index tuned against a bad embedding is an efficient way to return the wrong document quickly. The order that works: fix the evaluation set and the embedding, decide whether retrieval must be lexical or hybrid, then choose the index that hits your recall and latency numbers at a memory cost you can afford.
+
+<KeyPoint>
+ANN indexes trade memory for recall, while filters and lexical retrieval shape what a RAG system finds.
+</KeyPoint>
 
 ## References & Further Reading
 

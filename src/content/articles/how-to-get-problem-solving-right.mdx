@@ -8,47 +8,147 @@ tags:
   - Evaluation
 ---
 
-Problem solving goes wrong less often at the solution stage than at the boundary stage. Draw the boundary around the wrong layer and a careful investigation proves the wrong thing with impressive rigour. The method here is deliberately small: state the observable, decide which layer can produce it, test there, then change only what the test implicated. Three diagnoses from this project illustrate it. None is a consulting story or a client outcome; each is a decision recorded in this codebase or in the author's own study.
+<Lead>
+Three diagnoses from my work started at different layers: a TLS failure, a missing HTML list and a model that lost to its baseline. In each case, the system boundary decided what evidence could answer the question.
+</Lead>
+
+## In short
+
+Three diagnoses from my work, a TLS failure, a missing HTML list and a losing model, show how the chosen system boundary shapes the remedy.
+
+{/* note-style:batch90 */}
+
+Problem solving goes wrong less often at the solution stage than at the boundary stage.
+
+Draw the boundary around the wrong layer and a careful investigation proves the wrong thing with impressive rigour.
+
+The method here is deliberately small: state the observable, decide which layer can produce it, test there, then change only what the test implicated.
+
+Three diagnoses from this project illustrate it.
+
+None is a consulting story or a client outcome; each is a decision recorded in this codebase or in the author's own study.
 
 ## What does it mean to define the system boundary?
 
 A boundary is the set of layers you treat as inside the problem: DNS, transport, HTTP, the first HTML response, the rendered DOM, or the definition of the metric itself. Draw it around the symptom's owner rather than your team's habits. If a layer cannot produce the observation in front of you, that layer is outside the problem.
 
-Most advice starts by generating solutions, which is premature when the boundary is wrong. A team told to fix a failing page will reach for the files it knows — a stylesheet, a redirect rule, a model hyperparameter — because those are the things it can edit. That is a statement about the team, not about the failure. Making the boundary explicit turns an instinct into a claim you can test: "the symptom is produced at layer X, because the observation at layer Y has property Z." A claim with that shape can be wrong, and being able to be wrong is what separates a diagnosis from a story that explains everything after the fact.
+Most advice starts by generating solutions, which is premature when the boundary is wrong.
 
-The boundary is not the org chart. It is chosen for each problem from the evidence, and it can be cheaper to redraw early than to defend late. Before proposing any fix, write one sentence naming the layer you believe owns the symptom and the observation that puts it there. If you cannot write that sentence, you do not yet have a problem defined — you have a request for a fix.
+A team told to fix a failing page will reach for the files it knows — a stylesheet, a redirect rule, a model hyperparameter — because those are the things it can edit.
+
+That is a statement about the team, not about the failure.
+
+Making the boundary explicit turns an instinct into a claim you can test: "the symptom is produced at layer X, because the observation at layer Y has property Z." A claim with that shape can be wrong, and being able to be wrong is what separates a diagnosis from a story that explains everything after the fact.
+
+The boundary is not the org chart.
+
+It is chosen for each problem from the evidence, and it can be cheaper to redraw early than to defend late.
+
+Before proposing any fix, write one sentence naming the layer you believe owns the symptom and the observation that puts it there.
+
+If you cannot write that sentence, you do not yet have a problem defined — you have a request for a fix.
 
 ## How did the www failure show why layer order matters?
 
 On 22 November 2026, a TLS request to www.novandri.com ended with curl error 60 and no HTTP status line. DNS resolved and the certificate was valid for the apex, but its SAN omitted www. The fix was a certificate reissue first and a 308 redirect second, because a redirect cannot rescue a handshake that never completed.
 
-The captured command was `curl -I https://www.novandri.com/`, and it returned `curl: (60) SSL: no alternative certificate subject name matches target host name 'www.novandri.com'`. There is no status line in that output, which is the whole point. `dig +short www.novandri.com A` returned addresses at the same moment, so name resolution was healthy. The certificate carried CN=novandri.com with a single SAN entry, DNS:novandri.com, from Let's Encrypt YR2 and valid 13 November 2026 to 11 February 2027. Issuer and validity were fine; only the name list was wrong. The failure sat between resolution and HTTP. That placement is the boundary.
+The captured command was `curl -I https://www.novandri.com/`, and it returned `curl: (60) SSL: no alternative certificate subject name matches target host name 'www.novandri.com'`.
 
-Diagnosing this as a redirect problem would have sent an engineer to a rewrite rule that the request never reached. A redirect is an HTTP response, and HTTP begins only after the TLS handshake succeeds. The cause was platform configuration: www had never been added to the Vercel project. Adding it caused a certificate with DNS:www.novandri.com in its SAN to be issued, and a repeat request returned HTTP/2 200. Only after that did a middleware rule redirect www to the apex with 308. The order of those changes is the decision, not an implementation detail. The full capture is in [HTTPS, TLS, and SEO: Diagnose Certificates and Redirects With a Real Failure](/articles/https-tls-and-seo-diagnose-certificates-and-redirects).
+There is no status line in that output, which is the whole point.
+
+`dig +short www.novandri.com A` returned addresses at the same moment, so name resolution was healthy.
+
+The certificate carried CN=novandri.com with a single SAN entry, DNS:novandri.com, from Let's Encrypt YR2 and valid 13 November 2026 to 11 February 2027.
+
+Issuer and validity were fine; only the name list was wrong.
+
+The failure sat between resolution and HTTP.
+
+That placement is the boundary.
+
+Diagnosing this as a redirect problem would have sent an engineer to a rewrite rule that the request never reached.
+
+A redirect is an HTTP response, and HTTP begins only after the TLS handshake succeeds.
+
+The cause was platform configuration: www had never been added to the Vercel project.
+
+Adding it caused a certificate with DNS:www.novandri.com in its SAN to be issued, and a repeat request returned HTTP/2 200.
+
+Only after that did a middleware rule redirect www to the apex with 308.
+
+The order of those changes is the decision, not an implementation detail.
+
+The full capture is in [HTTPS, TLS, and SEO: Diagnose Certificates and Redirects With a Real Failure](/articles/https-tls-and-seo-diagnose-certificates-and-redirects).
 
 ## How did checking initial HTML beat assuming a rendering bug?
 
 The old articles index called connection() and applied a Fisher-Yates shuffle on every request. Its first HTML response carried the fallback string "Arranging articles…" instead of article links, and the Blog JSON-LD arrived later. The problem was in the response bytes, not in browser rendering, so the fix was a stable static list.
 
-The tempting boundary was the browser: a list that appears late looks like client-side hydration doing its work after paint. That theory was never tested, because a cheaper observation settled it first. The fallback text was present in the initial HTML where the links should have been, and the article URLs were not. Google parses the first response for links before rendering, so a crawler reading that response found no article links and no Blog structured data. The symptom lived in the bytes served at first response, which put the fix at build time rather than in the rendering layer.
+The tempting boundary was the browser: a list that appears late looks like client-side hydration doing its work after paint.
 
-Replacing the per-request shuffle with a stable list removed the fallback string and put the links and structured data in the raw document. It also removed request-time work, but that was not the reason for the change. The reason was that the layer named by the evidence was the first response, and that is where the change was made. Checking the earliest cheap artifact before buying an expensive theory is the reusable move here; the source-versus-rendered distinction is unpacked in [Raw HTML vs Rendered DOM: What Can a Crawler Read?](/articles/raw-html-vs-rendered-dom-what-can-a-crawler-read).
+That theory was never tested, because a cheaper observation settled it first.
+
+The fallback text was present in the initial HTML where the links should have been, and the article URLs were not.
+
+Google parses the first response for links before rendering, so a crawler reading that response found no article links and no Blog structured data.
+
+The symptom lived in the bytes served at first response, which put the fix at build time rather than in the rendering layer.
+
+Replacing the per-request shuffle with a stable list removed the fallback string and put the links and structured data in the raw document.
+
+It also removed request-time work, but that was not the reason for the change.
+
+The reason was that the layer named by the evidence was the first response, and that is where the change was made.
+
+Checking the earliest cheap artifact before buying an expensive theory is the reusable move here; the source-versus-rendered distinction is unpacked in [Raw HTML vs Rendered DOM: What Can a Crawler Read?](/articles/raw-html-vs-rendered-dom-what-can-a-crawler-read).
 
 ## How did the Bitcoin study change the question instead of the model?
 
 The first Bitcoin direction model scored 55.7% accuracy against an "always GREEN" baseline of 57.1%, with 0.392 ROC-AUC over 133 out-of-sample months. The tempting boundary was the algorithm. The useful boundary was the question: when is the prediction made, and what information is admitted at that moment?
 
-The study is the author's own, and the numbers are reported here as recorded in the project's study files, not as results for any client. Read alone, 55.7% looks like a model to improve. Read with the baseline and the ranking metric, it says the model carried no signal and ranked the classes worse than chance. The response was to formalise information sets — from the previous month-end close through day 27 of the target month — and ask what each accuracy figure actually meant. Accuracy at month start is a forecast. Accuracy partway through the month is the probability of GREEN given the move so far. Accuracy at month end is a description of the outcome, not a prediction of it.
+The study is the author's own, and the numbers are reported here as recorded in the project's study files, not as results for any client.
 
-That change of question produced a sharper result. At the later information set, a 92.5% model lost to a zero-parameter rule at 94.0%, all model-versus-rule comparisons carried Holm-adjusted p-values of 1.0, and a frozen twelve-month holdout gave 91.7% with an edge of 0.0. The decision was to change the question and refuse any claim of tradability, not to tune the model into a better architecture. The line of reasoning is recorded in [The Difference Between Knowing a Tool and Understanding a System](/articles/the-difference-between-knowing-a-tool-and-understanding-a-system).
+Read alone, 55.7% looks like a model to improve.
+
+Read with the baseline and the ranking metric, it says the model carried no signal and ranked the classes worse than chance.
+
+The response was to formalise information sets — from the previous month-end close through day 27 of the target month — and ask what each accuracy figure actually meant.
+
+Accuracy at month start is a forecast.
+
+Accuracy partway through the month is the probability of GREEN given the move so far.
+
+Accuracy at month end is a description of the outcome, not a prediction of it.
+
+That change of question produced a sharper result.
+
+At the later information set, a 92.5% model lost to a zero-parameter rule at 94.0%, all model-versus-rule comparisons carried Holm-adjusted p-values of 1.0, and a frozen twelve-month holdout gave 91.7% with an edge of 0.0.
+
+The decision was to change the question and refuse any claim of tradability, not to tune the model into a better architecture.
+
+The line of reasoning is recorded in [The Difference Between Knowing a Tool and Understanding a System](/articles/the-difference-between-knowing-a-tool-and-understanding-a-system).
 
 ## What stops a plausible diagnosis from being mistaken for the answer?
 
 A diagnosis stays plausible until the layer that could falsify it is tested. Keep observations separate from interpretations, name what would change your mind, and reject any fix that cannot be checked where the symptom appeared. A bias to action is fine for cheap, reversible choices; it is costly when the wrong layer means a deploy that does nothing.
 
-The three cases share one discipline rather than one topic. In each, the earliest artifact that could contain the symptom was checked before a more elaborate explanation was adopted: the curl error before the redirect rule, the first HTML response before the hydration theory, the stated question before the model architecture. None required unusual tooling. Each required resisting the fix that was closest to hand and asking which layer the evidence actually pointed at.
+The three cases share one discipline rather than one topic.
 
-A reasonable counterargument is that waiting for a clean observation can be slower than acting. That is true when the decision is cheap and reversible — a copy change, a flag flip — and the cost of being wrong is a quick rollback. It is not true when the remedy touches certificates, rendering architecture, or the definition of what a result means. There, a wrong boundary produces a confident, well-executed fix aimed at nothing. Recording the reversal condition alongside the decision is what keeps that from being rediscovered the hard way; the written form is covered in [Decision Memos That Survive Review](/articles/decision-memos-that-survive-review).
+In each, the earliest artifact that could contain the symptom was checked before a more elaborate explanation was adopted: the curl error before the redirect rule, the first HTML response before the hydration theory, the stated question before the model architecture.
+
+None required unusual tooling.
+
+Each required resisting the fix that was closest to hand and asking which layer the evidence actually pointed at.
+
+A reasonable counterargument is that waiting for a clean observation can be slower than acting.
+
+That is true when the decision is cheap and reversible — a copy change, a flag flip — and the cost of being wrong is a quick rollback.
+
+It is not true when the remedy touches certificates, rendering architecture, or the definition of what a result means.
+
+There, a wrong boundary produces a confident, well-executed fix aimed at nothing.
+
+Recording the reversal condition alongside the decision is what keeps that from being rediscovered the hard way; the written form is covered in [Decision Memos That Survive Review](/articles/decision-memos-that-survive-review).
 
 ## What does the reusable checklist look like?
 
@@ -62,7 +162,15 @@ The checklist is a sequence, not a slogan: write the observable, list the layers
 6. **Verify at the same layer.** Confirm the new certificate, the new first HTML, or the new question with the same instrument that found the problem.
 7. **Record the decision and its reversal condition.** Note what would change your mind, so the next reader can reopen the choice with evidence instead of relitigating it from memory.
 
-The checklist does not guarantee a good outcome, and it cannot create information that was never collected. What it does is make the boundary a decision rather than an assumption. When the boundary is explicit, a wrong answer becomes a cheap correction instead of an expensive one that everyone is reluctant to revisit.
+The checklist does not guarantee a good outcome, and it cannot create information that was never collected.
+
+What it does is make the boundary a decision rather than an assumption.
+
+When the boundary is explicit, a wrong answer becomes a cheap correction instead of an expensive one that everyone is reluctant to revisit.
+
+<KeyPoint>
+Set the system boundary first, then choose evidence and a remedy for that layer.
+</KeyPoint>
 
 ## References & Further Reading
 

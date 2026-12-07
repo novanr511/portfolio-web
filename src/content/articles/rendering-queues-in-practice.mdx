@@ -9,35 +9,95 @@ tags:
   - Crawlability
 ---
 
+<Lead>
+The site’s historical `llms-full.txt` route assembled roughly 1.28 million words, about 7 MB, on every request and had no Cache-Control header. Moving that assembly to build time changed where the work happens, though the article reports no before-and-after speed measurement.
+</Lead>
+
+## In short
+
+A rendering queue can absorb bursts, but it cannot add capacity, guarantee fresh or correct output, or help a static site with no request-time renderer. The article recommends measuring arrival and service rates, queue depth, oldest-job age, and cache hits, while clearly separating hypothetical arithmetic from local evidence.
+
+{/* note-style:batch360 */}
+
 A static site has no request-time rendering queue at all, so the first question is whether there is a queue to tune.
 
-Queueing discussions often open with numbers that feel authoritative: arrival rates, service rates, utilisation curves. The honest version starts with a duller question — does the system in front of you have a queue at all? This site does not. It is static: pages are rendered at build time and served as files, with no request-time rendering queue and no renderer pool waiting on work. What it does have is a first-hand scheduling decision, moving llms-full.txt assembly off the request path, that makes a bounded analogy. This article keeps that boundary visible and labels every figure as source-reported, a documented decision, or ASSUMED.
+Queueing discussions often open with numbers that feel authoritative: arrival rates, service rates, utilisation curves.
+
+The honest version starts with a duller question — does the system in front of you have a queue at all?
+
+This site does not.
+
+It is static: pages are rendered at build time and served as files, with no request-time rendering queue and no renderer pool waiting on work.
+
+What it does have is a first-hand scheduling decision, moving llms-full.txt assembly off the request path, that makes a bounded analogy.
+
+This article keeps that boundary visible and labels every figure as source-reported, a documented decision, or ASSUMED.
 
 ## What is a rendering queue, and does this site have one?
 
 A rendering queue is a buffer that accepts rendering jobs from producers and holds them until a renderer is free, decoupling arrival from completion. This site has no such queue: it is static, rendered at build time. The queue here is a reasoning frame for a real scheduling decision, not a component you can point to in the repository.
 
-The producer-consumer model is a source-reported definition, set out in the [message queue concept](https://en.wikipedia.org/wiki/Message_queue): producers place messages into a queue and consumers retrieve them, so the two sides need not run at the same speed. Map that onto a rendering pipeline and the request handler becomes the producer, the renderer the consumer. A [content delivery layer](https://web.dev/articles/rendering-on-the-web) may sit downstream, caching finished output near the user. Neither source describes this site's behaviour; they supply the vocabulary for a decision the site actually made.
+The producer-consumer model is a source-reported definition, set out in the [message queue concept](https://en.wikipedia.org/wiki/Message_queue): producers place messages into a queue and consumers retrieve them, so the two sides need not run at the same speed.
+
+Map that onto a rendering pipeline and the request handler becomes the producer, the renderer the consumer.
+
+A [content delivery layer](https://web.dev/articles/rendering-on-the-web) may sit downstream, caching finished output near the user.
+
+Neither source describes this site's behaviour; they supply the vocabulary for a decision the site actually made.
 
 ## What does putting a buffer in front of a renderer buy you?
 
 A buffer absorbs bursts: the queue grows while renderers work at a steady rate and shrinks when demand falls. That hides timing differences between arrival and completion, which is its whole value. It also converts an overload problem into a waiting problem, because a job sitting in the queue is a job not yet rendered.
 
-Ordering and delivery rules come with the buffer. A queue may be first-in-first-out or priority ordered, and delivery may be at-most-once or at-least-once. For a price page, a stale queued job can be worse than no job, so teams attach a version and drop superseded work rather than render everything that arrives. Cache effectiveness is the other lever: a low hit rate sends more unique work toward the renderer, which means watching only queue depth misses the upstream cause. The general tradeoff between serving work early and serving it near the user is what the rendering-on-the-web overview describes, and it applies to where you place the buffer, not just whether you have one.
+Ordering and delivery rules come with the buffer.
+
+A queue may be first-in-first-out or priority ordered, and delivery may be at-most-once or at-least-once.
+
+For a price page, a stale queued job can be worse than no job, so teams attach a version and drop superseded work rather than render everything that arrives.
+
+Cache effectiveness is the other lever: a low hit rate sends more unique work toward the renderer, which means watching only queue depth misses the upstream cause.
+
+The general tradeoff between serving work early and serving it near the user is what the rendering-on-the-web overview describes, and it applies to where you place the buffer, not just whether you have one.
 
 ## What should I measure before I add capacity?
 
 Measure arrival rate, service rate, queue depth and the age of the oldest job, then the cache hit rate that sets how much unique work reaches the renderer. Depth is a stock; arrival minus service is the flow that changes it. Without those four signals, a growing queue is impossible to interpret.
 
-Two failure modes hide from a jobs-completed counter. A silent backlog has producers accepting work, consumers finishing work and nothing erroring, while the oldest job ages past a user's patience. Retry amplification has a failed renderer requeueing expensive work so the same job runs again and deepens the backlog. Both need an age signal and an idempotency rule, not a throughput chart. The arithmetic is stubborn: if arrival rate exceeds service rate, depth trends up no matter how the queue is configured. A queue is a shock absorber with a limit, not a capacity plan, and the limit is set by something outside the queue.
+Two failure modes hide from a jobs-completed counter.
 
-Of the four signals, oldest-job age is the one users feel. Depth can look healthy when renderers are fast and jobs are small, while a single expensive job waits at the back; alerting on age catches that case. Depth is still worth recording, because it tells you how much work would be lost if the renderer stopped. Together the two separate a throughput problem from a tail-latency problem, which is the distinction a jobs-completed counter cannot make.
+A silent backlog has producers accepting work, consumers finishing work and nothing erroring, while the oldest job ages past a user's patience.
+
+Retry amplification has a failed renderer requeueing expensive work so the same job runs again and deepens the backlog.
+
+Both need an age signal and an idempotency rule, not a throughput chart.
+
+The arithmetic is stubborn: if arrival rate exceeds service rate, depth trends up no matter how the queue is configured.
+
+A queue is a shock absorber with a limit, not a capacity plan, and the limit is set by something outside the queue.
+
+Of the four signals, oldest-job age is the one users feel.
+
+Depth can look healthy when renderers are fast and jobs are small, while a single expensive job waits at the back; alerting on age catches that case.
+
+Depth is still worth recording, because it tells you how much work would be lost if the renderer stopped.
+
+Together the two separate a throughput problem from a tail-latency problem, which is the distinction a jobs-completed counter cannot make.
 
 ## What did this site actually decide about rendering work?
 
 This site moved llms-full.txt assembly from every request to build time. As recorded in the 22 November 2026 migration note, the historical route assembled roughly 1.28 million words — about 7 MB — per request with no Cache-Control header. The current prerendered route sets s-maxage=86400 and stale-while-revalidate=604800. That is a scheduling decision, not a measured speed-up.
 
-The trade is placement, not magnitude. Per-request assembly pays on every fetch and ties availability to the request path; build-time assembly pays once and accepts staleness until the next build. Article pages follow the same principle through [build-time generation of dynamic routes](https://nextjs.org/docs/app/api-reference/functions/generate-static-params), while the full-content route is prerendered under the site's cache configuration. The header directives have precise semantics documented by [MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control): shared caches may reuse a copy for a bounded period, and a stale copy may be served briefly while a fresh one is fetched. No traffic result was measured before or after. The structural facts are checkable in the repository; the claim ends there.
+The trade is placement, not magnitude.
+
+Per-request assembly pays on every fetch and ties availability to the request path; build-time assembly pays once and accepts staleness until the next build.
+
+Article pages follow the same principle through [build-time generation of dynamic routes](https://nextjs.org/docs/app/api-reference/functions/generate-static-params), while the full-content route is prerendered under the site's cache configuration.
+
+The header directives have precise semantics documented by [MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control): shared caches may reuse a copy for a bounded period, and a stale copy may be served briefly while a fresh one is fetched.
+
+No traffic result was measured before or after.
+
+The structural facts are checkable in the repository; the claim ends there.
 
 ## What does a worked example with ASSUMED numbers look like?
 
@@ -52,13 +112,31 @@ Here is a hypothetical queue, with every figure ASSUMED, not measured. Arrivals 
 | Backlog after 10 minutes | DERIVED | 200 jobs |
 | Time the oldest queued job has waited | DERIVED | about 1.7 minutes (200 ÷ 120 arrivals/min) |
 
-The derived growth follows from the two assumed rates; it is not a forecast. After ten minutes the backlog is 200 jobs, and at 120 arrivals a minute the oldest queued job has waited roughly 1.7 minutes. At the assumed cache hit rate, seven of every ten requests are served from the edge cache and only three reach the renderer, which is why hit rate belongs in the same table as depth. A real decision would replace each ASSUMED row with an instrumented value, then recompute. Until then the table is a what-if with transparent inputs, which is more useful than a confident-looking number whose origins nobody can reconstruct.
+The derived growth follows from the two assumed rates; it is not a forecast.
+
+After ten minutes the backlog is 200 jobs, and at 120 arrivals a minute the oldest queued job has waited roughly 1.7 minutes.
+
+At the assumed cache hit rate, seven of every ten requests are served from the edge cache and only three reach the renderer, which is why hit rate belongs in the same table as depth.
+
+A real decision would replace each ASSUMED row with an instrumented value, then recompute.
+
+Until then the table is a what-if with transparent inputs, which is more useful than a confident-looking number whose origins nobody can reconstruct.
 
 ## Where does the queue analogy stop being useful?
 
 A queue cannot create capacity: if arrivals stay above service rate, depth and delay grow without bound, and no tuning changes that arithmetic. It also cannot validate output correctness. On this site there is no queue at all, so the analogy is a way to ask where work happens, not a description of a running system.
 
-Correctness sits outside the buffer's contract. A queue orders and holds work; it does not check the rendered result, the cache key or whether the edge holds the newest content. Those belong to the renderer and the cache policy, and they need separate review. Stale work compounds this: a job that waits may render data already outdated when it finally runs, so the output is complete but wrong. The honest limit is that queue signals tell you about flow and age, never about accuracy. Since this site renders once at build time, there is no live queue to monitor; the equivalent question is whether the built artifact contains the bytes a reader needs in the first response.
+Correctness sits outside the buffer's contract.
+
+A queue orders and holds work; it does not check the rendered result, the cache key or whether the edge holds the newest content.
+
+Those belong to the renderer and the cache policy, and they need separate review.
+
+Stale work compounds this: a job that waits may render data already outdated when it finally runs, so the output is complete but wrong.
+
+The honest limit is that queue signals tell you about flow and age, never about accuracy.
+
+Since this site renders once at build time, there is no live queue to monitor; the equivalent question is whether the built artifact contains the bytes a reader needs in the first response.
 
 ## How do I decide honestly with the evidence available?
 
@@ -74,7 +152,19 @@ A short test keeps the labels attached:
 6. Check the cache hit rate, since it sets how much unique work arrives.
 7. Record the trigger that would add capacity or change a policy.
 
-On this site the first two steps collapse, because there is no request-time producer to name — the work moved to the build. That is why the [build-time full-content decision](/articles/ai-search-costs-explained) and the [article index's move from a per-request shuffle to a stable list](/articles/javascript-seo-ssr-csr-ssg-isr) are the concrete cases: both changed where work happens, and neither produced a measured performance claim. The [cache header tradeoff](/articles/cache-control-headers-costs-explained) explains the staleness price of the first one. A queue is useful because it hides timing differences; that same property hides problems. Turning hidden state into named signals with owners is what lets a reviewer challenge a decision without rebuilding the pipeline from scratch.
+On this site the first two steps collapse, because there is no request-time producer to name — the work moved to the build.
+
+That is why the [build-time full-content decision](/articles/ai-search-costs-explained) and the [article index's move from a per-request shuffle to a stable list](/articles/javascript-seo-ssr-csr-ssg-isr) are the concrete cases: both changed where work happens, and neither produced a measured performance claim.
+
+The [cache header tradeoff](/articles/cache-control-headers-costs-explained) explains the staleness price of the first one.
+
+A queue is useful because it hides timing differences; that same property hides problems.
+
+Turning hidden state into named signals with owners is what lets a reviewer challenge a decision without rebuilding the pipeline from scratch.
+
+<KeyPoint>
+Before tuning a queue, verify one exists and measure the age of its oldest job alongside its depth.
+</KeyPoint>
 
 ## References & Further Reading
 

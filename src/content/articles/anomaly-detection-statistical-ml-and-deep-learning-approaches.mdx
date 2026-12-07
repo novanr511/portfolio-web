@@ -9,8 +9,25 @@ tags:
   - Data Engineering
 ---
 
+<Lead>
+Outlier, novelty and change detection get the same name but need different designs. A statistical method fits one distribution, while isolation-based methods make fewer assumptions.
+</Lead>
+
+## In short
+
+An anomaly exists only against a defined normal, so the baseline and the cost of each error decide the method. Accuracy fails on imbalanced data, and leakage can inflate an anomaly score.
+
+{/* note-style:batch540 */}
+
 An anomaly only exists against a defined normal, so the baseline and the cost of each error matter more than the model name.
-Anomaly detection appears in fraud, monitoring, manufacturing, and security, and it is routinely presented as a model-selection problem. It is more fundamentally a definition problem: an anomaly is an observation that deviates from a model of normal behaviour, so the method you choose encodes what you mean by normal. I have not operated an anomaly-detection deployment, so what follows is a decision method drawn from documented sources, not a production retrospective. A sophisticated model built on a flawed definition will find the wrong things confidently.
+
+Anomaly detection appears in fraud, monitoring, manufacturing, and security, and it is routinely presented as a model-selection problem.
+
+It is more fundamentally a definition problem: an anomaly is an observation that deviates from a model of normal behaviour, so the method you choose encodes what you mean by normal.
+
+I have not operated an anomaly-detection deployment, so what follows is a decision method drawn from documented sources, not a production retrospective.
+
+A sophisticated model built on a flawed definition will find the wrong things confidently.
 
 ## Which anomaly detection approaches fit which data?
 
@@ -20,13 +37,31 @@ The choice follows the definition of normal. Statistical methods fit one distrib
 
 Three different questions get called anomaly detection, and they need different designs. Outlier detection asks which points in a batch deserve investigation. Novelty detection asks whether a new observation comes from the same distribution as a clean training set. Change detection asks whether the generating process has shifted over time.
 
-Outlier detection works on a batch that may itself contain anomalies; the question is which points deserve investigation, and the data is already available. Novelty detection scores a new observation against a training set that must not contain anomalies, or the model will learn them as normal. scikit-learn captures the distinction in its API: `LocalOutlierFactor` "does not support `predict`, `decision_function` and `score_samples` methods by default but only a `fit_predict` method, as this estimator was originally meant to be applied for outlier detection". That detail breaks production code when the wrong variant is used. Change detection is a different statistical question, usually better handled by monitoring the input distribution than by a per-row anomaly score. A fraud team scoring each new transaction is doing novelty detection; a team investigating a batch of historical records is doing outlier detection.
+Outlier detection works on a batch that may itself contain anomalies; the question is which points deserve investigation, and the data is already available.
+
+Novelty detection scores a new observation against a training set that must not contain anomalies, or the model will learn them as normal. scikit-learn captures the distinction in its API: `LocalOutlierFactor` "does not support `predict`, `decision_function` and `score_samples` methods by default but only a `fit_predict` method, as this estimator was originally meant to be applied for outlier detection".
+
+That detail breaks production code when the wrong variant is used.
+
+Change detection is a different statistical question, usually better handled by monitoring the input distribution than by a per-row anomaly score.
+
+A fraud team scoring each new transaction is doing novelty detection; a team investigating a batch of historical records is doing outlier detection.
 
 ## Which method family fits which question?
 
 Statistical methods flag low-probability points under a fitted distribution; distance and density methods flag points far from neighbours; one-class methods learn a boundary around normal data; deep methods learn representations and score reconstruction error. Each encodes a different definition of normal, and none is best without a stated cost.
 
-Statistical methods fit a distribution and flag observations with low probability. They are fast and interpretable, and they fail when the data has multiple modes or heavy tails, because a single distribution cannot describe a population with several distinct regimes. Distance and density methods flag points far from their neighbours or in low-density regions: Isolation Forest isolates observations by random splits and scores how quickly a point is separated, while Local Outlier Factor compares local density to the density of neighbours. These methods make fewer distributional assumptions and are strong general-purpose baselines. scikit-learn's assessment is useful precisely because it is unflattering: Isolation Forest and neighbour-based methods "perform reasonably well on the data sets considered here", while One-Class SVM "is sensitive to outliers" and "requires fine-tuning of its hyperparameter nu to handle outliers and prevent overfitting". The lesson is not that the method is useless but that a sophisticated model with a sensitive parameter can underperform a simpler one. Deep methods handle high-dimensional data such as images and sequences at the cost of training data, compute, and interpretability; an autoencoder that reconstructs an anomalous input poorly gives a score, not an explanation, which matters when a human must act on the alert.
+Statistical methods fit a distribution and flag observations with low probability.
+
+They are fast and interpretable, and they fail when the data has multiple modes or heavy tails, because a single distribution cannot describe a population with several distinct regimes.
+
+Distance and density methods flag points far from their neighbours or in low-density regions: Isolation Forest isolates observations by random splits and scores how quickly a point is separated, while Local Outlier Factor compares local density to the density of neighbours.
+
+These methods make fewer distributional assumptions and are strong general-purpose baselines. scikit-learn's assessment is useful precisely because it is unflattering: Isolation Forest and neighbour-based methods "perform reasonably well on the data sets considered here", while One-Class SVM "is sensitive to outliers" and "requires fine-tuning of its hyperparameter nu to handle outliers and prevent overfitting".
+
+The lesson is not that the method is useless but that a sophisticated model with a sensitive parameter can underperform a simpler one.
+
+Deep methods handle high-dimensional data such as images and sequences at the cost of training data, compute, and interpretability; an autoencoder that reconstructs an anomalous input poorly gives a score, not an explanation, which matters when a human must act on the alert.
 
 ## When is deep learning anomaly detection worth the cost?
 
@@ -36,21 +71,55 @@ Deep methods earn their cost when the data is high-dimensional, such as images o
 
 Anomaly datasets are extremely imbalanced, which makes accuracy almost meaningless. ASSUMED: anomalies are 0.1% of a dataset. DERIVED: a model that never flags anything is 99.9% accurate and completely useless. Precision and recall on the anomalous class, the false-positive rate at the operating threshold, and the cost of each error type are the measures that matter.
 
-A system that generates many false positives trains its human reviewers to ignore alerts, which destroys its value even when recall is high. Precision, recall, and the false-positive rate should be reported at the threshold that will actually be used, not at a convenient default. The two error types need different prices: a missed incident and a wasted investigation are not the same cost, and a generic score does not trade one against the other. That is why a model that wins on a leaderboard metric can be the wrong system at the operating point. No alert rate, reviewer behaviour, or production outcome is measured here; the point is about how to decide, not about a result obtained.
+A system that generates many false positives trains its human reviewers to ignore alerts, which destroys its value even when recall is high.
+
+Precision, recall, and the false-positive rate should be reported at the threshold that will actually be used, not at a convenient default.
+
+The two error types need different prices: a missed incident and a wasted investigation are not the same cost, and a generic score does not trade one against the other.
+
+That is why a model that wins on a leaderboard metric can be the wrong system at the operating point.
+
+No alert rate, reviewer behaviour, or production outcome is measured here; the point is about how to decide, not about a result obtained.
 
 ## How does leakage distort an anomaly score?
 
 Leakage means using information that would not be available at prediction time when building the model. In anomaly detection it usually means fitting the normal-behaviour model on data that already contains the anomalies being sought, or tuning the threshold on the data used to report performance. Split before preprocessing and use pipelines.
 
-scikit-learn's guidance states that "data leakage occurs when information that would not be available at prediction time is used when building the model". For anomaly detection this is easy to do by accident, because a fitted scaler or a threshold chosen on the full dataset has already seen the range of the anomalies. The prescription is to split before preprocessing and to use pipelines so the correct transform is applied to the correct subset. For time-ordered data, the split must respect chronology: `TimeSeriesSplit` builds expanding folds, and its `gap` parameter handles the case where labels arrive late. A random split lets the model learn from the future, which in monitoring is the same as knowing the incident happened. These are documented properties of the tools, not results from a deployment I have run.
+scikit-learn's guidance states that "data leakage occurs when information that would not be available at prediction time is used when building the model".
+
+For anomaly detection this is easy to do by accident, because a fitted scaler or a threshold chosen on the full dataset has already seen the range of the anomalies.
+
+The prescription is to split before preprocessing and to use pipelines so the correct transform is applied to the correct subset.
+
+For time-ordered data, the split must respect chronology: `TimeSeriesSplit` builds expanding folds, and its `gap` parameter handles the case where labels arrive late.
+
+A random split lets the model learn from the future, which in monitoring is the same as knowing the incident happened.
+
+These are documented properties of the tools, not results from a deployment I have run.
 
 ## What does a threshold choice actually cost?
 
 A threshold is a business decision, not a metric optimum. ASSUMED: 10,000 events a day with 20 genuine incidents; a threshold flags 100 events and catches 15, so precision is 15% and recall is 75%, leaving 85 investigations as noise. DERIVED: the operating point follows from the cost ratio, not from a generic score.
 
-Other points on the same ASSUMED curve can be derived. Lowering the threshold to flag 500 events might catch 19 incidents: ASSUMED recall of 95% with DERIVED precision under 4%. Raising it to flag 20 events might catch 8 at 40% precision, leaving 12 undetected; those are DERIVED from the ASSUMED catch counts, not observations. Unless investigation is nearly free, the higher recall is a worse operating point, because 500 flags mean 481 false leads a day. The right threshold is a business decision: the cost of a missed incident versus the cost of an investigation. Writing those two numbers down before tuning the model is what makes the choice defensible, and it usually reveals that the best model by a generic metric is not the best system at the operating point.
+Other points on the same ASSUMED curve can be derived.
 
-The human factor matters as much as the arithmetic. A system with 15% precision generates 85 false alerts a day, and analysts will learn to dismiss them. An alert that is ignored has zero value, so a threshold that keeps reviewers engaged can be better than one that maximises recall. These figures are arithmetic on invented inputs and demonstrate the trade-off only; no monitoring system was scored to produce them.
+Lowering the threshold to flag 500 events might catch 19 incidents: ASSUMED recall of 95% with DERIVED precision under 4%.
+
+Raising it to flag 20 events might catch 8 at 40% precision, leaving 12 undetected; those are DERIVED from the ASSUMED catch counts, not observations.
+
+Unless investigation is nearly free, the higher recall is a worse operating point, because 500 flags mean 481 false leads a day.
+
+The right threshold is a business decision: the cost of a missed incident versus the cost of an investigation.
+
+Writing those two numbers down before tuning the model is what makes the choice defensible, and it usually reveals that the best model by a generic metric is not the best system at the operating point.
+
+The human factor matters as much as the arithmetic.
+
+A system with 15% precision generates 85 false alerts a day, and analysts will learn to dismiss them.
+
+An alert that is ignored has zero value, so a threshold that keeps reviewers engaged can be better than one that maximises recall.
+
+These figures are arithmetic on invented inputs and demonstrate the trade-off only; no monitoring system was scored to produce them.
 
 ## Which sequence can an engineer run?
 
@@ -70,7 +139,21 @@ For the pipeline discipline this depends on, see [MLOps: From Experiment to Prod
 
 The cost-ratio framing assumes each error type can be priced as a stable number, which is exactly what breaks in fast-moving settings. I have not operated an anomaly-detection deployment. The first-hand artifact I can point to is the BTC study, where a 92.5% model lost to a zero-parameter rule at 94.0% with Holm-adjusted p = 1.0 and no tradability claim.
 
-scikit-learn's own documentation is hedged: Isolation Forest and neighbour-based methods "perform reasonably well on the data sets considered here," and One-Class SVM is "sensitive to outliers" — phrasing that signals dataset-specific results, not universal ones. Hidden Technical Debt argues that production ML fails for organisational reasons, suggesting that the obstacle is glue code and monitoring rather than a cleaner definition. The conclusion that a baseline usually wins may understate cases where the definition itself must be learned from data. The BTC study is a classification study, not an anomaly detector, and its negative result is cited only as a standard for what a number may claim: a trivial rule that wins on the same data is not a deployable edge, and no transaction costs were evaluated there. No alert rate, reviewer behaviour, or production outcome was measured here; that limit belongs to the evidence base, not to a gap that an invented number should fill. The decision the reader can make honestly is to define normal explicitly, measure a baseline against it, and refuse to call a threshold optimal until the two error costs have been written down.
+scikit-learn's own documentation is hedged: Isolation Forest and neighbour-based methods "perform reasonably well on the data sets considered here," and One-Class SVM is "sensitive to outliers" — phrasing that signals dataset-specific results, not universal ones.
+
+Hidden Technical Debt argues that production ML fails for organisational reasons, suggesting that the obstacle is glue code and monitoring rather than a cleaner definition.
+
+The conclusion that a baseline usually wins may understate cases where the definition itself must be learned from data.
+
+The BTC study is a classification study, not an anomaly detector, and its negative result is cited only as a standard for what a number may claim: a trivial rule that wins on the same data is not a deployable edge, and no transaction costs were evaluated there.
+
+No alert rate, reviewer behaviour, or production outcome was measured here; that limit belongs to the evidence base, not to a gap that an invented number should fill.
+
+The decision the reader can make honestly is to define normal explicitly, measure a baseline against it, and refuse to call a threshold optimal until the two error costs have been written down.
+
+<KeyPoint>
+Define normal and the cost of a false alarm before choosing a detector.
+</KeyPoint>
 
 ## References & Further Reading
 

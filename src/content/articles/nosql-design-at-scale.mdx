@@ -8,33 +8,83 @@ tags:
   - Evaluation
 ---
 
+<Lead>
+A document store adopted to escape a slow relational query can move the cost into writes, duplication or operations. The author operates no production NoSQL database.
+</Lead>
+
+## In short
+
+Design starts from the queries an application must serve, at what consistency and under which node failures. A general join path will not rescue an unstated access pattern.
+
+{/* note-style:batch660 */}
+
 A NoSQL design starts from the queries the application must serve, not from an abstract entity model.
 
-A team often adopts a document store after a relational query becomes slow, then finds the cost moved into writes, duplication, or operational complexity instead of disappearing. The design question is which queries must be served, at what consistency, and what happens when nodes cannot talk. I do not operate a production NoSQL database and measured none of the figures below; the mechanisms are source-reported from the documentation cited here, and every number is ASSUMED for illustration.
+A team often adopts a document store after a relational query becomes slow, then finds the cost moved into writes, duplication, or operational complexity instead of disappearing.
+
+The design question is which queries must be served, at what consistency, and what happens when nodes cannot talk.
+
+I do not operate a production NoSQL database and measured none of the figures below; the mechanisms are source-reported from the documentation cited here, and every number is ASSUMED for illustration.
 
 ## Why start from access patterns instead of a schema?
 
 Start from the queries the application runs, not from an abstract entity model. Non-relational stores lack a general join path that rescues an unclear design, so an unstated query becomes a slow scan. The reference documentation is explicit: structure the model around how the application reads data.
 
-Wikipedia's [NoSQL entry](https://en.wikipedia.org/wiki/NoSQL) lists low-level query languages, the inability to perform ad hoc joins, and the absence of standard interfaces as barriers to adoption. It also notes that queries on non-indexed fields commonly trigger full-table or collection scans. MongoDB's [data model design guide](https://www.mongodb.com/docs/manual/core/data-model-design/) states the design rule more directly: data accessed together should be stored together, and the model should be built around application access patterns. A flexible schema makes fields easy to add; it does not make an unexamined query cheap. For the relational side of the same problem, see [Database Indexes and Query Plans](/articles/database-indexes-and-query-plans), which separates a declared structure from the access path that actually serves a read.
+Wikipedia's [NoSQL entry](https://en.wikipedia.org/wiki/NoSQL) lists low-level query languages, the inability to perform ad hoc joins, and the absence of standard interfaces as barriers to adoption.
+
+It also notes that queries on non-indexed fields commonly trigger full-table or collection scans.
+
+MongoDB's [data model design guide](https://www.mongodb.com/docs/manual/core/data-model-design/) states the design rule more directly: data accessed together should be stored together, and the model should be built around application access patterns.
+
+A flexible schema makes fields easy to add; it does not make an unexamined query cheap.
+
+For the relational side of the same problem, see [Database Indexes and Query Plans](/articles/database-indexes-and-query-plans), which separates a declared structure from the access path that actually serves a read.
 
 ## How does denormalization actually serve a read?
 
 Denormalization stores a copy of related data with the record that reads it, removing a join from the hot path. The NoSQL reference describes storing foreign values alongside the model — a username with a comment, not just a user id. Reads get cheaper; every write to the copied value must then reach all copies.
 
-The same reference gives the concrete shape: a blog comment can carry the username so the page needs no second lookup, but a name change now has to be made in many places. Its own qualifier matters — this works better when reads are much more common than writes. MongoDB's guide describes embedding as the document-store version of the same trade: store comments inside the post document and a single retrieval returns everything the screen needs. A third option is to accept several queries instead of duplication, which the reference calls common when the number of lookups stays acceptable. None of these is free. They are three ways of paying for the missing join, and the choice depends on the read-to-write ratio you actually have, not on a preference for one model.
+The same reference gives the concrete shape: a blog comment can carry the username so the page needs no second lookup, but a name change now has to be made in many places.
+
+Its own qualifier matters — this works better when reads are much more common than writes.
+
+MongoDB's guide describes embedding as the document-store version of the same trade: store comments inside the post document and a single retrieval returns everything the screen needs.
+
+A third option is to accept several queries instead of duplication, which the reference calls common when the number of lookups stays acceptable.
+
+None of these is free.
+
+They are three ways of paying for the missing join, and the choice depends on the read-to-write ratio you actually have, not on a preference for one model.
 
 ## What does partitioning change, and what does it cost?
 
 Partitioning spreads data across nodes so no single machine holds the whole dataset, but it makes the partition key a lasting design decision. Official DynamoDB guidance asks for uniform activity across partition keys and describes write sharding as the response to concentrated traffic. A key that attracts all writes creates a hotspot that adding nodes does not fix.
 
-AWS's [partition-key design guide](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-design.html) frames the task as determining the access patterns and the read and write units each table and index needs, then designing for uniform activity. The same page explains that throughput belongs to individual partitions and that item size affects how much work one operation consumes — the per-partition numbers it publishes are documented limits, not measurements from any system here. Two costs follow. A query not aligned with the key must touch more than one partition, which is why fan-out gets expensive as the cluster grows. And changing a key later is a data-migration project, not a configuration toggle. Partitioning and replication solve different problems; [Database Replication in Practice](/articles/database-replication-in-practice) covers the consistency mechanics that remain after data is spread out.
+AWS's [partition-key design guide](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-design.html) frames the task as determining the access patterns and the read and write units each table and index needs, then designing for uniform activity.
+
+The same page explains that throughput belongs to individual partitions and that item size affects how much work one operation consumes — the per-partition numbers it publishes are documented limits, not measurements from any system here.
+
+Two costs follow.
+
+A query not aligned with the key must touch more than one partition, which is why fan-out gets expensive as the cluster grows.
+
+And changing a key later is a data-migration project, not a configuration toggle.
+
+Partitioning and replication solve different problems; [Database Replication in Practice](/articles/database-replication-in-practice) covers the consistency mechanics that remain after data is spread out.
 
 ## What does the CAP theorem actually constrain?
 
 CAP says that when a network partition occurs, a distributed store must choose between consistency and availability: reject some requests, or answer with data that may be stale. It is not a three-way menu and does not rank products. The trade-off is conditional on a partition; without one, both properties can hold.
 
-The [CAP theorem entry](https://en.wikipedia.org/wiki/CAP_theorem) defines consistency as every read receiving the most recent write or an error, and availability as every request to a non-failing node receiving a response — neither definition matches its everyday usage, and the first is not ACID consistency. The entry records that Brewer later called the "two out of three" framing misleading, because the choice is forced only during a partition; it also notes that most modern distributed databases expose configuration options for both properties. It reports that MongoDB and Redis resolve partitions by keeping consistency and giving up availability, while CouchDB, Cassandra, and ScyllaDB sit on the availability side, and that no NoSQL database is normally classified as CA. That is a source-reported complication of the marketing version, not a result from this site. PACELC extends the picture to the latency-versus-consistency trade that exists even when the network is healthy.
+The [CAP theorem entry](https://en.wikipedia.org/wiki/CAP_theorem) defines consistency as every read receiving the most recent write or an error, and availability as every request to a non-failing node receiving a response — neither definition matches its everyday usage, and the first is not ACID consistency.
+
+The entry records that Brewer later called the "two out of three" framing misleading, because the choice is forced only during a partition; it also notes that most modern distributed databases expose configuration options for both properties.
+
+It reports that MongoDB and Redis resolve partitions by keeping consistency and giving up availability, while CouchDB, Cassandra, and ScyllaDB sit on the availability side, and that no NoSQL database is normally classified as CA.
+
+That is a source-reported complication of the marketing version, not a result from this site.
+
+PACELC extends the picture to the latency-versus-consistency trade that exists even when the network is healthy.
 
 ## What does a worked catalogue design show?
 
@@ -52,7 +102,15 @@ Nothing here was executed against a store. The [data modeling guide](/articles/d
 
 It cannot remove trade-offs or guarantee performance. Denormalization moves cost from reads to writes; partitioning moves it from capacity to key choice; CAP states a limit under partition, not a product ranking. An unclear access pattern stays unclear, and a benchmark run without the real workload says little.
 
-The NoSQL reference is careful about performance claims: throughput is the usual measure, but a useful evaluation needs production configurations, database parameters, anticipated data volume, and concurrent user workloads. That is a set of conditions, not a promise that one model wins. This article ran no benchmark, loaded no dataset, and observed no production incident, so it offers no measured number to generalise. The honest output is a method with its assumptions shown. A team that adopts the method still has to supply the workload — the read mix, the write rate, the skew, the failure mode — before any of the design choices above become evidence rather than plausible reasoning.
+The NoSQL reference is careful about performance claims: throughput is the usual measure, but a useful evaluation needs production configurations, database parameters, anticipated data volume, and concurrent user workloads.
+
+That is a set of conditions, not a promise that one model wins.
+
+This article ran no benchmark, loaded no dataset, and observed no production incident, so it offers no measured number to generalise.
+
+The honest output is a method with its assumptions shown.
+
+A team that adopts the method still has to supply the workload — the read mix, the write rate, the skew, the failure mode — before any of the design choices above become evidence rather than plausible reasoning.
 
 ## Which checks should you run before committing?
 
@@ -71,7 +129,19 @@ For the access-path counterpart, see [Database Indexes and Query Plans](/article
 
 The access-pattern-first method is sound but incomplete: it optimises for today's queries and can entrench them. The sources describe mechanisms, not outcomes for a particular workload, and the CAP discussion is explicitly narrower than product marketing suggests. Without a measured workload, the design stays a defensible argument, not a verified result.
 
-A design tuned to current reads may be expensive to change when a new query appears, and the sources do not quantify that future cost. The CAP entry's own caveats — Brewer's clarification, the differing definitions of consistency, PACELC's latency trade — make a simple "pick two" slogan harder to defend, not easier. None of that makes the method wrong; it bounds what the method can claim. The useful decision is to adopt the ordering of checks while refusing to treat the ASSUMED example as a measurement. That is the difference between a design review and a benchmark report, and this article is only the former.
+A design tuned to current reads may be expensive to change when a new query appears, and the sources do not quantify that future cost.
+
+The CAP entry's own caveats — Brewer's clarification, the differing definitions of consistency, PACELC's latency trade — make a simple "pick two" slogan harder to defend, not easier.
+
+None of that makes the method wrong; it bounds what the method can claim.
+
+The useful decision is to adopt the ordering of checks while refusing to treat the ASSUMED example as a measurement.
+
+That is the difference between a design review and a benchmark report, and this article is only the former.
+
+<KeyPoint>
+Write the access patterns and consistency needs before choosing a store.
+</KeyPoint>
 
 ## References & Further Reading
 

@@ -9,15 +9,45 @@ tags:
   - Structured Data
 ---
 
-When content and presentation are separated, the public URL becomes the frontend's responsibility. Decoupling content from presentation moves the public URL lifecycle into the frontend. On this site, as of 22 November 2026, that frontend is Next.js 16.4.6 with MDX files editable through Keystatic, and I can inspect the whole chain from file to HTTP response. What I cannot report is traffic: no crawl, ranking, or indexation outcome was measured here. Every claim below is about code paths and emitted bytes, not search performance.
+<Lead>
+With content and presentation separated, the frontend owns the public URL lifecycle. On this site every discovery surface reads one allowlisted source, and no traffic result is reported.
+</Lead>
+
+## In short
+
+A headless content system emits no canonical tag or status code by itself; those become application code to verify. The article can inspect the build chain, not a crawler in the wild.
+
+{/* note-style:batch630 */}
+
+When content and presentation are separated, the public URL becomes the frontend's responsibility.
+
+Decoupling content from presentation moves the public URL lifecycle into the frontend.
+
+On this site, as of 22 November 2026, that frontend is Next.js 16.4.6 with MDX files editable through Keystatic, and I can inspect the whole chain from file to HTTP response.
+
+What I cannot report is traffic: no crawl, ranking, or indexation outcome was measured here.
+
+Every claim below is about code paths and emitted bytes, not search performance.
 
 ## Who owns the public URL when the CMS is headless?
 
 The frontend owns it. A headless CMS stores content entities; it emits no canonical tag, status code, or sitemap by itself. Here the App Router maps an allowlisted slug to a route, builds the head from frontmatter, returns 404 for anything absent, and signals permanent moves at the edge. The CMS never appears in the response.
 
-A monolithic CMS bundles these jobs: permalink rewriting, redirect tables, sitemap generation and page caching all happen inside one application. Remove that core and the responsibilities do not disappear; they become application code you must write and verify. Keystatic at `/keystatic` writes the same MDX files that a hand edit writes, so there is no hidden publishing API between the editor and the route. What crawlers receive is decided by `generateMetadata`, `generateStaticParams`, `notFound()`, and the redirect configuration — all in the Next.js application.
+A monolithic CMS bundles these jobs: permalink rewriting, redirect tables, sitemap generation and page caching all happen inside one application.
 
-The practical split is between source and signal. `src/content/articles/<slug>.mdx` is the source; `src/lib/articles.ts` reads its frontmatter with gray-matter and filters it through the curated slug set; everything downstream is a derived signal. If a field is missing from frontmatter, no CMS setting repairs the canonical. If a slug is not on the allowlist, no CMS menu makes it public. For the status-code semantics behind 200, 404 and permanent redirects, see [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx).
+Remove that core and the responsibilities do not disappear; they become application code you must write and verify.
+
+Keystatic at `/keystatic` writes the same MDX files that a hand edit writes, so there is no hidden publishing API between the editor and the route.
+
+What crawlers receive is decided by `generateMetadata`, `generateStaticParams`, `notFound()`, and the redirect configuration — all in the Next.js application.
+
+The practical split is between source and signal. `src/content/articles/<slug>.mdx` is the source; `src/lib/articles.ts` reads its frontmatter with gray-matter and filters it through the curated slug set; everything downstream is a derived signal.
+
+If a field is missing from frontmatter, no CMS setting repairs the canonical.
+
+If a slug is not on the allowlist, no CMS menu makes it public.
+
+For the status-code semantics behind 200, 404 and permanent redirects, see [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx).
 
 ## How does one data layer drive every discovery surface?
 
@@ -25,47 +55,115 @@ Every surface reads the same filtered article list, so adding or removing a slug
 
 This is a design property, not a claim about crawl behaviour. `src/app/sitemap.ts` builds static entries, article entries and project-study entries from that one list, stamping each with `updated ?? date`. It does not maintain a separate URL table that could drift. `src/app/robots.ts` advertises the resulting `/sitemap.xml` and splits crawler policy into three groups: training crawlers such as GPTBot, ClaudeBot, CCBot, Google-Extended and Applebot-Extended are disallowed; answer-surface crawlers such as OAI-SearchBot, ChatGPT-User, Claude-SearchBot and PerplexityBot are allowed except on `/keystatic`.
 
-The sitemap format itself follows the [sitemaps.org protocol](https://www.sitemaps.org/protocol.html), and [Google's sitemap guidance](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap?hl=en) describes how search engines use such a file. Neither document says a generated sitemap forces indexation. The value of a single data layer is consistency: a newly published slug cannot appear in the sitemap while remaining absent from the index of articles, because both are projections of the same filtered set.
+The sitemap format itself follows the [sitemaps.org protocol](https://www.sitemaps.org/protocol.html), and [Google's sitemap guidance](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap?hl=en) describes how search engines use such a file.
+
+Neither document says a generated sitemap forces indexation.
+
+The value of a single data layer is consistency: a newly published slug cannot appear in the sitemap while remaining absent from the index of articles, because both are projections of the same filtered set.
 
 ## What does the build actually emit for a single article?
 
 The build emits a prerendered HTML document whose head is computed from frontmatter, not from client JavaScript. `generateStaticParams()` returns the allowlisted slugs, `generateMetadata()` copies title and description into standard and OpenGraph tags, and `metadataBase` in the root layout turns the relative canonical into an absolute URL. A request for a slug outside the set calls `notFound()`.
 
-Nothing in that path waits for a browser. The metadata object sets `alternates.canonical` to `/articles/<slug>` and repeats the same title and description under OpenGraph and Twitter, with `publishedTime` from `date` and `modifiedTime` from `updated ?? date`. Keeping those values identical avoids the conflicting signals that arise when an answer engine reads one title from the head and another from a social card. The `[slug]` route opts out of instant UI validation because the content is static.
+Nothing in that path waits for a browser.
 
-Rendering choice still matters, and the trade-offs between client and server rendering are set out in [JavaScript SEO: SSR, CSR, SSG, and ISR](/articles/javascript-seo-ssr-csr-ssg-isr). Google's own [JavaScript SEO guidance](https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics?hl=en) treats rendering as a stage that happens after a page is served. A smoke test can confirm the served bytes contain the real `<title>` and `<link rel="canonical">`; it cannot confirm what a crawler does with them later.
+The metadata object sets `alternates.canonical` to `/articles/<slug>` and repeats the same title and description under OpenGraph and Twitter, with `publishedTime` from `date` and `modifiedTime` from `updated ?? date`.
+
+Keeping those values identical avoids the conflicting signals that arise when an answer engine reads one title from the head and another from a social card.
+
+The `[slug]` route opts out of instant UI validation because the content is static.
+
+Rendering choice still matters, and the trade-offs between client and server rendering are set out in [JavaScript SEO: SSR, CSR, SSG, and ISR](/articles/javascript-seo-ssr-csr-ssg-isr).
+
+Google's own [JavaScript SEO guidance](https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics?hl=en) treats rendering as a stage that happens after a page is served.
+
+A smoke test can confirm the served bytes contain the real `<title>` and `<link rel="canonical">`; it cannot confirm what a crawler does with them later.
 
 ## How do question-form headings become structured data?
 
 The heading-and-answer convention is a data pipeline, not a style preference. `getArticleFaq()` in `src/lib/articles.ts` splits the body on `## ` headings, keeps only those ending in a question mark, and takes the first paragraph that does not begin with `<` or a code fence. It strips markup, requires at least twenty characters, and caps the result at eight entries.
 
-The article page then emits a `FAQPage` JSON-LD block only when at least two entries survive. That makes the prose itself the input to structured data: a question heading plus a short plain-text answer becomes a `Question` with an `acceptedAnswer`, without a CMS field or a hand-written JSON file. It also explains why plain MDX matters mechanically. A deprecated wrapper component placed first in a section starts with `<`, so the parser skips it; an answer buried in a second paragraph is never seen; a heading without a question mark drops out silently.
+The article page then emits a `FAQPage` JSON-LD block only when at least two entries survive.
 
-The general question of what markup can and cannot do in search is covered in [Structured Data and Schema.org](/articles/structured-data-and-schema-org-what-it-can-and-cannot-do); the mechanism here is narrower. The caveat is that the parser reads source text, not rendered output. It does not know whether an answer is accurate, whether the question is useful, or whether any engine displayed the result. It only knows that a plain paragraph followed a question heading. Treat a well-formed FAQ block as well-formed input, not as a ranking outcome.
+That makes the prose itself the input to structured data: a question heading plus a short plain-text answer becomes a `Question` with an `acceptedAnswer`, without a CMS field or a hand-written JSON file.
+
+It also explains why plain MDX matters mechanically.
+
+A deprecated wrapper component placed first in a section starts with `<`, so the parser skips it; an answer buried in a second paragraph is never seen; a heading without a question mark drops out silently.
+
+The general question of what markup can and cannot do in search is covered in [Structured Data and Schema.org](/articles/structured-data-and-schema-org-what-it-can-and-cannot-do); the mechanism here is narrower.
+
+The caveat is that the parser reads source text, not rendered output.
+
+It does not know whether an answer is accurate, whether the question is useful, or whether any engine displayed the result.
+
+It only knows that a plain paragraph followed a question heading.
+
+Treat a well-formed FAQ block as well-formed input, not as a ranking outcome.
 
 ## Why do the 308 redirects matter more than the sitemap?
 
 Because a sitemap lists URLs you want crawled, while a redirect decides what happens to URLs you no longer want served. `next.config.ts` enumerates every MDX slug, filters out those on the allowlist, and sends de-listed `/articles/<slug>` paths to `/articles` with `permanent: true`, which Next.js realises as HTTP 308. `src/middleware.ts` sends `www.novandri.com` to the apex host with a 308.
 
-The comments in both files state the intent: keep existing links useful instead of leaving de-listed URLs as soft 404s, and avoid serving identical pages on two hosts that would split signals. A 308 tells clients the move is permanent, which matters because cached redirect choices are harder to reverse than temporary ones. The mechanism is deliberate, and it is also invisible to the sitemap, which only contains the allowlisted set.
+The comments in both files state the intent: keep existing links useful instead of leaving de-listed URLs as soft 404s, and avoid serving identical pages on two hosts that would split signals.
 
-A redirect is still a claim, not a result. [Google's guidance on consolidating duplicate URLs](https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls?hl=en) discusses redirects and canonicals as the methods available, and [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110) defines HTTP status semantics. Neither guarantees that a crawler reconciles two URLs the way the site owner intends. I have no log capture here showing a crawler following a 308, so the redirect rules are documented configuration, not observed recovery of link equity.
+A 308 tells clients the move is permanent, which matters because cached redirect choices are harder to reverse than temporary ones.
+
+The mechanism is deliberate, and it is also invisible to the sitemap, which only contains the allowlisted set.
+
+A redirect is still a claim, not a result.
+
+[Google's guidance on consolidating duplicate URLs](https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls?hl=en) discusses redirects and canonicals as the methods available, and [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110) defines HTTP status semantics.
+
+Neither guarantees that a crawler reconciles two URLs the way the site owner intends.
+
+I have no log capture here showing a crawler following a 308, so the redirect rules are documented configuration, not observed recovery of link equity.
 
 ## What does llms-full.txt add, and what does it prove?
 
 It adds a machine-readable export of curated prose, generated from the same MDX sources as the pages. The `/llms-full.txt` route reads article and study bodies with gray-matter, strips frontmatter, prefixes each section with its canonical URL, and returns plain markdown. With Cache Components enabled, the route is prerendered at build time; `outputFileTracingIncludes` keeps the MDX files in the bundle.
 
-The allowlist applies here too. Articles that exist on disk but are not curated are excluded from the full-content export just as they are from the sitemap and from `getSortedArticles()`. That is the point of routing every surface through one filter: the machine-readable view of the site cannot contradict the human-readable one. The response carries a long-lived shared cache header.
+The allowlist applies here too.
 
-What it proves is narrower. It proves the site publishes a complete, dated, canonical-tagged text view of its curated set. It does not prove any model fetched it, ingested it, or cited the site because of it. The evidence for AI text files is still being sorted out rather than settled; [llms.txt, robots.txt, and the IETF Drafts](/articles/llms-txt-robots-txt-and-ietf-drafts-sorting-ai-file-formats-by-evidence) examines that evidence. The robots policy that allows answer-surface crawlers while blocking training crawlers is a preference expressed in a file, and [RFC 9309](https://www.rfc-editor.org/rfc/rfc9309) defines that file's grammar — neither supplies a measurement of the effect.
+Articles that exist on disk but are not curated are excluded from the full-content export just as they are from the sitemap and from `getSortedArticles()`.
+
+That is the point of routing every surface through one filter: the machine-readable view of the site cannot contradict the human-readable one.
+
+The response carries a long-lived shared cache header.
+
+What it proves is narrower.
+
+It proves the site publishes a complete, dated, canonical-tagged text view of its curated set.
+
+It does not prove any model fetched it, ingested it, or cited the site because of it.
+
+The evidence for AI text files is still being sorted out rather than settled; [llms.txt, robots.txt, and the IETF Drafts](/articles/llms-txt-robots-txt-and-ietf-drafts-sorting-ai-file-formats-by-evidence) examines that evidence.
+
+The robots policy that allows answer-surface crawlers while blocking training crawlers is a preference expressed in a file, and [RFC 9309](https://www.rfc-editor.org/rfc/rfc9309) defines that file's grammar — neither supplies a measurement of the effect.
 
 ## What can this build-time evidence not tell you?
 
 It cannot tell you whether a search engine revisited, rendered, honoured a canonical, or indexed anything. A passing build confirms routes compiled; a `curl` check confirms bytes at one moment. [Google's crawler overview](https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers?hl=en) describes discovery, crawling, rendering and indexing as separate stages. No traffic, ranking, or citation outcome was measured for this site.
 
-A canonical declared in `generateMetadata` may be ignored while competing URLs exist. An article updated in the CMS between builds is served stale until the next build. A 308 may be cached by a client that never returns. A `FAQPage` block may be valid JSON-LD and never displayed. Each is a correctly emitted signal whose downstream result sits outside the repository.
+A canonical declared in `generateMetadata` may be ignored while competing URLs exist.
 
-There is a second boundary around CI. A required status check, as described in the [GitHub Actions documentation](https://docs.github.com/en/actions), establishes that a pipeline passed. It does not establish that a crawler came back. CI is useful for catching a broken build before deployment, which is a real and cheap win, but it is a quality gate on the emitting side only. The honest summary is that this architecture makes the site's own outputs consistent and inspectable; it does not make search outcomes predictable.
+An article updated in the CMS between builds is served stale until the next build.
+
+A 308 may be cached by a client that never returns.
+
+A `FAQPage` block may be valid JSON-LD and never displayed.
+
+Each is a correctly emitted signal whose downstream result sits outside the repository.
+
+There is a second boundary around CI.
+
+A required status check, as described in the [GitHub Actions documentation](https://docs.github.com/en/actions), establishes that a pipeline passed.
+
+It does not establish that a crawler came back.
+
+CI is useful for catching a broken build before deployment, which is a real and cheap win, but it is a quality gate on the emitting side only.
+
+The honest summary is that this architecture makes the site's own outputs consistent and inspectable; it does not make search outcomes predictable.
 
 ## What should you verify before shipping?
 
@@ -82,6 +180,10 @@ curl -s https://example.com/articles/a-curated-slug | grep -iE '<title>|rel="can
 ```
 
 A passing list licenses a deployment, not an indexation claim. Watch crawl and rendering behaviour after release with your own logs, and keep the two kinds of evidence separate.
+
+<KeyPoint>
+Verify canonicals, statuses and the sitemap in the rendered frontend, not the editor.
+</KeyPoint>
 
 ## References & Further Reading
 

@@ -8,33 +8,85 @@ tags:
   - Evaluation
 ---
 
+<Lead>
+The author ran no reasoning benchmark, so the research is source-reported and the budget arithmetic is labelled as assumed. The decision is whether extra work per answer suits your workload.
+</Lead>
+
+## In short
+
+Extra inference work leaves model weights untouched and moves cost to every call. It can beat a larger model on some tasks and waste money on cheap requests at high volume.
+
+{/* note-style:batch540 */}
+
 Extra work at answer time can beat a larger model on some tasks, but that same work is wasted when it is spent on every cheap request.
 
-A fixed inference budget forces a choice between a bigger model and more work per answer. Snell et al. report that on some tasks the second option can win. I did not run a reasoning benchmark for this article: every research result below is source-reported from the papers, and every price in the worked budget is ASSUMED for illustration. The decision is about your workload, not a leaderboard.
+A fixed inference budget forces a choice between a bigger model and more work per answer.
+
+Snell et al. report that on some tasks the second option can win.
+
+I did not run a reasoning benchmark for this article: every research result below is source-reported from the papers, and every price in the worked budget is ASSUMED for illustration.
+
+The decision is about your workload, not a leaderboard.
 
 ## What is test-time compute, and what is not?
 
 Test-time compute is extra work performed while answering a single request: a longer chain of thought, several parallel samples with a selector, or a search over candidate paths. It leaves the model's weights untouched. The cost moves from training to every call, so a method that is cheap for a rare hard question can be wasteful at high volume.
 
-The common mechanism is spending tokens to reduce uncertainty that the weights cannot resolve. A longer trace gives the model more steps in which an error can be caught before the final answer. Parallel sampling buys several chances at a correct answer, then uses a verifier or vote to choose. Search goes further: it explores a tree of reasoning paths, scores partial states, and backtracks.
+The common mechanism is spending tokens to reduce uncertainty that the weights cannot resolve.
 
-The earliest of these forms is chain-of-thought prompting. Wei et al. report that a 540B-parameter model given eight chain-of-thought exemplars reached state-of-the-art accuracy on the GSM8K math-word-problem benchmark, surpassing a fine-tuned GPT-3 with a verifier. That is a source-reported result on those models and that benchmark, not a rate I measured or a promise for a current API. The underlying idea — generating intermediate steps before the answer — is the subject of [Reasoning Models](/articles/what-is-a-reasoning-model-and-when-to-use-one).
+A longer trace gives the model more steps in which an error can be caught before the final answer.
+
+Parallel sampling buys several chances at a correct answer, then uses a verifier or vote to choose.
+
+Search goes further: it explores a tree of reasoning paths, scores partial states, and backtracks.
+
+The earliest of these forms is chain-of-thought prompting.
+
+Wei et al. report that a 540B-parameter model given eight chain-of-thought exemplars reached state-of-the-art accuracy on the GSM8K math-word-problem benchmark, surpassing a fine-tuned GPT-3 with a verifier.
+
+That is a source-reported result on those models and that benchmark, not a rate I measured or a promise for a current API.
+
+The underlying idea — generating intermediate steps before the answer — is the subject of [Reasoning Models](/articles/what-is-a-reasoning-model-and-when-to-use-one).
 
 ## How does extra inference work at the token level?
 
 A language model emits one token at a time, sampling from a probability distribution over its vocabulary. Constrained or guided test-time methods change what happens between those samples: they score partial answers, discard weak paths, or adapt the distribution using the prompt. The extra work is real computation, billed like any other output tokens.
 
-Snell et al. study two mechanisms. The first searches against dense, process-based verifier reward models, which score intermediate steps rather than only the finished answer. The second updates the model's distribution over a response adaptively, given the prompt at test time. Their abstract reports that a compute-optimal allocation improves the efficiency of test-time scaling by more than 4× compared with a best-of-N baseline. It also reports that, in a FLOPs-matched evaluation, test-time compute can outperform a 14× larger model on problems where the smaller base model already attains somewhat non-trivial success rates.
+Snell et al. study two mechanisms.
 
-That last clause carries the argument. The comparison is not "small model plus search always beats big model"; it is conditional on the smaller model being able to solve some instances of the task at all. Search cannot select a correct answer that never appears among its candidates. A verifier can only rank what generation produced.
+The first searches against dense, process-based verifier reward models, which score intermediate steps rather than only the finished answer.
+
+The second updates the model's distribution over a response adaptively, given the prompt at test time.
+
+Their abstract reports that a compute-optimal allocation improves the efficiency of test-time scaling by more than 4× compared with a best-of-N baseline.
+
+It also reports that, in a FLOPs-matched evaluation, test-time compute can outperform a 14× larger model on problems where the smaller base model already attains somewhat non-trivial success rates.
+
+That last clause carries the argument.
+
+The comparison is not "small model plus search always beats big model"; it is conditional on the smaller model being able to solve some instances of the task at all.
+
+Search cannot select a correct answer that never appears among its candidates.
+
+A verifier can only rank what generation produced.
 
 ## Why does prompt difficulty change the answer?
 
 Because the value of an extra sample depends on how often the model already gets the question right. Snell et al. state that the effectiveness of different scaling approaches varies critically with prompt difficulty, and that much earlier work reported negative results for these strategies. A compute-optimal policy therefore allocates test-time effort per prompt instead of applying one fixed rule.
 
-On a question the model answers correctly on its first attempt, four extra samples add cost without adding correctness. On a question it never answers correctly, more of the same sampling may also add nothing — the failure is in knowledge or reasoning, not in search depth. The gain sits between those cases, where a better answer is reachable but not guaranteed on the first draw.
+On a question the model answers correctly on its first attempt, four extra samples add cost without adding correctness.
 
-This is why a verifier matters as much as the sampling budget. Without a way to tell which candidate is better, extra candidates are just extra tokens. A unit test, a computed result, a schema, or a second model with a narrower job can supply that signal. In the worked budget below, the verifier call is an explicit ASSUMED line item rather than an afterthought.
+On a question it never answers correctly, more of the same sampling may also add nothing — the failure is in knowledge or reasoning, not in search depth.
+
+The gain sits between those cases, where a better answer is reachable but not guaranteed on the first draw.
+
+This is why a verifier matters as much as the sampling budget.
+
+Without a way to tell which candidate is better, extra candidates are just extra tokens.
+
+A unit test, a computed result, a schema, or a second model with a narrower job can supply that signal.
+
+In the worked budget below, the verifier call is an explicit ASSUMED line item rather than an afterthought.
 
 ## What does a worked budget look like?
 
@@ -44,41 +96,99 @@ Assume one hard question averaging 2,000 input tokens and 500 output tokens per 
 - **Four parallel samples with verification:** input stays $0.02, 4 × 500 output tokens cost $0.10, and the verifier adds $0.01 — roughly **$0.13**, about three times the baseline.
 - **One answer from the larger model:** $0.04 input plus $0.04 output gives **$0.08**, with no extra inference work.
 
-The tripled price is only a problem if the accuracy gain is small. If four samples raise correct answers from an ASSUMED 70% to an ASSUMED 90%, the extra $0.085 may be worth it; if the gain is two points, it probably is not. Both percentages are invented for the calculation, not observed. The general method for turning token volumes into a monthly spend is covered in [LLM cost estimator](/articles/llm-cost-estimator-how-to-predict-your-monthly-bill).
+The tripled price is only a problem if the accuracy gain is small.
 
-Cost also changes shape. A smaller model with heavy test-time compute has a low fixed cost and a high marginal cost, which suits low-volume, high-value work. A larger model with one pass has the opposite profile. At sufficiently high volume the one-pass model can be cheaper even if its answers are no better, so the crossover belongs in the same spreadsheet as the accuracy numbers.
+If four samples raise correct answers from an ASSUMED 70% to an ASSUMED 90%, the extra $0.085 may be worth it; if the gain is two points, it probably is not.
+
+Both percentages are invented for the calculation, not observed.
+
+The general method for turning token volumes into a monthly spend is covered in [LLM cost estimator](/articles/llm-cost-estimator-how-to-predict-your-monthly-bill).
+
+Cost also changes shape.
+
+A smaller model with heavy test-time compute has a low fixed cost and a high marginal cost, which suits low-volume, high-value work.
+
+A larger model with one pass has the opposite profile.
+
+At sufficiently high volume the one-pass model can be cheaper even if its answers are no better, so the crossover belongs in the same spreadsheet as the accuracy numbers.
 
 ## Where does the extra compute pay off?
 
 It pays where an error is expensive, a correct answer is distinguishable, and waiting a few seconds is tolerable. Complex analysis, mathematics, and multi-step planning are the natural candidates, especially when the request is infrequent enough that a per-request premium does not accumulate into a large bill.
 
-Verifiability is the strongest signal. A unit test tells you whether generated code works. A recomputed total tells you whether an extracted figure is consistent. A schema tells you whether the response is usable by the next service. In each case the selector has something concrete to rank candidates with, so the extra samples have a path to improving the answer rather than merely lengthening it.
+Verifiability is the strongest signal.
 
-Latency tolerance matters for a different reason. Test-time compute extends the tail of the response-time distribution; a request that takes four samples plus a verifier call takes noticeably longer than a single pass. In a batch job that delay is invisible. In an interactive product it is a feature the user feels, which is one reason [routing between LLMs](/articles/routing-between-llms) is usually a better framing than choosing one model for every request.
+A unit test tells you whether generated code works.
+
+A recomputed total tells you whether an extracted figure is consistent.
+
+A schema tells you whether the response is usable by the next service.
+
+In each case the selector has something concrete to rank candidates with, so the extra samples have a path to improving the answer rather than merely lengthening it.
+
+Latency tolerance matters for a different reason.
+
+Test-time compute extends the tail of the response-time distribution; a request that takes four samples plus a verifier call takes noticeably longer than a single pass.
+
+In a batch job that delay is invisible.
+
+In an interactive product it is a feature the user feels, which is one reason [routing between LLMs](/articles/routing-between-llms) is usually a better framing than choosing one model for every request.
 
 ## Where does it fail?
 
 It fails on high-volume, simple requests, on tasks without a verifier, and in latency-sensitive interfaces. Classification and extraction with a clear input usually gain little from longer reasoning, because there is no reasoning chain to extend and no ambiguous path to search.
 
-The no-verifier case deserves emphasis. If you cannot tell which of four answers is best, sampling four times adds cost and delay without a selection rule. A vote can serve as a weak verifier when errors are uncorrelated, but correlated mistakes — the same misconception repeated in every sample — survive a vote. The safeguard is a check that is independent of the generator, not merely a second opinion from the same model at a higher temperature.
+The no-verifier case deserves emphasis.
 
-Latency-critical interfaces fail in a quieter way. A method that improves accuracy on the slowest 5% of requests may still be rejected by users who wait for those requests. The decision is then about product expectations as much as model quality, and the honest comparison uses a latency distribution rather than an average.
+If you cannot tell which of four answers is best, sampling four times adds cost and delay without a selection rule.
+
+A vote can serve as a weak verifier when errors are uncorrelated, but correlated mistakes — the same misconception repeated in every sample — survive a vote.
+
+The safeguard is a check that is independent of the generator, not merely a second opinion from the same model at a higher temperature.
+
+Latency-critical interfaces fail in a quieter way.
+
+A method that improves accuracy on the slowest 5% of requests may still be rejected by users who wait for those requests.
+
+The decision is then about product expectations as much as model quality, and the honest comparison uses a latency distribution rather than an average.
 
 ## How would I measure it on my own workload?
 
 Compare strategies on a labelled held-out set at a fixed budget, and report accuracy per unit of compute, cost per correct answer, and the tail of the latency distribution. I have not run such a benchmark for this article, so the numbers here are illustrative; these measurements are what you would need before changing a production route.
 
-Accuracy per unit of compute prevents a method from winning on quality alone while costing five times as much. Cost per correct answer divides total spend by correct answers rather than requests, which exposes the difference between a system that is right nine times and one that is right seven times at half the price. Latency should be reported as a percentile, because a mean hides the slow requests that users notice.
+Accuracy per unit of compute prevents a method from winning on quality alone while costing five times as much.
 
-The held-out set has to be labelled and untouched by the tuning that chose the strategy. Otherwise the comparison measures how well the budget was fitted to those examples. A rubric for deciding what the labels mean is the harder part; [how to write an AI evaluation rubric](/articles/how-to-write-an-ai-evaluation-rubric) deals with that step. And because the research results are conditional on task and model, broad leaderboard claims need the scrutiny applied in [LLM benchmarks explained without the hype](/articles/llm-benchmarks-explained-without-the-hype).
+Cost per correct answer divides total spend by correct answers rather than requests, which exposes the difference between a system that is right nine times and one that is right seven times at half the price.
+
+Latency should be reported as a percentile, because a mean hides the slow requests that users notice.
+
+The held-out set has to be labelled and untouched by the tuning that chose the strategy.
+
+Otherwise the comparison measures how well the budget was fitted to those examples.
+
+A rubric for deciding what the labels mean is the harder part; [how to write an AI evaluation rubric](/articles/how-to-write-an-ai-evaluation-rubric) deals with that step.
+
+And because the research results are conditional on task and model, broad leaderboard claims need the scrutiny applied in [LLM benchmarks explained without the hype](/articles/llm-benchmarks-explained-without-the-hype).
 
 ## What does the research not promise?
 
 It does not promise universal superiority, free accuracy, or a substitute for evaluation. Snell et al. report gains under specific conditions and a conditional FLOPs-matched comparison. A rank on those tasks is not a rank on yours, and a method that helps one prompt distribution can hurt another.
 
-The counterargument is that models will improve enough to make test-time search unnecessary. That is plausible, but it does not settle a decision about this quarter's budget. Today the extra compute is billed per request, and whether it helps is an empirical question about your traffic, your verifier, and your error costs — not a matter of trusting a headline number from a paper.
+The counterargument is that models will improve enough to make test-time search unnecessary.
 
-The narrow conclusion is to route selectively. Spend the extra tokens where a verifier exists, a wrong answer is costly, and volume is low; spend none where the first answer is usually right. That is a decision rule you can test, with the ASSUMED prices replaced by your own invoice before you commit to it.
+That is plausible, but it does not settle a decision about this quarter's budget.
+
+Today the extra compute is billed per request, and whether it helps is an empirical question about your traffic, your verifier, and your error costs — not a matter of trusting a headline number from a paper.
+
+The narrow conclusion is to route selectively.
+
+Spend the extra tokens where a verifier exists, a wrong answer is costly, and volume is low; spend none where the first answer is usually right.
+
+That is a decision rule you can test, with the ASSUMED prices replaced by your own invoice before you commit to it.
+
+<KeyPoint>
+Route hard requests to extra inference instead of applying it to every call.
+</KeyPoint>
 
 ## References & Further Reading
 

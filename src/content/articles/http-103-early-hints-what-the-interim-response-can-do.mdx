@@ -9,9 +9,27 @@ tags:
   - Evaluation
 ---
 
+<Lead>
+Chrome’s example predicts `main.abcd100.css`, but the final page has moved on to `main.abcd105.css`; the early fetch cannot be reused. That mismatch captures the central risk: a hint can start work sooner, but it can also start the wrong work.
+</Lead>
+
+## In short
+
+RFC 8297 defines an interim response that can carry resource hints, not a guaranteed speedup, SEO signal, or indexing outcome. Whether it helps depends on browser support, the edge path, accurate hints, and measured reuse; this site reports no live deployment or performance comparison.
+
+{/* note-style:batch210 */}
+
 HTTP 103 lets a server send hints before the final response, but it does not guarantee any speed gain.
 
-A 103 response is often introduced as a way to make pages faster. That framing gets the decision backwards. RFC 8297 defines a mechanism — an informational response that can carry hints before the final one — and leaves the outcome to the implementation, the intermediaries and the client. This article treats Early Hints as a method to evaluate, not as a deployed optimization on this site. No TTFB, latency or server-timing measurement was taken here, and no speed gain follows from anything below.
+A 103 response is often introduced as a way to make pages faster.
+
+That framing gets the decision backwards.
+
+RFC 8297 defines a mechanism — an informational response that can carry hints before the final one — and leaves the outcome to the implementation, the intermediaries and the client.
+
+This article treats Early Hints as a method to evaluate, not as a deployed optimization on this site.
+
+No TTFB, latency or server-timing measurement was taken here, and no speed gain follows from anything below.
 
 ## What does RFC 8297 actually define?
 
@@ -28,19 +46,55 @@ Content-Type: text/html
 ...
 ```
 
-The 103 is interim; the 200 is final. A server may send more than one interim response, and RFC 8297 recommends the form only when the client is known to handle informational responses, noting HTTP/2 or later as the usual context. MDN records the same caution and adds that browsers process only the first early-hints response. The `Link` header syntax comes from RFC 8288, which defines the relation-type registry procedure under which `preload` and `preconnect` are registered; it does not define those relations themselves — RFC 8297 cites the separate W3C preload specification for `preload`. None of those documents promises that the browser will fetch anything, or that a page will render sooner. They define what may be sent, not what it achieves. That distinction is the whole decision: read the mechanism as a method, then test it.
+The 103 is interim; the 200 is final.
+
+A server may send more than one interim response, and RFC 8297 recommends the form only when the client is known to handle informational responses, noting HTTP/2 or later as the usual context.
+
+MDN records the same caution and adds that browsers process only the first early-hints response.
+
+The `Link` header syntax comes from RFC 8288, which defines the relation-type registry procedure under which `preload` and `preconnect` are registered; it does not define those relations themselves — RFC 8297 cites the separate W3C preload specification for `preload`.
+
+None of those documents promises that the browser will fetch anything, or that a page will render sooner.
+
+They define what may be sent, not what it achieves.
+
+That distinction is the whole decision: read the mechanism as a method, then test it.
 
 ## How does an early hint become earlier work?
 
 A hint helps if the client receives it, understands it and acts before the final response arrives. The browser may start a connection or fetch a resource, but the final response remains authoritative. If the hint is wrong — a resource the page never uses, or attributes that do not match — the work is wasted rather than earlier.
 
-Chrome's documentation gives the concrete case. A server predicts `main.abcd100.css`, sends a 103 preload, then serves a final page that already references `main.abcd105.css` because the asset was versioned in between. The early fetch cannot be reused, and the browser must fetch the real file. The same page notes that not all browsers support `preload` in an early hint, that only navigation requests are covered in Chrome's implementation, and that a cross-origin redirect on the final response makes the browser drop what the hint acquired. MDN adds a CSP case where an early restriction permits a preload that the final response will not use. The remedy in each case is to prefer stable, well-understood dependencies and to keep hinted URLs in sync with the final markup. A hint is a claim about the future; the more specific it is, the more easily it becomes false.
+Chrome's documentation gives the concrete case.
+
+A server predicts `main.abcd100.css`, sends a 103 preload, then serves a final page that already references `main.abcd105.css` because the asset was versioned in between.
+
+The early fetch cannot be reused, and the browser must fetch the real file.
+
+The same page notes that not all browsers support `preload` in an early hint, that only navigation requests are covered in Chrome's implementation, and that a cross-origin redirect on the final response makes the browser drop what the hint acquired.
+
+MDN adds a CSP case where an early restriction permits a preload that the final response will not use.
+
+The remedy in each case is to prefer stable, well-understood dependencies and to keep hinted URLs in sync with the final markup.
+
+A hint is a claim about the future; the more specific it is, the more easily it becomes false.
 
 ## Why doesn't emitting a 103 prove anything about delivery?
 
 A server log showing that a 103 was emitted proves only that the origin wrote it. A proxy or CDN may strip interim responses, and browser support varies by version. The observable evidence is the response sequence at the client: did the hint arrive, did the request start earlier, and was the result reused by the final page?
 
-This site runs behind Vercel's edge, but nothing here measures whether a 103 would survive that path, and no such claim is made. Chrome's documentation shows how to inspect the result in DevTools: on the document resource you can see the early-hints `Link` headers, and a preloaded request appears with an `Early-hints` initiator served from cache. It also notes that DevTools settings and a trusted HTTPS certificate affect what you see. That is a method for finding the hint at the client, not a measurement of this site. The honest rule is narrow: emission is a fact about the server, delivery is a fact about the network path, and reuse is a fact about the browser. Keep them as three separate observations. A log line cannot stand in for the other two, and a timing difference seen on one page cannot stand in for a controlled comparison.
+This site runs behind Vercel's edge, but nothing here measures whether a 103 would survive that path, and no such claim is made.
+
+Chrome's documentation shows how to inspect the result in DevTools: on the document resource you can see the early-hints `Link` headers, and a preloaded request appears with an `Early-hints` initiator served from cache.
+
+It also notes that DevTools settings and a trusted HTTPS certificate affect what you see.
+
+That is a method for finding the hint at the client, not a measurement of this site.
+
+The honest rule is narrow: emission is a fact about the server, delivery is a fact about the network path, and reuse is a fact about the browser.
+
+Keep them as three separate observations.
+
+A log line cannot stand in for the other two, and a timing difference seen on one page cannot stand in for a controlled comparison.
 
 ## How would you evaluate 103 without overclaiming?
 
@@ -55,25 +109,73 @@ The sequence is deliberately short:
 5. Watch for wasted downloads, duplicate requests and connection contention.
 6. Revise or remove hints that are inaccurate or that do not help.
 
-Do not attach a fixed number of milliseconds to the status code. The effect depends on when the server can send the hint, how long the final response takes, the client's network and cache state, and whether the resource is needed at all. Chrome's own note is that Early Hints are not useful when a server can send the final response right away; ordinary `preload` or `preconnect` in that response is the simpler tool. A hint may have no opportunity to help when the response is already ready, and a cached resource gives it nothing to do. No such comparison was run for this site, so the checklist is a procedure rather than a result. For the broader art of locating a slow layer before changing one, see [Web Performance: From DNS to Browser](/articles/web-performance-from-dns-to-browser-find-the-slow-layer).
+Do not attach a fixed number of milliseconds to the status code.
+
+The effect depends on when the server can send the hint, how long the final response takes, the client's network and cache state, and whether the resource is needed at all.
+
+Chrome's own note is that Early Hints are not useful when a server can send the final response right away; ordinary `preload` or `preconnect` in that response is the simpler tool.
+
+A hint may have no opportunity to help when the response is already ready, and a cached resource gives it nothing to do.
+
+No such comparison was run for this site, so the checklist is a procedure rather than a result.
+
+For the broader art of locating a slow layer before changing one, see [Web Performance: From DNS to Browser](/articles/web-performance-from-dns-to-browser-find-the-slow-layer).
 
 ## Is 103 an SEO signal?
 
 No. RFC 8297 defines response timing and client preparation, not indexing or ranking, and it does not designate 103 as a search signal. A 103 response does not establish that a page is indexable. Evaluate it as a delivery mechanism with correct fallback behaviour, and keep that claim separate from crawlability work.
 
-There is a small honesty trap here. Saying that a specification does not define a ranking signal is a statement about the document, not proof that no effect can exist. What can be said is bounded: the RFC assigns 103 an informational role, and it says nothing about search. A crawler still evaluates the final response, and an interim response does not change the status, the HTML or the directives that determine whether a page can be fetched and stored. That is why 103 belongs in a delivery conversation, while robots directives, status codes and canonicalisation belong in a crawlability one. The two should not be merged in a report. For the response side of that boundary, see [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx) and [Core Web Vitals: Diagnose LCP, INP and CLS](/articles/core-web-vitals-diagnose-lcp-inp-cls).
+There is a small honesty trap here.
+
+Saying that a specification does not define a ranking signal is a statement about the document, not proof that no effect can exist.
+
+What can be said is bounded: the RFC assigns 103 an informational role, and it says nothing about search.
+
+A crawler still evaluates the final response, and an interim response does not change the status, the HTML or the directives that determine whether a page can be fetched and stored.
+
+That is why 103 belongs in a delivery conversation, while robots directives, status codes and canonicalisation belong in a crawlability one.
+
+The two should not be merged in a report.
+
+For the response side of that boundary, see [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx) and [Core Web Vitals: Diagnose LCP, INP and CLS](/articles/core-web-vitals-diagnose-lcp-inp-cls).
 
 ## How is Early Hints different from response prioritization?
 
 Early Hints exposes resource hints before the final response; priority signals communicate scheduling preferences to intermediaries. They address different questions — what the client may prepare for, and how a queued request should be ordered. A deployment may use one, both or neither, and each needs its own evidence.
 
-Priority information travels on the request or response as a hint about relative importance, and an intermediary may use it to reorder work it is already doing. Early Hints does not order anything; it hands the client a possible task while the origin is still busy. One is about queue position, the other about starting work sooner. Neither is a ranking factor, and neither substitutes for a working final response. Keeping them distinct matters when a team reviews a timing change: attributing an improvement to 103 because a priority header also changed in the same release is exactly the coincidence the evaluation checklist is meant to prevent. The complementary mechanism is described in [The HTTP Priority Header: What Priority Signals Actually Do](/articles/http-priority-header-what-priority-signals-actually-do).
+Priority information travels on the request or response as a hint about relative importance, and an intermediary may use it to reorder work it is already doing.
+
+Early Hints does not order anything; it hands the client a possible task while the origin is still busy.
+
+One is about queue position, the other about starting work sooner.
+
+Neither is a ranking factor, and neither substitutes for a working final response.
+
+Keeping them distinct matters when a team reviews a timing change: attributing an improvement to 103 because a priority header also changed in the same release is exactly the coincidence the evaluation checklist is meant to prevent.
+
+The complementary mechanism is described in [The HTTP Priority Header: What Priority Signals Actually Do](/articles/http-priority-header-what-priority-signals-actually-do).
 
 ## What would count as evidence for a decision on 103?
 
 Evidence would be a repeatable observation on your own path: the 103 sequence captured at the client, the hinted request's start time relative to a controlled baseline, and confirmation the final page reused it. Without that, the honest decision is to treat 103 as an available method, not a deployed gain.
 
-A decision record would name the pages, the browser versions, the protocol, the exact hints and the baseline capture, then state what changed and what did not. If the result is inconclusive, the correct entry is "no demonstrated benefit on this path" — not "103 is slow" and not "103 saves time". The worked example in the body of this piece is deliberately a procedure, not a measured incident: nothing was captured from a live 103 deployment here, because none was available to capture. The artifact worth collecting next time is a client-side network capture showing the interim response and the initiator of the hinted request, paired with the same capture with the hints disabled. That pair would support a claim. A single emission log, a vendor headline or an remembered benchmark would not. The lens is the same one used for [What Happens When a Crawler Requests a URL?](/articles/what-happens-when-a-crawler-requests-a-url): decide from the evidence the path actually gives you, and say plainly where it runs out.
+A decision record would name the pages, the browser versions, the protocol, the exact hints and the baseline capture, then state what changed and what did not.
+
+If the result is inconclusive, the correct entry is "no demonstrated benefit on this path" — not "103 is slow" and not "103 saves time".
+
+The worked example in the body of this piece is deliberately a procedure, not a measured incident: nothing was captured from a live 103 deployment here, because none was available to capture.
+
+The artifact worth collecting next time is a client-side network capture showing the interim response and the initiator of the hinted request, paired with the same capture with the hints disabled.
+
+That pair would support a claim.
+
+A single emission log, a vendor headline or an remembered benchmark would not.
+
+The lens is the same one used for [What Happens When a Crawler Requests a URL?](/articles/what-happens-when-a-crawler-requests-a-url): decide from the evidence the path actually gives you, and say plainly where it runs out.
+
+<KeyPoint>
+Capture the 103 at the client and verify the hinted request starts earlier and is reused before claiming a gain.
+</KeyPoint>
 
 ## References & Further Reading
 

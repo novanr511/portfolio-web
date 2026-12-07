@@ -9,39 +9,125 @@ tags:
   - Evaluation
 ---
 
+<Lead>
+A team usually meets the cache as a memory alarm, and the reflex is to make it larger. That can reduce concurrent requests and raise latency even as each answer speeds up.
+</Lead>
+
+## In short
+
+Managing it means choosing which stable context to keep, how much memory to reserve and what to evict. No serving measurement is reported here, and enlarging it can raise latency.
+
+{/* note-style:batch690 */}
+
 Managing a KV cache means choosing which context to keep, how much memory to reserve per request and what to evict; making the cache larger is not a decision.
 
-A serving team usually meets the KV cache as a memory alarm rather than a design choice. The same context that makes a model useful also holds attention state in accelerator memory for every active request, and the reflex fix — make the cache larger — can reduce the number of concurrent requests that fit, raising latency even when individual requests get faster. I have not measured inference cost, cache utilisation or serving latency for this article, and no benchmark was run. The one first-hand item is a build-time decision about this site's llms-full.txt route, which shows where work was moved but says nothing about GPU memory.
+A serving team usually meets the KV cache as a memory alarm rather than a design choice.
+
+The same context that makes a model useful also holds attention state in accelerator memory for every active request, and the reflex fix — make the cache larger — can reduce the number of concurrent requests that fit, raising latency even when individual requests get faster.
+
+I have not measured inference cost, cache utilisation or serving latency for this article, and no benchmark was run.
+
+The one first-hand item is a build-time decision about this site's llms-full.txt route, which shows where work was moved but says nothing about GPU memory.
 
 ## What does managing a KV cache actually decide?
 
 It decides three things: which stable context to keep, how much memory to reserve per active request, and what to evict when capacity runs out. Those are policy choices over working state, not a size derivation. The per-token byte arithmetic is a separate question; the decision here is which request earns the space.
 
-Management matters because the cache is not a fixed structure. The PagedAttention paper describes each request's KV cache as large and changing size as generation proceeds, with naive allocation wasting memory through fragmentation and redundant duplication; that waste limits how many requests can be batched together (source-reported). The paper's answer borrows virtual memory and paging from operating systems, storing the cache in fixed-size blocks so it can grow without reserving a maximum up front and can be shared across requests with a common prefix. The accompanying vLLM system is reported to reach near-zero waste and 2–4× throughput at comparable latency against FasterTransformer and Orca, with the authors noting the gain is larger for longer sequences, larger models and more complex decoding (source-reported, SOSP 2023). That qualification is the part to carry: the multiple belongs to those systems and workloads. I did not reproduce it, and it is not a constant that transfers to a different stack. The more durable claim is narrower — allocation changes how much of the cache is usable, so "how big is the cache" is the wrong first question. The batching layer that decides whether a well-allocated cache is used well is covered in [Serving Frameworks](/articles/serving-frameworks-what-vllm-style-batching-changes).
+Management matters because the cache is not a fixed structure.
+
+The PagedAttention paper describes each request's KV cache as large and changing size as generation proceeds, with naive allocation wasting memory through fragmentation and redundant duplication; that waste limits how many requests can be batched together (source-reported).
+
+The paper's answer borrows virtual memory and paging from operating systems, storing the cache in fixed-size blocks so it can grow without reserving a maximum up front and can be shared across requests with a common prefix.
+
+The accompanying vLLM system is reported to reach near-zero waste and 2–4× throughput at comparable latency against FasterTransformer and Orca, with the authors noting the gain is larger for longer sequences, larger models and more complex decoding (source-reported, SOSP 2023).
+
+That qualification is the part to carry: the multiple belongs to those systems and workloads.
+
+I did not reproduce it, and it is not a constant that transfers to a different stack.
+
+The more durable claim is narrower — allocation changes how much of the cache is usable, so "how big is the cache" is the wrong first question.
+
+The batching layer that decides whether a well-allocated cache is used well is covered in [Serving Frameworks](/articles/serving-frameworks-what-vllm-style-batching-changes).
 
 ## When is a prefix worth caching at all?
 
 Only when the same bytes arrive again. Anthropic's prompt-caching guide defines cache breakpoints and the conditions for reuse; a prefix that changes with a timestamp or a user identifier cannot be reused, however similar it looks. Split the stable part from the variable part first — that usually changes the outcome more than resizing the cache.
 
-Consider a service that sends a 2,000-token system prefix with every request and serves 50 concurrent requests. Every number in that sentence is ASSUMED for illustration; I did not run this service, and the totals implied below are DERIVED from those assumptions rather than observed. Three checks decide whether the prefix earns cache space. First, is it byte-identical across calls — the reuse condition the caching guide documents? Second, does memory for 50 concurrent copies of that context fit alongside the model weights, following the memory model implied by the serving paper? Third, if it does not fit, is the better lever a shorter prefix, a smaller batch or a different allocation policy? The outcome is a capacity decision with a recorded trade-off, not a benchmark result. OpenAI documents the same billing idea for repeated prefixes (source-reported), so the reuse condition is not peculiar to one vendor in principle; the thresholds and rates are vendor-specific and belong in the current docs, not in memory. The pricing side of repeated context is covered in [Prompt Caching](/articles/prompt-caching-reducing-cost-on-repeated-context). The method here transfers; the numbers do not.
+Consider a service that sends a 2,000-token system prefix with every request and serves 50 concurrent requests.
+
+Every number in that sentence is ASSUMED for illustration; I did not run this service, and the totals implied below are DERIVED from those assumptions rather than observed.
+
+Three checks decide whether the prefix earns cache space.
+
+First, is it byte-identical across calls — the reuse condition the caching guide documents?
+
+Second, does memory for 50 concurrent copies of that context fit alongside the model weights, following the memory model implied by the serving paper?
+
+Third, if it does not fit, is the better lever a shorter prefix, a smaller batch or a different allocation policy?
+
+The outcome is a capacity decision with a recorded trade-off, not a benchmark result.
+
+OpenAI documents the same billing idea for repeated prefixes (source-reported), so the reuse condition is not peculiar to one vendor in principle; the thresholds and rates are vendor-specific and belong in the current docs, not in memory.
+
+The pricing side of repeated context is covered in [Prompt Caching](/articles/prompt-caching-reducing-cost-on-repeated-context).
+
+The method here transfers; the numbers do not.
 
 ## Why does the order of the prefix matter?
 
 Prefix caching reuses a match from the beginning of a request, so a stable block followed by a changing suffix can be reused while the reverse cannot. Put the invariant text first and the per-user tail last. This follows the documented behaviour of cache breakpoints, not a benchmark, and I have not confirmed it on a live serving stack.
 
-A prefix that embeds a timestamp, a request ID or a user name looks stable because its structure is stable, but every call sees different bytes. That cache entry occupies memory and is never hit. Moving the variable fields to the end of the prompt is a change to the application, not to the serving engine, and it is usually cheaper than tuning cache capacity. The Anthropic guide's cache-control mechanism is what makes this concrete: breakpoints mark where a reusable prefix ends, and reuse depends on what precedes them (source-reported). The boundary is worth stating plainly — this is a property of prefix matching, so it applies only where the engine implements prefix caching. A system without it gains nothing from reordering. I have not tested the reordering, so treat it as a design consequence with a clear mechanism rather than a measured improvement. For the per-token size arithmetic, see [KV Cache and Memory: Why Long Conversations Get Expensive](/articles/kv-cache-and-memory-why-long-conversations-get-expensive); that article derives the bytes, while this one decides what to keep.
+A prefix that embeds a timestamp, a request ID or a user name looks stable because its structure is stable, but every call sees different bytes.
+
+That cache entry occupies memory and is never hit.
+
+Moving the variable fields to the end of the prompt is a change to the application, not to the serving engine, and it is usually cheaper than tuning cache capacity.
+
+The Anthropic guide's cache-control mechanism is what makes this concrete: breakpoints mark where a reusable prefix ends, and reuse depends on what precedes them (source-reported).
+
+The boundary is worth stating plainly — this is a property of prefix matching, so it applies only where the engine implements prefix caching.
+
+A system without it gains nothing from reordering.
+
+I have not tested the reordering, so treat it as a design consequence with a clear mechanism rather than a measured improvement.
+
+For the per-token size arithmetic, see [KV Cache and Memory: Why Long Conversations Get Expensive](/articles/kv-cache-and-memory-why-long-conversations-get-expensive); that article derives the bytes, while this one decides what to keep.
 
 ## Should I add capacity or evict entries?
 
 Add capacity when the same prefixes recur and hit rate is high; evict, shorten or shrink the batch when memory is the binding constraint. Hit rate and cost per successful answer are the diagnostics I would use, and both are ASSUMED planning inputs here because I measured neither on a serving stack.
 
-A larger cache holds more prefixes but consumes memory that could have served another concurrent request. The PagedAttention result is about exactly this tension: waste from fragmentation and duplication reduces the number of requests that fit, and reducing that waste improved reported throughput at comparable latency (source-reported). Eviction is the other side of the same budget. When a new prefix arrives and the cache is full, something must be removed; removing an entry that would be reused soon costs more than removing a cold one, but predicting reuse needs a signal. Hit rate supplies that signal only after traffic has been observed. This is why the sequence matters: identify what repeats, measure whether it is reused, then size the cache. I am proposing that order as a decision rule — DERIVED from the two documented mechanisms — not reporting it as a validated practice. The counterargument that a bigger cache is always better is fair when the same prefixes recur and incomplete when concurrency needs the memory. Without a measured hit rate, both positions are guesses.
+A larger cache holds more prefixes but consumes memory that could have served another concurrent request.
+
+The PagedAttention result is about exactly this tension: waste from fragmentation and duplication reduces the number of requests that fit, and reducing that waste improved reported throughput at comparable latency (source-reported).
+
+Eviction is the other side of the same budget.
+
+When a new prefix arrives and the cache is full, something must be removed; removing an entry that would be reused soon costs more than removing a cold one, but predicting reuse needs a signal.
+
+Hit rate supplies that signal only after traffic has been observed.
+
+This is why the sequence matters: identify what repeats, measure whether it is reused, then size the cache.
+
+I am proposing that order as a decision rule — DERIVED from the two documented mechanisms — not reporting it as a validated practice.
+
+The counterargument that a bigger cache is always better is fair when the same prefixes recur and incomplete when concurrency needs the memory.
+
+Without a measured hit rate, both positions are guesses.
 
 ## What is the first-hand evidence behind this article?
 
 One artifact, and it is not a serving measurement. On 22 November 2026 this site moved llms-full.txt from a per-request build that read the MDX files from disk and returned a multi-megabyte response with no Cache-Control header to a build-time prerender with a one-day Cache-Control. That documents where work happens; it does not measure inference cost.
 
-The dated audit recorded a per-request route returning roughly 7 MB without a cache header; the later note records llms-full.txt as generated at build time, limited to curated content and served with a one-day Cache-Control. I treat both as first-hand observations of a build decision I made, not as evidence about GPU memory or tokens per second. They matter here for one reason: they are a concrete case of moving repeated work out of the hot path, which has the same shape as reusing a cached prefix — and, like prefix reuse, the benefit depends on whether anyone requests the artifact twice. Every other number in this article is source-reported from the papers and docs, or ASSUMED and DERIVED in the worked example. No cache was instrumented, no hit rate was collected and no inference cost was measured.
+The dated audit recorded a per-request route returning roughly 7 MB without a cache header; the later note records llms-full.txt as generated at build time, limited to curated content and served with a one-day Cache-Control.
+
+I treat both as first-hand observations of a build decision I made, not as evidence about GPU memory or tokens per second.
+
+They matter here for one reason: they are a concrete case of moving repeated work out of the hot path, which has the same shape as reusing a cached prefix — and, like prefix reuse, the benefit depends on whether anyone requests the artifact twice.
+
+Every other number in this article is source-reported from the papers and docs, or ASSUMED and DERIVED in the worked example.
+
+No cache was instrumented, no hit rate was collected and no inference cost was measured.
 
 ## What test can I run before changing the cache?
 
@@ -55,13 +141,29 @@ Record the exact prefix bytes sent on each request, then count how often the sam
 6. Add a cache breakpoint at the end of the stable block if the engine supports it.
 7. Re-run after a model, precision or traffic change, and record the decision plus the trigger for revisiting it.
 
-The test is not meant to produce a universal cache size. It forces two questions apart: what repeats, and what the memory costs. Only the first justifies reuse; only the second bounds how much of it can be held.
+The test is not meant to produce a universal cache size.
+
+It forces two questions apart: what repeats, and what the memory costs.
+
+Only the first justifies reuse; only the second bounds how much of it can be held.
 
 ## Where does this decision rule fail?
 
 It cannot make a changing prefix reusable, and it cannot promise lower latency under all loads. It rests on reported serving results and a documented caching guide, neither of which I reproduced, and on a workload I did not observe. A cache that fills with cold entries can consume memory without a benefit.
 
-The rule also assumes you can observe the prefix and the hit rate. Some managed APIs hide both, leaving billed token counts as the only proxy; a short log of billed cached tokens is weaker than a hit-rate counter but still better than a guess. The honest scope is narrow: this is a way to decide what to try first, with the evidence status of every input attached. It is not a performance model, and it makes no claim about what your latency will be. The multiplier itself is fixed by architecture, which is a different decision from the one made here.
+The rule also assumes you can observe the prefix and the hit rate.
+
+Some managed APIs hide both, leaving billed token counts as the only proxy; a short log of billed cached tokens is weaker than a hit-rate counter but still better than a guess.
+
+The honest scope is narrow: this is a way to decide what to try first, with the evidence status of every input attached.
+
+It is not a performance model, and it makes no claim about what your latency will be.
+
+The multiplier itself is fixed by architecture, which is a different decision from the one made here.
+
+<KeyPoint>
+Decide what earns cache space before adding capacity.
+</KeyPoint>
 
 ## References & Further Reading
 

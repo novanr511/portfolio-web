@@ -9,27 +9,61 @@ tags:
   - Web Performance
 ---
 
+<Lead>
+A `curl 60` error for `www.novandri.com` stopped the request before the redirect could run. The SAN omitted that hostname; after the certificate was reissued, the server returned 308.
+</Lead>
+
+## In short
+
+A worked diagnosis: curl 60 on www.novandri.com, a missing SAN, a reissued certificate, and a 308. See where TLS ends and HTTP redirects begin.
+
+{/* note-style:batch60 */}
+
 A TLS check happens after DNS and before HTTP, so a certificate that omits the hostname stops the connection before any redirect exists.
 
-A TLS check happens after DNS and before any HTTP status line. When `www.novandri.com` failed, the hostname resolved but the certificate did not carry that name, so the connection ended with a curl error rather than a redirect. The ordering explains why the fix was a certificate change first and a rewrite rule later.
+A TLS check happens after DNS and before any HTTP status line.
+
+When `www.novandri.com` failed, the hostname resolved but the certificate did not carry that name, so the connection ended with a curl error rather than a redirect.
+
+The ordering explains why the fix was a certificate change first and a rewrite rule later.
 
 ## What does a certificate name actually certify?
 
 A certificate binds a public key to one or more names. Modern clients match the hostname in the URL against entries in the Subject Alternative Name extension, specifically `dNSName` values. RFC 9525 says the Common Name field must not be used for that match. A name absent from the SAN is not covered.
 
-The failing certificate on this site had `CN=novandri.com` and a single SAN entry, `DNS:novandri.com`. That is a valid certificate for the apex and an invalid one for `www`. A Common Name that looks close enough is irrelevant to an automated client: the comparison is against the SAN list, label by label. This is why a certificate can be perfectly good for one hostname and worthless for another on the same zone.
+The failing certificate on this site had `CN=novandri.com` and a single SAN entry, `DNS:novandri.com`.
+
+That is a valid certificate for the apex and an invalid one for `www`.
+
+A Common Name that looks close enough is irrelevant to an automated client: the comparison is against the SAN list, label by label.
+
+This is why a certificate can be perfectly good for one hostname and worthless for another on the same zone.
 
 ## How do SNI and SAN work together?
 
 SNI is the hint a client sends in the TLS handshake: "I want the certificate for this hostname." The server uses it to choose which certificate to present on a shared address. The SAN is the list the client then checks. Correct SNI with a SAN that omits the hostname still fails.
 
-Thousands of hosts can share one IP address, so the server needs that hint before it selects a certificate. RFC 6066 defines the extension, carried in the `ClientHello`. Without SNI, a server falls back to a default certificate, which is another way to end up with a name mismatch. The two settings are separate: one chooses which certificate is served, and the other decides whether the served certificate is acceptable. A single certificate can list several SAN entries, so one deployment can cover apex and `www` at once. That was the shape of the replacement here: once `www` was added to the project, its name appeared alongside the existing apex name rather than requiring a separate server.
+Thousands of hosts can share one IP address, so the server needs that hint before it selects a certificate.
+
+RFC 6066 defines the extension, carried in the `ClientHello`.
+
+Without SNI, a server falls back to a default certificate, which is another way to end up with a name mismatch.
+
+The two settings are separate: one chooses which certificate is served, and the other decides whether the served certificate is acceptable.
+
+A single certificate can list several SAN entries, so one deployment can cover apex and `www` at once.
+
+That was the shape of the replacement here: once `www` was added to the project, its name appeared alongside the existing apex name rather than requiring a separate server.
 
 ## What is the difference between a wrong name and an expired certificate?
 
 Both stop the fetch, but they fail at different checks. Expiry is a validity-window test; a wrong name is an identity match against the SAN. The `www` certificate was inside its window and from a trusted issuer, so the only failing test was the name. That narrows the remedy to reissuing with the right SAN.
 
-An expired certificate would have produced a different curl message and a renewal fix. Here the issuer was Let's Encrypt YR2 and the dates covered 13 November 2026 through 11 February 2027, so neither chain trust nor timing explains the failure. A client's error text is the fastest way to tell those branches apart; inferring the cause from a browser warning is slower and less precise.
+An expired certificate would have produced a different curl message and a renewal fix.
+
+Here the issuer was Let's Encrypt YR2 and the dates covered 13 November 2026 through 11 February 2027, so neither chain trust nor timing explains the failure.
+
+A client's error text is the fastest way to tell those branches apart; inferring the cause from a browser warning is slower and less precise.
 
 ## What did the failing www request actually return?
 
@@ -40,7 +74,13 @@ $ curl -I https://www.novandri.com/
 curl: (60) SSL: no alternative certificate subject name matches target host name 'www.novandri.com'
 ```
 
-There is no status line in that output, and that is the point. The client never reached the stage where a server could send 200 or 308. The validity window and issuer were fine; only the name list was wrong. What you capture at this stage is a transport error, not an HTTP observation, and treating it as the latter sends you to the wrong configuration file.
+There is no status line in that output, and that is the point.
+
+The client never reached the stage where a server could send 200 or 308.
+
+The validity window and issuer were fine; only the name list was wrong.
+
+What you capture at this stage is a transport error, not an HTTP observation, and treating it as the latter sends you to the wrong configuration file.
 
 ## Why was this not a redirect problem?
 
@@ -48,19 +88,37 @@ A redirect is an HTTP response, and HTTP starts only after the TLS handshake suc
 
 <Figure src="/images/articles/inline/https-tls-and-seo-diagnose-certificates-and-redirects-1.png" alt="A left-to-right chain: DNS resolution, then TLS handshake, then HTTP response and Location header, with the handshake shown as the gate before any HTTP status exists." caption="Conceptual: HTTP begins only after a successful handshake; a name mismatch ends the chain before any status line or Location header." />
 
-DNS was healthy at the same moment: `dig +short www.novandri.com A` returned addresses, so the hostname resolved. The failure sat between resolution and HTTP. That is why the layer order in [How Crawlers Actually Fetch Pages](/articles/how-crawlers-actually-fetch-pages-protocol-limits-and-caching) matters, and why the later status codes belong to [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx) rather than to this diagnosis. A redirect cannot rescue a socket that never opened, no matter how carefully the rule is written.
+DNS was healthy at the same moment: `dig +short www.novandri.com A` returned addresses, so the hostname resolved.
+
+The failure sat between resolution and HTTP.
+
+That is why the layer order in [How Crawlers Actually Fetch Pages](/articles/how-crawlers-actually-fetch-pages-protocol-limits-and-caching) matters, and why the later status codes belong to [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx) rather than to this diagnosis.
+
+A redirect cannot rescue a socket that never opened, no matter how carefully the rule is written.
 
 ## What fixed the certificate, and how was the fix verified?
 
 The cause was not DNS but platform configuration: `www` had never been added to the Vercel project. Running `vercel domains add www.novandri.com portfolio-web` caused a new certificate to be issued with `DNS:www.novandri.com` in its SAN. A repeat `curl -I` returned HTTP/2 200.
 
-Nameservers were already `ns1.vercel-dns.com` and `ns2.vercel-dns.com`, confirmed with `vercel domains inspect novandri.com`, and the `www` A records pointed at Vercel addresses. Resolution and hosting were in place; only the project's domain list was missing the hostname. Vercel's domain documentation describes that assignment step separately from DNS, and the CLI reference documents the `domains add` form used here. A record without a project assignment gets you to the edge, but not to a certificate that names you.
+Nameservers were already `ns1.vercel-dns.com` and `ns2.vercel-dns.com`, confirmed with `vercel domains inspect novandri.com`, and the `www` A records pointed at Vercel addresses.
+
+Resolution and hosting were in place; only the project's domain list was missing the hostname.
+
+Vercel's domain documentation describes that assignment step separately from DNS, and the CLI reference documents the `domains add` form used here.
+
+A record without a project assignment gets you to the edge, but not to a certificate that names you.
 
 ## How did the www to apex redirect get added?
 
 After the certificate worked, a middleware rule in `src/middleware.ts` redirected `www` to the apex with a 308. A live check returned HTTP/2 308 with a `location: https://novandri.com/` header. Separately, HTTP on the apex upgrades to HTTPS in one hop, with no `www` step in the chain.
 
-The order of those two changes is the useful part. A redirect cannot be validated while the handshake fails, so certificate coverage came first and the canonical rule second. A 308 is a permanent redirect that preserves the request method; the observable evidence here is the status and `Location` header, not an assumption about how a search engine will weigh them. Checking the final response after following the hop is still worthwhile, because a healthy redirect that lands on another error has solved nothing.
+The order of those two changes is the useful part.
+
+A redirect cannot be validated while the handshake fails, so certificate coverage came first and the canonical rule second.
+
+A 308 is a permanent redirect that preserves the request method; the observable evidence here is the status and `Location` header, not an assumption about how a search engine will weigh them.
+
+Checking the final response after following the hop is still worthwhile, because a healthy redirect that lands on another error has solved nothing.
 
 ## How would you reproduce this check on your own hostname?
 
@@ -75,19 +133,45 @@ openssl s_client -connect novandri.com:443 -servername www.novandri.com \
   < /dev/null 2>/dev/null | openssl x509 -noout -subject -ext subjectAltName -dates
 ```
 
-I captured the curl output above; the `openssl` line is a recipe, not a quoted result. Look for the hostname in the SAN list rather than in the subject line, and check the dates separately. Running both commands before changing anything gives you a baseline you can compare after a reissue. I did not keep the post-fix certificate dump, so I am quoting only the `curl -I` result of HTTP/2 200 and the reported SAN change. A saved before-and-after pair of `openssl` extracts would be stronger evidence than a summary sentence; that is the artifact I would capture next time.
+I captured the curl output above; the `openssl` line is a recipe, not a quoted result.
+
+Look for the hostname in the SAN list rather than in the subject line, and check the dates separately.
+
+Running both commands before changing anything gives you a baseline you can compare after a reissue.
+
+I did not keep the post-fix certificate dump, so I am quoting only the `curl -I` result of HTTP/2 200 and the reported SAN change.
+
+A saved before-and-after pair of `openssl` extracts would be stronger evidence than a summary sentence; that is the artifact I would capture next time.
 
 ## Is HTTPS a ranking switch?
 
 No. Google described HTTPS as a very lightweight signal affecting fewer than 1% of global queries when it introduced it in 2014, and said content carried more weight. Its practical role here is a trust baseline: without a valid certificate there is no fetch to rank. Those two claims should not be merged.
 
-A baseline is not a boost. Fixing the certificate restored the ability to complete a handshake; it did not, on its own, change what the pages say or how they are indexed. I measured neither traffic nor ranking after the change, so the honest claim stops at the wire evidence. If someone wants a stronger SEO statement, they need a before-and-after series with dates, not a successful `curl`.
+A baseline is not a boost.
+
+Fixing the certificate restored the ability to complete a handshake; it did not, on its own, change what the pages say or how they are indexed.
+
+I measured neither traffic nor ranking after the change, so the honest claim stops at the wire evidence.
+
+If someone wants a stronger SEO statement, they need a before-and-after series with dates, not a successful `curl`.
 
 ## What does this diagnosis not prove?
 
 It proves a name mismatch was present, that a certificate covering `www` was issued, and that a 200 and later a 308 were observed. It does not prove a crawl-rate change, a ranking movement, or a recovery in impressions. Those need before-and-after data from Search Console and server logs.
 
-The standards involved are narrow. RFC 9525 covers how a client verifies service identity; RFC 6066 defines SNI; the Vercel docs cover hostname assignment and certificate issuance. None of them defines a search ranking effect. Keep the certificate fact, the HTTP fact, and the search claim in separate columns of your notes, and write down what each source actually supports. That habit is what turns a fix into a diagnosis you can revisit months later.
+The standards involved are narrow.
+
+RFC 9525 covers how a client verifies service identity; RFC 6066 defines SNI; the Vercel docs cover hostname assignment and certificate issuance.
+
+None of them defines a search ranking effect.
+
+Keep the certificate fact, the HTTP fact, and the search claim in separate columns of your notes, and write down what each source actually supports.
+
+That habit is what turns a fix into a diagnosis you can revisit months later.
+
+<KeyPoint>
+Resolve the certificate name before expecting the TLS connection to return its redirect.
+</KeyPoint>
 
 ## References & Further Reading
 

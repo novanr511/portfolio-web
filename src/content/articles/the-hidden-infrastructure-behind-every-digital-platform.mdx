@@ -9,56 +9,143 @@ tags:
   - Crawlability
 ---
 
+<Lead>
+A certificate error yields no status line; a DNS failure yields no connection. The article traces one request through naming, transport, TLS and HTTP to show why the order decides the test.
+</Lead>
+
+## In short
+
+Standards define what each layer may do, not what a deployment did on a given day. Dated response observations are narrow artifacts, but they narrow the search when a page fails.
+
+{/* note-style:batch570 */}
+
 A page load is a chain of DNS, HTTP, and transport layers, each with its own failure mode and control point.
-A URL looks like one thing: type it, get a page. The reality is a chain of independent layers, each with its own failure mode and its own control point. This article traces one request on this site, a static Next.js application served from Vercel, using response observations captured on 22 November 2026. It ran no latency benchmark and deployed no QUIC traffic, so every figure below is either a dated observation or a labelled assumption.
+
+A URL looks like one thing: type it, get a page.
+
+The reality is a chain of independent layers, each with its own failure mode and its own control point.
+
+This article traces one request on this site, a static Next.js application served from Vercel, using response observations captured on 22 November 2026.
+
+It ran no latency benchmark and deployed no QUIC traffic, so every figure below is either a dated observation or a labelled assumption.
 
 ## What happens between a URL and a response?
 
 A request crosses four layers in order. DNS turns a hostname into addresses; a transport connection carries bytes; TLS authenticates the server before HTTP speaks; then HTTP assigns meaning to the exchange through methods, status codes and headers. The standards define what each layer may do. They do not say what any particular deployment actually did on a given day.
 
-RFC 1035 specifies the DNS implementation; RFC 9110 defines the shared HTTP vocabulary; RFC 9114 maps that vocabulary onto QUIC. The ordering matters for diagnosis. A failure early in the chain prevents later layers from producing anything to inspect, which is why a certificate error yields no status line and a DNS failure yields no connection at all. Knowing the order tells you which artifact to look for first.
+RFC 1035 specifies the DNS implementation; RFC 9110 defines the shared HTTP vocabulary; RFC 9114 maps that vocabulary onto QUIC.
+
+The ordering matters for diagnosis.
+
+A failure early in the chain prevents later layers from producing anything to inspect, which is why a certificate error yields no status line and a DNS failure yields no connection at all.
+
+Knowing the order tells you which artifact to look for first.
 
 ## What did one request on this site actually return?
 
 On 22 November 2026, a request for this site's robots.txt returned HTTP/2 200 with `cache-control: public, max-age=0, must-revalidate`, an etag and `server: Vercel`. A nonexistent URL returned HTTP/2 404 with `x-matched-path: /404` and an edge cache hit. A held draft returned 308. These are response observations at one moment, not measurements of latency or traffic.
 
-Read each field for what it is. The 200 means a body was delivered with revalidation metadata; an `age` value on such a response measures time in an edge cache, not time in a crawler queue. The 404 carried a genuine error status and a dedicated matched path, so the error layout was served with an error status rather than a friendly page wearing a 200. The 308 on the held draft is a publishing control, not a fault. None of these captures exposes how long any stage took: treating a curl capture as a trace would invent a measurement. The layer-by-layer method is set out in [Web Performance: Find the Slow Layer](/articles/web-performance-from-dns-to-browser-find-the-slow-layer).
+Read each field for what it is.
+
+The 200 means a body was delivered with revalidation metadata; an `age` value on such a response measures time in an edge cache, not time in a crawler queue.
+
+The 404 carried a genuine error status and a dedicated matched path, so the error layout was served with an error status rather than a friendly page wearing a 200.
+
+The 308 on the held draft is a publishing control, not a fault.
+
+None of these captures exposes how long any stage took: treating a curl capture as a trace would invent a measurement.
+
+The layer-by-layer method is set out in [Web Performance: Find the Slow Layer](/articles/web-performance-from-dns-to-browser-find-the-slow-layer).
 
 ## What does DNS guarantee, and where does caching change it?
 
 DNS is a distributed database with caches, not a live directory. RFC 1035 defines resource records with a time-to-live, so a changed record spreads gradually and two resolvers can hold different answers at the same instant without either being wrong. A cached answer short-circuits the lookup entirely. Resolution is a dependency: existing connections can survive while new ones cannot start.
 
-The distinction between "updated" and "visible everywhere" is the operational one. A recorded check on 22 November 2026 reported `ns1.vercel-dns.com` and `ns2.vercel-dns.com` to be the authoritative nameservers for this domain, and a query of both hostnames returned addresses rather than a single shared record. A provider can flatten an alias into address records at the edge, so the record type observed on the wire need not match the one configured in a dashboard. For a cutover, lowering the TTL in advance and then comparing an authoritative answer with a recursive one is a check you can run; promising that every resolver will converge within the old window is not. The worked dig walk is in [DNS for SEO](/articles/dns-for-seo-how-domain-resolution-works).
+The distinction between "updated" and "visible everywhere" is the operational one.
+
+A recorded check on 22 November 2026 reported `ns1.vercel-dns.com` and `ns2.vercel-dns.com` to be the authoritative nameservers for this domain, and a query of both hostnames returned addresses rather than a single shared record.
+
+A provider can flatten an alias into address records at the edge, so the record type observed on the wire need not match the one configured in a dashboard.
+
+For a cutover, lowering the TTL in advance and then comparing an authoritative answer with a recursive one is a check you can run; promising that every resolver will converge within the old window is not.
+
+The worked dig walk is in [DNS for SEO](/articles/dns-for-seo-how-domain-resolution-works).
 
 ## What do HTTP status codes and headers tell you?
 
 RFC 9110 defines HTTP as a stateless application-level protocol, with methods, status codes and headers as shared vocabulary. A status code reports the outcome of the protocol request, not a business result; a 200 means a body was delivered, not that a search engine indexed it. RFC 9111 adds the caching rules those headers invoke.
 
-Two distinctions in the specifications prevent much confusion. A resource is not its representation: the same resource can be served as HTML or JSON, and asking for a different representation is not asking for different data. Statelessness means each request is independent, so sessions are built on top of the protocol rather than provided by it. On this site the observed `cache-control` value and etag describe revalidation, and the 304 seen on an etag request is the expected conditional response with no body. Keeping the status fact, the cache fact and any search claim in separate columns of a diagnosis is what stops a delivery observation from becoming an indexing conclusion.
+Two distinctions in the specifications prevent much confusion.
+
+A resource is not its representation: the same resource can be served as HTML or JSON, and asking for a different representation is not asking for different data.
+
+Statelessness means each request is independent, so sessions are built on top of the protocol rather than provided by it.
+
+On this site the observed `cache-control` value and etag describe revalidation, and the 304 seen on an etag request is the expected conditional response with no body.
+
+Keeping the status fact, the cache fact and any search claim in separate columns of a diagnosis is what stops a delivery observation from becoming an indexing conclusion.
 
 ## How do TLS and the 308 redirect fit into the chain?
 
 TLS verifies the server's name before any HTTP status can exist. A certificate that omits a hostname ends the handshake with curl error 60, leaving no status line to interpret. Once the certificate covers the name, a 308 can move the request. It is a permanent, method-preserving redirect; on this site it carried HTTP to HTTPS in one hop.
 
-The order of those two changes is the useful part. A redirect cannot be validated while the handshake fails, so certificate coverage comes first and the canonical rule second. A recorded check on `www.novandri.com` returned curl error 60 with no status line because the certificate's subject alternative names omitted that hostname; the cause was platform configuration rather than DNS. After the hostname was added to the project, a new certificate was issued and a 200 was observed, followed by a 308 to the apex. The 308 establishes that an upgrade rule exists and that the method is preserved. It establishes nothing about how a search engine weighs it. The full sequence is documented in [HTTPS, TLS, and SEO](/articles/https-tls-and-seo-diagnose-certificates-and-redirects).
+The order of those two changes is the useful part.
+
+A redirect cannot be validated while the handshake fails, so certificate coverage comes first and the canonical rule second.
+
+A recorded check on `www.novandri.com` returned curl error 60 with no status line because the certificate's subject alternative names omitted that hostname; the cause was platform configuration rather than DNS.
+
+After the hostname was added to the project, a new certificate was issued and a 200 was observed, followed by a 308 to the apex.
+
+The 308 establishes that an upgrade rule exists and that the method is preserved.
+
+It establishes nothing about how a search engine weighs it.
+
+The full sequence is documented in [HTTPS, TLS, and SEO](/articles/https-tls-and-seo-diagnose-certificates-and-redirects).
 
 ## What does HTTP/3 over QUIC change, and what does it not?
 
 RFC 9114 maps the same HTTP semantics onto QUIC, so a request keeps its methods, status codes and headers. What changes sits below that boundary: QUIC combines transport and cryptographic setup in one handshake and handles loss recovery itself. That can shorten connection setup where UDP is permitted. This site recorded no QUIC traffic, so no latency claim follows.
 
-The significance is architectural. An application written against the semantic model does not need rewriting when the transport changes; the abstraction boundary holds. RFC 9293 describes the TCP behaviour underneath HTTP/1.1 and HTTP/2, and the newer transport replaces that role without altering what a request means. Whether a particular user benefits depends on the client, the server, and whether the network path allows UDP at all. Enabling a protocol on one end is not evidence that a given visitor negotiated it, which is why the decision framework in [HTTP/3: What Changes When HTTP Runs Over QUIC](/articles/http3-what-changes-when-http-runs-over-quic) separates what the standard defines from what a deployment measured.
+The significance is architectural.
+
+An application written against the semantic model does not need rewriting when the transport changes; the abstraction boundary holds.
+
+RFC 9293 describes the TCP behaviour underneath HTTP/1.1 and HTTP/2, and the newer transport replaces that role without altering what a request means.
+
+Whether a particular user benefits depends on the client, the server, and whether the network path allows UDP at all.
+
+Enabling a protocol on one end is not evidence that a given visitor negotiated it, which is why the decision framework in [HTTP/3: What Changes When HTTP Runs Over QUIC](/articles/http3-what-changes-when-http-runs-over-quic) separates what the standard defines from what a deployment measured.
 
 ## What does a build-time artifact change about delivery?
 
 On this site, llms-full.txt was once assembled from the whole archive on every request: roughly 7 MB, with no Cache-Control header. It is now prerendered at build from the curated set. The trade is staleness between builds for a predictable response path. That is a delivery decision about where work happens, not a measured speed improvement.
 
-The sizes and header state come from a dated snapshot recorded in this site's migration record, not from a fresh measurement taken for this article. Per-request assembly pays a cost on every fetch and makes availability depend on the request path; build-time assembly pays once and leaves a static artifact, at the price of staleness until the next build. A static Next.js build treats such a file like any other build output. Machine-readable files of this kind remain voluntary conventions rather than ranking factors; the evidence ranking in [llms.txt, robots.txt, and the IETF Drafts](/articles/llms-txt-robots-txt-and-ietf-drafts-sorting-ai-file-formats-by-evidence) sets out why. The layer boundary is the point: the file is a delivery artifact, not a promise about retrieval or citation.
+The sizes and header state come from a dated snapshot recorded in this site's migration record, not from a fresh measurement taken for this article.
+
+Per-request assembly pays a cost on every fetch and makes availability depend on the request path; build-time assembly pays once and leaves a static artifact, at the price of staleness until the next build.
+
+A static Next.js build treats such a file like any other build output.
+
+Machine-readable files of this kind remain voluntary conventions rather than ranking factors; the evidence ranking in [llms.txt, robots.txt, and the IETF Drafts](/articles/llms-txt-robots-txt-and-ietf-drafts-sorting-ai-file-formats-by-evidence) sets out why.
+
+The layer boundary is the point: the file is a delivery artifact, not a promise about retrieval or citation.
 
 ## Where does this model stop being useful?
 
 The standards describe protocols, not deployments. A CDN, browser and network may implement HTTP/3 differently from the specification, and latency does not add up linearly because connections are reused and requests run in parallel. Proxies, firewalls and policy layers can change behaviour without changing any protocol. None of this yields a measured page-load time.
 
-The counterargument is fair: abstractions exist so developers need not understand them. That holds until the abstraction leaks, which tends to happen during incidents, when the ability to name a layer is most valuable. The limit of the evidence here is equally plain. A response capture answers what one path returned at one moment; it says nothing about layout, rendering time, or which protocol was negotiated. Reporting that boundary is not a disclaimer added at the end. It is the part that lets a reader decide how much weight each statement can carry, and it is why the worked request above is presented as an observation rather than a benchmark.
+The counterargument is fair: abstractions exist so developers need not understand them.
+
+That holds until the abstraction leaks, which tends to happen during incidents, when the ability to name a layer is most valuable.
+
+The limit of the evidence here is equally plain.
+
+A response capture answers what one path returned at one moment; it says nothing about layout, rendering time, or which protocol was negotiated.
+
+Reporting that boundary is not a disclaimer added at the end.
+
+It is the part that lets a reader decide how much weight each statement can carry, and it is why the worked request above is presented as an observation rather than a benchmark.
 
 ## What decision can you make with this evidence?
 
@@ -71,6 +158,10 @@ Trace a real request before tuning any layer. Assign each symptom to the layer t
 5. Record the measurement that would confirm a benefit before making the change, so the benefit can be checked later.
 
 The two protocol articles already linked — [Web Performance: Find the Slow Layer](/articles/web-performance-from-dns-to-browser-find-the-slow-layer) and [HTTP/3: What Changes When HTTP Runs Over QUIC](/articles/http3-what-changes-when-http-runs-over-quic) — apply the same ordering to a slow page and to a transport decision respectively. None of the three reports a measured outcome it did not produce.
+
+<KeyPoint>
+Read the layers in order and check the earliest one that can fail.
+</KeyPoint>
 
 ## References & Further Reading
 

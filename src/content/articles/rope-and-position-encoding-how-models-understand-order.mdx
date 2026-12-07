@@ -8,39 +8,121 @@ tags:
   - Evaluation
 ---
 
+<Lead>
+RoPE’s rotations can give distant positions a familiar phase, but that familiarity belongs to the arithmetic, not necessarily to the model’s learned behavior. That gap is why a larger context setting alone cannot establish reliable long-context use.
+</Lead>
+
+## In short
+
+RoPE encodes position through rotations in queries and keys, while context extension and retrieval depend on training and tested behavior. Published papers and documentation explain the mechanism and report specific results, but this article ran no experiment and cannot judge any particular model.
+
+{/* note-style:batch390 */}
+
 Attention alone has no built-in sense of order, so position encoding supplies it, and long-context claims rest on how well that encoding holds.
 
-A model card announces a window many thousands of tokens wide. You did not train the model, and you have no position-encoding experiment of your own to check it against. The useful question is not how rotary position embedding works in the abstract — the papers answer that — but what a claim about order and context can honestly mean when all you have is documentation and published results. I have run no position-encoding experiment. What follows separates what the sources establish from the judgement a reader still has to make.
+A model card announces a window many thousands of tokens wide.
+
+You did not train the model, and you have no position-encoding experiment of your own to check it against.
+
+The useful question is not how rotary position embedding works in the abstract — the papers answer that — but what a claim about order and context can honestly mean when all you have is documentation and published results.
+
+I have run no position-encoding experiment.
+
+What follows separates what the sources establish from the judgement a reader still has to make.
 
 ## Why does a transformer need position encoding at all?
 
 Attention relates every token to every other token in parallel, with no built-in idea of which came first. Swap two clauses and the same pairwise relationships can appear. A scheme must supply order, a sense of distance, and some hope of behaving beyond the lengths seen in training. RoPE is one answer to that gap, not the only answer.
 
-The starting point is the architecture described by Vaswani et al.: self-attention computes scores from queries and keys, and nothing in that operation names a position. Early designs added absolute position vectors to the token embedding before attention ran. The RoFormer paper takes a different route. It changes the queries and keys themselves, rotating them by an angle that depends on where the token sits, so the relationship between two tokens carries a trace of their separation. The decision a reader faces is narrower than choosing an architecture: it is deciding which part of a context-length claim is a fact about the encoding and which part is a fact about training. A practical reason to start here is that these two facts fail differently. An encoding fact can be checked against documentation and a paper; a training fact has to be checked against a run, a dataset, and a stated evaluation protocol. When a claim mixes them, the reader cannot tell which check to ask for. Separating them before reading the rest of the model card turns an impressive-sounding number into two ordinary questions with different standards of proof.
+The starting point is the architecture described by Vaswani et al.: self-attention computes scores from queries and keys, and nothing in that operation names a position.
+
+Early designs added absolute position vectors to the token embedding before attention ran.
+
+The RoFormer paper takes a different route.
+
+It changes the queries and keys themselves, rotating them by an angle that depends on where the token sits, so the relationship between two tokens carries a trace of their separation.
+
+The decision a reader faces is narrower than choosing an architecture: it is deciding which part of a context-length claim is a fact about the encoding and which part is a fact about training.
+
+A practical reason to start here is that these two facts fail differently.
+
+An encoding fact can be checked against documentation and a paper; a training fact has to be checked against a run, a dataset, and a stated evaluation protocol.
+
+When a claim mixes them, the reader cannot tell which check to ask for.
+
+Separating them before reading the rest of the model card turns an impressive-sounding number into two ordinary questions with different standards of proof.
 
 ## What does RoPE actually change in attention?
 
 RoPE rotates queries and keys by an angle set by position before their dot product. Different dimension pairs use different rotation rates. For a query at position m and a key at n, the score carries information about the difference m minus n. The encoding lives in the geometry of the score, not in an extra token.
 
-That is the mechanism reported by Su et al. in the RoFormer paper. The rotation is elementwise and cheap, applied to vectors the model already computes. It gives each vector an absolute, position-dependent orientation while making the comparison between two vectors depend on relative distance. Both properties come from one operation, which is why the method was picked up widely. Hugging Face's Llama documentation states that Llama replaces absolute positional embeddings with rotary ones to better handle longer sequences. That is a source-reported statement about a model family, not a measurement made here.
+That is the mechanism reported by Su et al. in the RoFormer paper.
+
+The rotation is elementwise and cheap, applied to vectors the model already computes.
+
+It gives each vector an absolute, position-dependent orientation while making the comparison between two vectors depend on relative distance.
+
+Both properties come from one operation, which is why the method was picked up widely.
+
+Hugging Face's Llama documentation states that Llama replaces absolute positional embeddings with rotary ones to better handle longer sequences.
+
+That is a source-reported statement about a model family, not a measurement made here.
 
 ## Why do multiple rotation frequencies matter?
 
 Each dimension pair rotates at its own rate. Slow pairs preserve a coarse sense of nearness; fast pairs separate positions that are close together. A single rate would conflate different separations. The pattern is periodic, so it eventually repeats. That repetition is why context-extension work changes the frequencies rather than simply declaring a larger window in a configuration file.
 
-An illustration, not a measured result: think of one pair that barely turns over the span of a document and another that cycles many times. The first says "nearby"; the second distinguishes one slot from the next. Because the cycle repeats, a position far beyond anything seen in training can land in a familiar phase — familiar to the arithmetic, not necessarily understood by the model. The YaRN paper reports that its extension method needs 10x fewer tokens and 2.5x fewer training steps than earlier approaches on LLaMA models. Those are the authors' reported figures, tied to their method, and they are the reason to treat "extending the window" as a training claim. That framing also explains why a bare context value in a configuration file is weak evidence. Changing a number can make longer inputs run, because the rotation arithmetic still produces a value at every position. It does not tell you the model learned anything useful from those positions. The extension papers treat this as an empirical question requiring additional training and evaluation, which is precisely the work a configuration change skips. When you see a window advertised without an accompanying method or measurement, you have been told about arithmetic, not behaviour.
+An illustration, not a measured result: think of one pair that barely turns over the span of a document and another that cycles many times.
+
+The first says "nearby"; the second distinguishes one slot from the next.
+
+Because the cycle repeats, a position far beyond anything seen in training can land in a familiar phase — familiar to the arithmetic, not necessarily understood by the model.
+
+The YaRN paper reports that its extension method needs 10x fewer tokens and 2.5x fewer training steps than earlier approaches on LLaMA models.
+
+Those are the authors' reported figures, tied to their method, and they are the reason to treat "extending the window" as a training claim.
+
+That framing also explains why a bare context value in a configuration file is weak evidence.
+
+Changing a number can make longer inputs run, because the rotation arithmetic still produces a value at every position.
+
+It does not tell you the model learned anything useful from those positions.
+
+The extension papers treat this as an empirical question requiring additional training and evaluation, which is precisely the work a configuration change skips.
+
+When you see a window advertised without an accompanying method or measurement, you have been told about arithmetic, not behaviour.
 
 ## Does encoding position mean the model uses long context?
 
 No. Liu et al. report that performance degrades when relevant information sits in the middle of a long input, including for models explicitly built for long context. Encoding supplies coordinates; using them is learned behaviour. A window tells you what a model accepts as input, not what it reliably retrieves from the middle of that input.
 
-The finding is called Lost in the Middle, and its shape matters more than any single score: relevant information at the beginning or end of an input is used better than the same information in the middle. RoPE does not contradict that. A relative-distance signal can be present in every attention score while the learned model still fails to exploit positions in the middle of a long document. For the underlying mechanism, see [NLP Fundamentals: Tokenization, Embeddings and Transformers](/articles/nlp-fundamentals-tokenization-embeddings-and-transformers); for the practical side of that gap, see [Long Context Windows: What They Actually Buy You](/articles/long-context-windows-what-they-buy). In both cases the boundary is the same: a property of the architecture is not a property of a trained system.
+The finding is called Lost in the Middle, and its shape matters more than any single score: relevant information at the beginning or end of an input is used better than the same information in the middle.
+
+RoPE does not contradict that.
+
+A relative-distance signal can be present in every attention score while the learned model still fails to exploit positions in the middle of a long document.
+
+For the underlying mechanism, see [NLP Fundamentals: Tokenization, Embeddings and Transformers](/articles/nlp-fundamentals-tokenization-embeddings-and-transformers); for the practical side of that gap, see [Long Context Windows: What They Actually Buy You](/articles/long-context-windows-what-they-buy).
+
+In both cases the boundary is the same: a property of the architecture is not a property of a trained system.
 
 ## What is the closest first-hand evidence I can bring?
 
 I built a retrieval agent whose number_audit checked whether each percentage in a memo appeared as an exact string in the text it had retrieved. The published run reported 193 checks with 0 failures, a source-reported figure read on 18 November 2026. It proved memos matched artifacts. It did not prove the artifacts were right or the comparison sound.
 
-The agent used lexical retrieval — BM25 and TF-IDF fused by reciprocal rank fusion — feeding a question-answering flow. The audit passed when a literal number string was present in the retrieved context and failed when it was not. That is a consistency gate, and its narrowness is the point: a passing check rules out a memo that drifted away from its sources, and nothing else. Consistency is not validity. This is the most honest analogy I can offer for reading a context-length claim, because it shows how a green result can be both real and limited. It is an analogy about standards of evidence, not evidence about RoPE: I ran no position-encoding experiment. For the wider question of scoring a whole run rather than one artifact, see [Agent Evaluation Examples](/articles/agent-evaluation-examples).
+The agent used lexical retrieval — BM25 and TF-IDF fused by reciprocal rank fusion — feeding a question-answering flow.
+
+The audit passed when a literal number string was present in the retrieved context and failed when it was not.
+
+That is a consistency gate, and its narrowness is the point: a passing check rules out a memo that drifted away from its sources, and nothing else.
+
+Consistency is not validity.
+
+This is the most honest analogy I can offer for reading a context-length claim, because it shows how a green result can be both real and limited.
+
+It is an analogy about standards of evidence, not evidence about RoPE: I ran no position-encoding experiment.
+
+For the wider question of scoring a whole run rather than one artifact, see [Agent Evaluation Examples](/articles/agent-evaluation-examples).
 
 ## How should you read a context-length claim?
 
@@ -52,13 +134,35 @@ Separate three questions. Which position scheme does the model use, and is it do
 | Trained versus inferred length | Mistaking configuration for capability | Reliable retrieval at that length |
 | Position-probe result | Blind trust in a window claim | Performance on your own documents |
 
-None of these questions requires reproducing a training run, which is what makes the test usable from documentation alone. They do require refusing to collapse three different kinds of statement into one headline. A configuration value and a measured behaviour are not the same evidence, even when both appear on the same model card. If you do run a probe, keep it small and explicit: move the same fact to different points in an input and record accuracy at each point. That is a behavioural question about your documents, and its answer belongs to your task, not to the architecture. Such a test does not require reproducing pretraining, but it does require treating the model as a system whose behaviour is unknown until checked. The position scheme tells you what to vary; it does not predict the outcome.
+None of these questions requires reproducing a training run, which is what makes the test usable from documentation alone.
+
+They do require refusing to collapse three different kinds of statement into one headline.
+
+A configuration value and a measured behaviour are not the same evidence, even when both appear on the same model card.
+
+If you do run a probe, keep it small and explicit: move the same fact to different points in an input and record accuracy at each point.
+
+That is a behavioural question about your documents, and its answer belongs to your task, not to the architecture.
+
+Such a test does not require reproducing pretraining, but it does require treating the model as a system whose behaviour is unknown until checked.
+
+The position scheme tells you what to vary; it does not predict the outcome.
 
 ## What can this evidence not settle?
 
 Nothing here measures a particular model. I ran no position-encoding experiment, and every figure quoted is source-reported from the named papers and documentation. RoPE is common, not universal; extension results belong to specific methods. The honest output is a rule for reading claims, not a verdict on an architecture you have not tested.
 
-A reasonable objection is that position encoding is a low-level detail most application work can ignore. That is fair until a decision turns on context: choosing a retrieval window, trusting a long-document answer, or judging whether an extension technique buys anything. At that point the distinction between encoding and use becomes the distinction between a plausible specification and a tested one. Keep the mechanism in the background for ordinary work, and bring it forward exactly when someone asks you to accept a larger number on faith.
+A reasonable objection is that position encoding is a low-level detail most application work can ignore.
+
+That is fair until a decision turns on context: choosing a retrieval window, trusting a long-document answer, or judging whether an extension technique buys anything.
+
+At that point the distinction between encoding and use becomes the distinction between a plausible specification and a tested one.
+
+Keep the mechanism in the background for ordinary work, and bring it forward exactly when someone asks you to accept a larger number on faith.
+
+<KeyPoint>
+Check whether a context length was trained and test retrieval by moving the same fact to different positions.
+</KeyPoint>
 
 ## References & Further Reading
 

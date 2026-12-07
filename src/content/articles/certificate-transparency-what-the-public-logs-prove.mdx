@@ -8,23 +8,61 @@ tags:
   - Crawlability
 ---
 
-A public log proves a certificate was issued; it does not prove the site is safe. I do not operate a Certificate Transparency log and I do not run a monitor. The nearest first-hand evidence I have is a certificate failure on this site on 22 November 2026: `www.novandri.com` failed a TLS name check, its certificate was reissued with the `www` name in its Subject Alternative Name, and a 308 redirect was added afterwards. I observed the handshake error, the reissue and the HTTP response, not a CT log. CT is often described as a public record of every certificate, which invites the wrong conclusion that a logged certificate is a trustworthy one.
+<Lead>
+A signed timestamp is a log's promise to publish a certificate within a fixed delay. The author's own certificate failure is the first-hand case: a hostname missing from the subject alternative names.
+</Lead>
+
+## In short
+
+A log proves submission, not that the domain owner authorised issuance or that anyone inspected the entry. Browser rules add requirements the specification alone does not supply.
+
+{/* note-style:batch600 */}
+
+A public log proves a certificate was issued; it does not prove the site is safe.
+
+I do not operate a Certificate Transparency log and I do not run a monitor.
+
+The nearest first-hand evidence I have is a certificate failure on this site on 22 November 2026: `www.novandri.com` failed a TLS name check, its certificate was reissued with the `www` name in its Subject Alternative Name, and a 308 redirect was added afterwards.
+
+I observed the handshake error, the reissue and the HTTP response, not a CT log.
+
+CT is often described as a public record of every certificate, which invites the wrong conclusion that a logged certificate is a trustworthy one.
 
 ## What does a signed certificate timestamp actually prove?
 
 A signed certificate timestamp (SCT) is a log's promise to place a certificate in its append-only Merkle tree within a fixed Maximum Merge Delay. It proves submission and a commitment to publish within that window. It does not prove the domain owner authorised issuance, that the certificate is still valid, or that anyone has inspected the entry.
 
-RFC 9162 (December 2021) obsoletes RFC 6962 from 2013. Each log is a single, ever-growing Merkle tree of submitted certificates. When a log accepts a valid chain it returns an SCT — the log's promise to incorporate the certificate within a fixed Maximum Merge Delay (MMD). Two client-side rules follow: servers present SCTs with the certificate, and clients reject certificates without a valid SCT for the end-entity certificate.
+RFC 9162 (December 2021) obsoletes RFC 6962 from 2013.
 
-The protocol's own framing is narrower than its reputation. [RFC 6962](https://www.rfc-editor.org/rfc/rfc6962.txt) says the logs "do not themselves prevent misissue, but they ensure that interested parties (particularly those named in certificates) can detect such misissuance." What those parties do with the information is beyond its scope, so a logged certificate is discoverable, not validated. [RFC 9162](https://www.rfc-editor.org/rfc/rfc9162.txt) revises the plumbing: a `transparency_info` extension replaces `signed_certificate_timestamp`, logs are identified by object identifier, and clients can request inclusion proofs (an entry is in the tree) and consistency proofs (two tree heads agree) instead of trusting the log's word. It also defines monitor and auditor roles, which matter below.
+Each log is a single, ever-growing Merkle tree of submitted certificates.
+
+When a log accepts a valid chain it returns an SCT — the log's promise to incorporate the certificate within a fixed Maximum Merge Delay (MMD).
+
+Two client-side rules follow: servers present SCTs with the certificate, and clients reject certificates without a valid SCT for the end-entity certificate.
+
+The protocol's own framing is narrower than its reputation.
+
+[RFC 6962](https://www.rfc-editor.org/rfc/rfc6962.txt) says the logs "do not themselves prevent misissue, but they ensure that interested parties (particularly those named in certificates) can detect such misissuance." What those parties do with the information is beyond its scope, so a logged certificate is discoverable, not validated.
+
+[RFC 9162](https://www.rfc-editor.org/rfc/rfc9162.txt) revises the plumbing: a `transparency_info` extension replaces `signed_certificate_timestamp`, logs are identified by object identifier, and clients can request inclusion proofs (an entry is in the tree) and consistency proofs (two tree heads agree) instead of trusting the log's word.
+
+It also defines monitor and auditor roles, which matter below.
 
 ## What do browsers enforce beyond the RFC?
 
 Chrome's published policy turns the protocol's requirement into countable SCT rules. A publicly trusted certificate must be CT Compliant: embedded SCTs from at least two distinct logs, or three when lifetime exceeds 180 days, with at least two distinct operators. Two SCTs delivered over TLS from distinct operators also qualify.
 
-For embedded SCTs, [Chrome's policy](https://googlechrome.github.io/CertificateTransparency/ct_policy.html) requires a log in Qualified, Usable or ReadOnly state at check time, SCTs from N distinct logs (N = 2 at or below 180 days, N = 3 above), and at least two distinct log operators. For SCTs delivered over TLS it asks for two SCTs from two distinct operators. Log state is evaluated at validation time, not only at issuance, so a log that has changed state can stop counting for a fresh certificate.
+For embedded SCTs, [Chrome's policy](https://googlechrome.github.io/CertificateTransparency/ct_policy.html) requires a log in Qualified, Usable or ReadOnly state at check time, SCTs from N distinct logs (N = 2 at or below 180 days, N = 3 above), and at least two distinct log operators.
 
-Chrome also records that versions before 148 accepted SCTs in stapled OCSP responses; those no longer count. A renewal that relied on stapling can fail after a browser upgrade with the certificate unchanged. Because most TLS servers do not support the TLS extension, the policy advises CAs to embed SCTs in issued certificates — the path most deployments take.
+For SCTs delivered over TLS it asks for two SCTs from two distinct operators.
+
+Log state is evaluated at validation time, not only at issuance, so a log that has changed state can stop counting for a fresh certificate.
+
+Chrome also records that versions before 148 accepted SCTs in stapled OCSP responses; those no longer count.
+
+A renewal that relied on stapling can fail after a browser upgrade with the certificate unchanged.
+
+Because most TLS servers do not support the TLS extension, the policy advises CAs to embed SCTs in issued certificates — the path most deployments take.
 
 ## What can you check without running a monitor?
 
@@ -38,9 +76,17 @@ echo | openssl s_client -connect example.com:443 -servername example.com -showce
   | grep -A2 "1.3.6.1.4.1.11129.2.4.2"
 ```
 
-An SCT in the extension shows the certificate was presented with a signed promise. It does not show the promise was honoured, because a monitor sees an entry only once the log publishes it. That gap is the MMD, measured in hours for at least one current log; the check is evidence of delivery, not publication.
+An SCT in the extension shows the certificate was presented with a signed promise.
 
-For ongoing detection the RFC 9162 monitor model applies: poll each log's signed tree head, fetch new entries, filter for certificates covering your domains, and request an inclusion proof for anything suspicious. The auditor checks the log itself. RFC 9162 concedes these mechanisms "can be circumvented by a misbehaving log that shows different, inconsistent views of itself to different clients," so logs remain trusted third parties even when proofs exist.
+It does not show the promise was honoured, because a monitor sees an entry only once the log publishes it.
+
+That gap is the MMD, measured in hours for at least one current log; the check is evidence of delivery, not publication.
+
+For ongoing detection the RFC 9162 monitor model applies: poll each log's signed tree head, fetch new entries, filter for certificates covering your domains, and request an inclusion proof for anything suspicious.
+
+The auditor checks the log itself.
+
+RFC 9162 concedes these mechanisms "can be circumvented by a misbehaving log that shows different, inconsistent views of itself to different clients," so logs remain trusted third parties even when proofs exist.
 
 ## What does the log list decide about what counts?
 
@@ -48,21 +94,43 @@ Chrome's machine-readable log list is the source of truth for which SCTs count. 
 
 That count is a dated snapshot from the [live JSON document](https://www.gstatic.com/ct/log_list/v3/log_list.json), not a stable fact; the version and timestamp are recorded because the number changes at the next revision. The 22 November 2026 operators are Google, Cloudflare, DigiCert, Sectigo, Let's Encrypt, TrustAsia, Geomys, IPng Networks, Microsec, GoDaddy and HARICA.
 
-Google's `Argon2026h2` lists an MMD of 86,400 seconds — 24 hours — and its read-only tree head, dated 13 November 2026, recorded 3,501,950,757 entries. The MMD is a worst-case bound: for up to a day an SCT can exist while a monitor cannot see the entry. A detection system built on CT inherits that blind window, and shrinking it is not a choice available to the domain owner.
+Google's `Argon2026h2` lists an MMD of 86,400 seconds — 24 hours — and its read-only tree head, dated 13 November 2026, recorded 3,501,950,757 entries.
+
+The MMD is a worst-case bound: for up to a day an SCT can exist while a monitor cannot see the entry.
+
+A detection system built on CT inherits that blind window, and shrinking it is not a choice available to the domain owner.
 
 ## What did my own certificate incident show?
 
 On 22 November 2026, `www.novandri.com` failed a TLS name check with curl error 60; its certificate was reissued with the `www` name added to the SAN, and a 308 redirect followed. I observed the handshake failure, the reissue and the HTTP response. I did not query a CT log or run a monitor for that incident.
 
-The failing certificate carried `CN=novandri.com` with a single SAN entry, `DNS:novandri.com`. It was inside its validity window and issued by a trusted CA, so the only failing check was the name match. `curl -I https://www.novandri.com/` ended at the transport layer with curl (60), before any HTTP status line existed. Adding `www.novandri.com` to the hosting project caused a new certificate to be issued with the name in its SAN; a repeat request returned HTTP/2 200. A middleware rule then redirected `www` to the apex with HTTP/2 308 and a `location: https://novandri.com/` header.
+The failing certificate carried `CN=novandri.com` with a single SAN entry, `DNS:novandri.com`.
 
-A monitor would have recorded new certificates covering both names, which is genuine evidence of issuance. It would not have recorded that the earlier certificate was wrong, that the fix was a hosting configuration change, or that a redirect was added afterwards. Those facts came from the handshake error, the SAN contents and the HTTP response — none is a CT artifact. The log answers "was a certificate issued for this name"; the incident asked "was this the right certificate, and did the site behave correctly afterwards." For the layer order that explains why the handshake fails before any redirect can be inspected, see [HTTPS, TLS, and SEO: Diagnose Certificates and Redirects](/articles/https-tls-and-seo-diagnose-certificates-and-redirects) and [What Happens When a Crawler Requests a URL?](/articles/what-happens-when-a-crawler-requests-a-url).
+It was inside its validity window and issued by a trusted CA, so the only failing check was the name match. `curl -I https://www.novandri.com/` ended at the transport layer with curl (60), before any HTTP status line existed.
+
+Adding `www.novandri.com` to the hosting project caused a new certificate to be issued with the name in its SAN; a repeat request returned HTTP/2 200.
+
+A middleware rule then redirected `www` to the apex with HTTP/2 308 and a `location: https://novandri.com/` header.
+
+A monitor would have recorded new certificates covering both names, which is genuine evidence of issuance.
+
+It would not have recorded that the earlier certificate was wrong, that the fix was a hosting configuration change, or that a redirect was added afterwards.
+
+Those facts came from the handshake error, the SAN contents and the HTTP response — none is a CT artifact.
+
+The log answers "was a certificate issued for this name"; the incident asked "was this the right certificate, and did the site behave correctly afterwards." For the layer order that explains why the handshake fails before any redirect can be inspected, see [HTTPS, TLS, and SEO: Diagnose Certificates and Redirects](/articles/https-tls-and-seo-diagnose-certificates-and-redirects) and [What Happens When a Crawler Requests a URL?](/articles/what-happens-when-a-crawler-requests-a-url).
 
 ## Where does the public-record framing break down?
 
 CT assumes logs behave and that someone watches them. RFC 9162 concedes that a misbehaving log can show different, inconsistent views to different clients and that logs must be treated as trusted third parties. A misissued certificate is recorded faithfully, so visibility depends on a monitor existing and having the capacity to investigate what it finds.
 
-The value is unevenly distributed. If a certificate authority is compromised, CT makes the attacker's certificates visible across every name in that authority's scope; it does not make the blast radius smaller. A certificate can be fully compliant and still be the one nobody wanted issued, because compliance is a property of the certificate rather than of the decision to issue it. Log states and browser policy change over time, so a certificate that validated last year can stop counting without anything changing on your side.
+The value is unevenly distributed.
+
+If a certificate authority is compromised, CT makes the attacker's certificates visible across every name in that authority's scope; it does not make the blast radius smaller.
+
+A certificate can be fully compliant and still be the one nobody wanted issued, because compliance is a property of the certificate rather than of the decision to issue it.
+
+Log states and browser policy change over time, so a certificate that validated last year can stop counting without anything changing on your side.
 
 Monitoring capacity is the quiet constraint: the operators who most need early warning are often the least equipped to poll every log continuously, and a service that watches on their behalf is still a trusted third party. None of this overturns the core guarantee — a submitted certificate becomes discoverable — but "public record" should be read as a record someone must actually read.
 
@@ -78,6 +146,10 @@ The sequence is short:
 4. Re-check the log list and browser policy at renewal, and record the version and date beside any number you quote.
 
 CT is a discovery mechanism that works best with a person and a process: the protocol makes misissuance findable, and what happens next is operational work it leaves outside itself.
+
+<KeyPoint>
+Treat a public-log entry as evidence of issuance, not of safety.
+</KeyPoint>
 
 ## References & Further Reading
 

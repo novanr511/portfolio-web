@@ -10,13 +10,35 @@ tags:
   - Web Performance
 ---
 
-A status code tells you whether a page was served, moved or failed — but never whether the page is any good. A status code is the server's answer before a single byte of HTML is parsed. It tells a crawler whether a document exists, moved, or failed; it does not tell the crawler whether the page is good. Diagnosis starts by separating those two questions and by reading the actual response rather than a tool's summary of it.
+<Lead>
+A crawl report marks a URL green because the server returned 200. Then you open it and find an empty error template: the request succeeded, but the page still failed its reader.
+</Lead>
+
+## In short
+
+A diagnostic playbook for 200 versus soft 404, 301, 410 and 5xx. It uses real response headers, a log line and Google's documented crawler behavior.
+
+{/* note-style:batch30 */}
+
+A status code tells you whether a page was served, moved or failed — but never whether the page is any good.
+
+A status code is the server's answer before a single byte of HTML is parsed.
+
+It tells a crawler whether a document exists, moved, or failed; it does not tell the crawler whether the page is good.
+
+Diagnosis starts by separating those two questions and by reading the actual response rather than a tool's summary of it.
 
 ## What does a status code actually tell a crawler?
 
 The three digits are produced by your server, and the interpretation is produced by the crawler. RFC 9110 defines what a response means at the HTTP layer: `200` means the request succeeded, `301` that a permanent redirect is supplied, `404` that the origin cannot find a current representation. It has nothing to say about ranking, crawl budget, or which URL a search engine should prefer.
 
-Google publishes its own reading of those codes. A `2xx` response passes content to the next processing system, but Google states plainly that it does not guarantee indexing. A `301` is a strong signal that the target should be processed; a `302` is a weak one. `4xx` responses stop the content from being used, and all of them except `429` have no effect on crawl rate. `429` and `5xx` slow crawling. Those are product behaviors, and they are worth knowing exactly because they are not consequences of the RFC alone.
+Google publishes its own reading of those codes.
+
+A `2xx` response passes content to the next processing system, but Google states plainly that it does not guarantee indexing.
+
+A `301` is a strong signal that the target should be processed; a `302` is a weak one. `4xx` responses stop the content from being used, and all of them except `429` have no effect on crawl rate. `429` and `5xx` slow crawling.
+
+Those are product behaviors, and they are worth knowing exactly because they are not consequences of the RFC alone.
 
 Start with a sequence, not a single call: the full request path from DNS to render is covered in [How Crawlers Actually Fetch Pages](/articles/how-crawlers-actually-fetch-pages-protocol-limits-and-caching). Here I am concerned only with the status line and the headers around it.
 
@@ -37,7 +59,11 @@ Use this table as a triage aid, then confirm against the raw response. "Document
 | 503, 5xx | Server failed | Crawling slows; indexed URLs are preserved for a while, then eventually dropped | Upstream crash, timeout, maintenance | Fix the upstream; for planned work use 503 with `Retry-After` |
 | 304 | Unchanged since last fetch | Tells the next system the content is the same; little indexing effect | Conditional request with a valid validator | Check that the validator changes when the body changes |
 
-One correction to a widespread claim belongs here. A `410` is not documented by Google as faster than a `404`; both sit in the same 4xx bucket and both lead to removal over time. Choose `410` because the removal is deliberate and permanent, not because of a speed advantage nobody has measured for you.
+One correction to a widespread claim belongs here.
+
+A `410` is not documented by Google as faster than a `404`; both sit in the same 4xx bucket and both lead to removal over time.
+
+Choose `410` because the removal is deliberate and permanent, not because of a speed advantage nobody has measured for you.
 
 ## What do 3xx status codes, a 429 error code, and 5xx responses mean for SEO?
 
@@ -57,7 +83,13 @@ Refresh: 0;url=https://novandri.com/
 server: Vercel
 ```
 
-Three details matter. The response is `308` rather than `301`: RFC 7538 defines it as a permanent redirect that forbids changing the request method, and Google treats it as equivalent to 301 for canonical purposes. There is no `www` hop, so the scheme upgrade is a single step. And the protocol on this hop is HTTP/1.0, which is a server detail, not a broken migration.
+Three details matter.
+
+The response is `308` rather than `301`: RFC 7538 defines it as a permanent redirect that forbids changing the request method, and Google treats it as equivalent to 301 for canonical purposes.
+
+There is no `www` hop, so the scheme upgrade is a single step.
+
+And the protocol on this hop is HTTP/1.0, which is a server detail, not a broken migration.
 
 A request for a URL that does not exist returned this:
 
@@ -77,7 +109,13 @@ x-vercel-cache: HIT
 content-length: 24712
 ```
 
-A 404 can carry a complete HTML page — 24,712 bytes here. The body is the error layout; the status line is the signal. Validators on an error response are harmless. The same check, reduced to fields, produced this verbatim line:
+A 404 can carry a complete HTML page — 24,712 bytes here.
+
+The body is the error layout; the status line is the signal.
+
+Validators on an error response are harmless.
+
+The same check, reduced to fields, produced this verbatim line:
 
 ```text
 $ curl -sS -I -o /dev/null \
@@ -99,7 +137,15 @@ I am showing the format with its variables rather than invented values. Whatever
 
 A server emits state. A search engine decides what to do with it. Google's documentation makes that gap explicit: `2xx` does not guarantee indexing, `302` is a weak signal, `404` and `410` are handled alike, `429` is treated as a server error, and `5xx` slows crawling in proportion to affected URLs. None of that follows from the code alone.
 
-The distinction is familiar from measurement work. In [the monthly Bitcoin study](/projects/btc-monthly-ml), the model reached 92.5% accuracy at day 25, but a zero-parameter rule using the sign of the month-to-date move reached 94.0%, with a Holm-adjusted p-value of 1.0 at every timing. The number looked like success; it was a description of a month that was nearly over, not an executable edge. A `200` is similarly descriptive. It says a document was returned, not that the document deserves a position.
+The distinction is familiar from measurement work.
+
+In [the monthly Bitcoin study](/projects/btc-monthly-ml), the model reached 92.5% accuracy at day 25, but a zero-parameter rule using the sign of the month-to-date move reached 94.0%, with a Holm-adjusted p-value of 1.0 at every timing.
+
+The number looked like success; it was a description of a month that was nearly over, not an executable edge.
+
+A `200` is similarly descriptive.
+
+It says a document was returned, not that the document deserves a position.
 
 So when a migration stalls, resist the urge to treat status codes as levers that push signals around. They are inputs to a pipeline with its own heuristics, queues, and timing.
 
@@ -117,7 +163,11 @@ curl -sS -L -A "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/b
 curl -sSIL https://example.com/legacy-route
 ```
 
-While reading the chain, check the headers on the intermediate responses too. A `noindex` or an unexpected `X-Robots-Tag` on an early hop is noise at best and a source of contradictory instructions at worst. Also confirm that the destination returns a document rather than another redirect: a clean chain ends in a 200 with the intended `Content-Type`.
+While reading the chain, check the headers on the intermediate responses too.
+
+A `noindex` or an unexpected `X-Robots-Tag` on an early hop is noise at best and a source of contradictory instructions at worst.
+
+Also confirm that the destination returns a document rather than another redirect: a clean chain ends in a 200 with the intended `Content-Type`.
 
 ## When is a 200 response actually a redirect problem?
 
@@ -127,15 +177,43 @@ When a URL has moved but still answers with a 200, the strong `301` or `308` sig
 
 Google calls it a soft 404 when a 2xx response contains an error message or an empty page. The URL is then flagged in the Page Indexing report, and the crawler keeps spending requests on it because the server claimed success.
 
-The WordPress theme I built for my portfolio has a `404.php` template among its files ([source in `wp-theme/`](https://github.com/novanr511/portfolio-web/tree/main/wp-theme)). A template controls the markup a visitor sees; the HTTP status is decided by the application's response handling. Those two things can drift apart — a custom error layout can be rendered with a 200 if routing or an edge rule overrides the status. That is why the live 404 check above matters more than looking at the page in a browser: the browser shows you the layout, while the status line tells you what a crawler received. The same reasoning applies to "product not found" states in a shop: if the product is gone, return 404 or 410 rather than a 200 with an empty grid.
+The WordPress theme I built for my portfolio has a `404.php` template among its files ([source in `wp-theme/`](https://github.com/novanr511/portfolio-web/tree/main/wp-theme)).
+
+A template controls the markup a visitor sees; the HTTP status is decided by the application's response handling.
+
+Those two things can drift apart — a custom error layout can be rendered with a 200 if routing or an edge rule overrides the status.
+
+That is why the live 404 check above matters more than looking at the page in a browser: the browser shows you the layout, while the status line tells you what a crawler received.
+
+The same reasoning applies to "product not found" states in a shop: if the product is gone, return 404 or 410 rather than a 200 with an empty grid.
 
 ## What happens when a large published archive is noindexed at scale?
 
 This section is a migration plan I documented for a large archive of templated articles on this site after an audit described the pattern as scaled content abuse. It is not a report of a measured outcome. I am not claiming a de-indexing count, a traffic recovery, or a number of weeks, because those figures were not measured and published here.
 
-The plan has a fixed order. First, inventory the URLs from the sitemap and from server logs; never estimate the size of an archive from a dashboard's rounded number. Second, classify each URL: keep and substantially rewrite, consolidate into a stronger page with a 301, or remove. Third, make the intended signal reachable. Google states that `noindex` works only when the crawler can fetch the page, so a robots.txt disallow applied before the directive defeats it. The directive can be a `<meta name="robots" content="noindex">` tag or an `X-Robots-Tag: noindex` header. Fourth, roll out to a small cohort, inspect a sample with URL Inspection, and confirm the headers with `curl` before batching the rest. Fifth, remove retired URLs from the sitemap and replace internal links that still point at them. Sixth, wait for recrawl — Google notes that a low-priority page may not be revisited for months — and record what actually happened with dates and log evidence.
+The plan has a fixed order.
 
-The honest part is that a plan is not a result. If I repeat this work, the artifact worth publishing is the before-and-after count taken from Search Console and the server logs, with the dates attached. Without those, "we noindexed the archive" is a claim about an action, not about an effect.
+First, inventory the URLs from the sitemap and from server logs; never estimate the size of an archive from a dashboard's rounded number.
+
+Second, classify each URL: keep and substantially rewrite, consolidate into a stronger page with a 301, or remove.
+
+Third, make the intended signal reachable.
+
+Google states that `noindex` works only when the crawler can fetch the page, so a robots.txt disallow applied before the directive defeats it.
+
+The directive can be a `<meta name="robots" content="noindex">` tag or an `X-Robots-Tag: noindex` header.
+
+Fourth, roll out to a small cohort, inspect a sample with URL Inspection, and confirm the headers with `curl` before batching the rest.
+
+Fifth, remove retired URLs from the sitemap and replace internal links that still point at them.
+
+Sixth, wait for recrawl — Google notes that a low-priority page may not be revisited for months — and record what actually happened with dates and log evidence.
+
+The honest part is that a plan is not a result.
+
+If I repeat this work, the artifact worth publishing is the before-and-after count taken from Search Console and the server logs, with the dates attached.
+
+Without those, "we noindexed the archive" is a claim about an action, not about an effect.
 
 ## How do you verify the fix?
 
@@ -150,7 +228,17 @@ Confirm what Googlebot received rather than what your template would produce —
 
 ## What the standards do not say
 
-RFC 9110 defines status codes and header semantics; RFC 9111 covers caching; RFC 7538 adds 308. None defines link equity, crawl budget, soft-404 classification, the ten-hop default, or how a `429` affects scheduling. Those behaviors come from vendor documentation and can change. Keep the layers separate: the RFC says what your server answered, the vendor docs how one crawler is documented to react, and your logs what actually happened.
+RFC 9110 defines status codes and header semantics; RFC 9111 covers caching; RFC 7538 adds 308.
+
+None defines link equity, crawl budget, soft-404 classification, the ten-hop default, or how a `429` affects scheduling.
+
+Those behaviors come from vendor documentation and can change.
+
+Keep the layers separate: the RFC says what your server answered, the vendor docs how one crawler is documented to react, and your logs what actually happened.
+
+<KeyPoint>
+A 200 confirms a successful request, not a useful page.
+</KeyPoint>
 
 ## References & Further Reading
 

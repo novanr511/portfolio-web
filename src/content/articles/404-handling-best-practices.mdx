@@ -9,7 +9,21 @@ tags:
   - Evaluation
 ---
 
-On 22 November 2026, a request to a URL that does not exist on this site returned a real 404 with a full HTML body served from the edge. That single observation settles one question, what the server actually returns, and leaves the questions people usually attach to it untouched: whether a page is indexed, whether traffic moved, or whether a ranking changed. This article keeps those two kinds of claim apart.
+<Lead>
+A curl request on 22 November 2026 returned HTTP/2 404 for a nonexistent URL, with a complete HTML error page behind it. The status line established what the server returned; the response did not reveal indexing, traffic, or ranking changes.
+</Lead>
+
+## In short
+
+A 404 is a precise statement that a resource is missing, distinct from a 200 soft 404 or a redirect to a known destination. The capture supports a decision about the response at that moment, not claims about crawler behavior or search outcomes, which require other evidence.
+
+{/* note-style:batch150 */}
+
+On 22 November 2026, a request to a URL that does not exist on this site returned a real 404 with a full HTML body served from the edge.
+
+That single observation settles one question, what the server actually returns, and leaves the questions people usually attach to it untouched: whether a page is indexed, whether traffic moved, or whether a ranking changed.
+
+This article keeps those two kinds of claim apart.
 
 ## What did the 404 capture actually show?
 
@@ -33,45 +47,123 @@ x-vercel-cache: HIT
 content-length: 24712
 ```
 
-Read each field for what it is. The status line says the response was an error, and it is the first thing to check. The 24,712-byte body is the rendered error layout, not a normal article that happens to be missing. `x-matched-path: /404` names the internal route that answered, and `x-vercel-cache: HIT` says the edge served a cached copy rather than asking the origin to render a fresh one for this request. Those two headers are platform details of this host. They are not HTTP requirements and say nothing about how another site should behave.
+Read each field for what it is.
+
+The status line says the response was an error, and it is the first thing to check.
+
+The 24,712-byte body is the rendered error layout, not a normal article that happens to be missing. `x-matched-path: /404` names the internal route that answered, and `x-vercel-cache: HIT` says the edge served a cached copy rather than asking the origin to render a fresh one for this request.
+
+Those two headers are platform details of this host.
+
+They are not HTTP requirements and say nothing about how another site should behave.
 
 ## Why does a clean 404 beat a soft 404?
 
 A soft 404 returns 200 for a page that says the content is missing. RFC 9110 defines 404 for a missing target resource, so a 200 carrying error text contradicts the protocol. Google documents that 4xx URLs are not indexed and that an error message in a 200 response is reported as a soft 404.
 
-The reason is straightforward. A status code is a machine-readable contract with every client that fetches the URL, including browsers, crawlers, monitoring tools, and caches. When the header says 200 and the body says the page is gone, those clients disagree about what exists. A crawler that trusts the status may keep a URL it should drop; an analyst reading the body may conclude the page is already handled. The mismatch wastes attention on both sides.
+The reason is straightforward.
 
-A clean 404 removes that ambiguity without doing anything clever. It is protocol feedback, not a penalty. Returning 404 for a resource that is genuinely absent is the ordinary, expected outcome, and it does not by itself say anything about the site's quality. The mistake is dressing the error as a success, not the existence of the error. Nothing here establishes a ranking effect, and none is claimed.
+A status code is a machine-readable contract with every client that fetches the URL, including browsers, crawlers, monitoring tools, and caches.
+
+When the header says 200 and the body says the page is gone, those clients disagree about what exists.
+
+A crawler that trusts the status may keep a URL it should drop; an analyst reading the body may conclude the page is already handled.
+
+The mismatch wastes attention on both sides.
+
+A clean 404 removes that ambiguity without doing anything clever.
+
+It is protocol feedback, not a penalty.
+
+Returning 404 for a resource that is genuinely absent is the ordinary, expected outcome, and it does not by itself say anything about the site's quality.
+
+The mistake is dressing the error as a success, not the existence of the error.
+
+Nothing here establishes a ranking effect, and none is claimed.
 
 ## What does the site's not-found.tsx contribute?
 
 The site's `not-found.tsx` renders a small human interface: a 404 label, a "This page went missing." heading, a line explaining that the page does not exist or was moved, and a link back to the homepage. It supplies the words a visitor reads. The status line comes from the framework and host, not from that JSX.
 
-That separation is worth making explicit. The component is a React function returning markup. It has no code that sets an HTTP status, and it does not need any. In the Next.js App Router, the `not-found` file convention defines what a visitor sees when no route matches; the framework and the hosting layer supply the corresponding 404 status. The `x-matched-path: /404` header in the capture is evidence that the framework's error route handled the request. It does not, by itself, identify which component file produced the markup.
+That separation is worth making explicit.
 
-Keeping the two concerns separate has a practical benefit. You can rewrite the heading, add a search box, or improve the link back to the homepage without touching the status. You can also verify the status independently of how friendly the page looks. A helpful error page and an honest status line are complementary, and conflating them is how a team ends up with a welcoming page that returns 200. For the wider status decision tree, see [HTTP Status Codes for SEO: Diagnose 200, Redirects, 404, and 5xx](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx).
+The component is a React function returning markup.
+
+It has no code that sets an HTTP status, and it does not need any.
+
+In the Next.js App Router, the `not-found` file convention defines what a visitor sees when no route matches; the framework and the hosting layer supply the corresponding 404 status.
+
+The `x-matched-path: /404` header in the capture is evidence that the framework's error route handled the request.
+
+It does not, by itself, identify which component file produced the markup.
+
+Keeping the two concerns separate has a practical benefit.
+
+You can rewrite the heading, add a search box, or improve the link back to the homepage without touching the status.
+
+You can also verify the status independently of how friendly the page looks.
+
+A helpful error page and an honest status line are complementary, and conflating them is how a team ends up with a welcoming page that returns 200.
+
+For the wider status decision tree, see [HTTP Status Codes for SEO: Diagnose 200, Redirects, 404, and 5xx](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx).
 
 ## When should a missing URL redirect instead?
 
 This site uses 308 permanent redirects for two different cases: the `www` hostname moving to the apex, and article URLs that are no longer published moving to the article hub. A redirect claims the resource now lives elsewhere. A 404 claims there is nothing to fetch at that address.
 
-The two mechanisms are generated in different places, and the distinction matters. The hostname rule lives in middleware and sends `www.novandri.com` to the apex with a 308 in a single hop. The article rule is generated at build time: every article file outside the curated set gets a permanent redirect from its old `/articles/...` URL to `/articles`. Both use 308 because RFC 7538 defines it as a permanent redirect that preserves the request method, so a POST is not silently turned into a GET.
+The two mechanisms are generated in different places, and the distinction matters.
 
-Choosing between 404 and 308 is a claim about the resource, not a tactic. If content moved to a known equivalent page, a permanent redirect is an accurate statement of that move. If the content was deliberately de-listed and there is no equivalent page, landing visitors on a hub is a product decision about where to send them, and it should be made as such. If a URL never had content, there is nothing to redirect and 404 is the honest answer. The qualitative rule avoids a stale count of de-listed URLs, which changes whenever the curated set changes.
+The hostname rule lives in middleware and sends `www.novandri.com` to the apex with a 308 in a single hop.
+
+The article rule is generated at build time: every article file outside the curated set gets a permanent redirect from its old `/articles/...` URL to `/articles`.
+
+Both use 308 because RFC 7538 defines it as a permanent redirect that preserves the request method, so a POST is not silently turned into a GET.
+
+Choosing between 404 and 308 is a claim about the resource, not a tactic.
+
+If content moved to a known equivalent page, a permanent redirect is an accurate statement of that move.
+
+If the content was deliberately de-listed and there is no equivalent page, landing visitors on a hub is a product decision about where to send them, and it should be made as such.
+
+If a URL never had content, there is nothing to redirect and 404 is the honest answer.
+
+The qualitative rule avoids a stale count of de-listed URLs, which changes whenever the curated set changes.
 
 ## What can this evidence not establish?
 
 One capture describes one response at one moment. It does not show how often a crawler requests the URL, whether the page is indexed, or whether any traffic or ranking changed. The headers name the serving layer; they do not measure outcomes. No such outcome was measured for this article.
 
-This is not false modesty, it is the boundary of the method. `curl` reports the exchange between your machine and the host at the time you ran it. It cannot see a crawler's queue, an index, or a search result page. To learn anything about crawler behavior you need server logs or Search Console data, and those have their own limits. A log line records that a request returned 404; it does not tell you what the search engine decided afterwards. The dated snapshot above is evidence for the response, not a trend.
+This is not false modesty, it is the boundary of the method. `curl` reports the exchange between your machine and the host at the time you ran it.
 
-That is why this article does not attach numbers to consequences. There is no bounce figure, no ranking delta, and no traffic claim, because none was observed. If a later measurement becomes available, it should be reported as its own dated observation rather than folded into this capture. For what logs can and cannot show, see [Server Logs for SEO: See What Googlebot Requests](/articles/server-logs-for-seo-see-what-googlebot-requests).
+It cannot see a crawler's queue, an index, or a search result page.
+
+To learn anything about crawler behavior you need server logs or Search Console data, and those have their own limits.
+
+A log line records that a request returned 404; it does not tell you what the search engine decided afterwards.
+
+The dated snapshot above is evidence for the response, not a trend.
+
+That is why this article does not attach numbers to consequences.
+
+There is no bounce figure, no ranking delta, and no traffic claim, because none was observed.
+
+If a later measurement becomes available, it should be reported as its own dated observation rather than folded into this capture.
+
+For what logs can and cannot show, see [Server Logs for SEO: See What Googlebot Requests](/articles/server-logs-for-seo-see-what-googlebot-requests).
 
 ## What is the strongest counterargument?
 
 A critic could say the capture is trivial: of course a framework returns 404 for a missing route. That is fair, and it is the point. The evidence is narrow but sufficient for the decision it supports, choosing a status. It says nothing about the wider claim that 404 handling moves rankings, which is not argued here.
 
-The honest reading is that this is a small, verifiable fact used for a small, verifiable decision. If the question is whether the server returns the intended status, the capture answers it. If the question is whether fixing a status changed visibility, the capture is silent, and a different instrument is required. Treating a narrow observation as a broad result is the error this article is built to avoid. The same discipline applies to migration work, where a correct redirect is a necessary signal but never a guarantee of consolidation; see [Site Migrations: Pitfalls](/articles/site-migrations-pitfalls).
+The honest reading is that this is a small, verifiable fact used for a small, verifiable decision.
+
+If the question is whether the server returns the intended status, the capture answers it.
+
+If the question is whether fixing a status changed visibility, the capture is silent, and a different instrument is required.
+
+Treating a narrow observation as a broad result is the error this article is built to avoid.
+
+The same discipline applies to migration work, where a correct redirect is a necessary signal but never a guarantee of consolidation; see [Site Migrations: Pitfalls](/articles/site-migrations-pitfalls).
 
 ## How should you decide which status to return?
 
@@ -87,7 +179,15 @@ A decision test you can run:
 6. Use server logs for crawler behavior, not a single curl capture.
 7. Re-run the check after any routing, template, or deployment change.
 
-The through-line is that a status is a claim about a resource. Make the claim that is true, build a useful page around it, and verify the result on the wire. That is a decision you can defend with the evidence you actually have, even when the larger outcomes remain unmeasured.
+The through-line is that a status is a claim about a resource.
+
+Make the claim that is true, build a useful page around it, and verify the result on the wire.
+
+That is a decision you can defend with the evidence you actually have, even when the larger outcomes remain unmeasured.
+
+<KeyPoint>
+Check the status line first, then choose 404 or a permanent redirect according to whether the resource is gone or has moved.
+</KeyPoint>
 
 ## References & Further Reading
 

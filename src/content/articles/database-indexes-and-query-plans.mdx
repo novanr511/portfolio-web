@@ -8,57 +8,151 @@ tags:
   - Evaluation
 ---
 
+<Lead>
+A query that returned in milliseconds can slow after a table grows, a filter changes or statistics go stale. Often an index already exists and the planner declined to use it.
+</Lead>
+
+## In short
+
+An index offers the planner another path, not a promise of speed; the gain depends on how few rows are returned. Every index also costs on writes, so the fix may not be another one.
+
+{/* note-style:batch630 */}
+
 An index is an input to the planner's decision, not a promise that a query will be fast.
 
-A query that returned in milliseconds can start taking seconds after a table grows, a filter changes, or statistics go stale. The reflex is to add an index; often one already exists that the planner declined to use. The mechanism below is reported from PostgreSQL's official documentation. I do not operate production databases and ran no tuning experiment, so every number in the worked example is labelled ASSUMED rather than measured.
+A query that returned in milliseconds can start taking seconds after a table grows, a filter changes, or statistics go stale.
+
+The reflex is to add an index; often one already exists that the planner declined to use.
+
+The mechanism below is reported from PostgreSQL's official documentation.
+
+I do not operate production databases and ran no tuning experiment, so every number in the worked example is labelled ASSUMED rather than measured.
 
 ## What does an index actually buy a query?
 
 An index gives the planner another way to find rows without reading the whole table. PostgreSQL's documentation describes maintaining an index on a queried column so the system can walk a few levels into a search tree instead of scanning row by row. The gain depends on how few rows the query returns — the index is an available path.
 
-On a table with many rows and a query returning "perhaps zero or one", the documentation calls a full scan "clearly an inefficient method". With an index, "it might only have to walk a few levels deep into a search tree". That tree is a mechanism, not a metaphor: the index-types page states that `CREATE INDEX` produces a B-tree by default, that B-trees handle equality and range comparisons (`<`, `<=`, `=`, `>=`, `>`), and that they can return data in sorted order, though it notes this is "not always faster than a simple scan and sort". Every descriptive claim here is reported from those documentation pages; none comes from a database I have tuned.
+On a table with many rows and a query returning "perhaps zero or one", the documentation calls a full scan "clearly an inefficient method".
+
+With an index, "it might only have to walk a few levels deep into a search tree".
+
+That tree is a mechanism, not a metaphor: the index-types page states that `CREATE INDEX` produces a B-tree by default, that B-trees handle equality and range comparisons (`<`, `<=`, `=`, `>=`, `>`), and that they can return data in sorted order, though it notes this is "not always faster than a simple scan and sort".
+
+Every descriptive claim here is reported from those documentation pages; none comes from a database I have tuned.
 
 ## Why does a planner ignore an index that exists?
 
 Because the planner compares estimated costs and chooses the cheaper path. PostgreSQL's introduction says an index is used "when it thinks doing so would be more efficient than a sequential table scan". Two inputs matter: how many rows the predicate should return, and how current the statistics are. Wrong column order or stale statistics can leave it unused.
 
-Selectivity is the first input. A query returning a tiny fraction of rows makes the tree walk look cheap; one returning most of the table can make reading the index and then fetching rows more expensive than a sequential scan that reads blocks in order. The documentation gives no fixed row count where an index becomes worthwhile, and none is invented here. The second input is statistics: the same page says you "might have to run the ANALYZE command regularly to update statistics to allow the query planner to make educated decisions". It also says that once an index exists, "no further intervention is required" for the system to maintain it. That sentence concerns maintenance, not the choice of access path. "We have an index" and "the query uses an index" remain separate claims.
+Selectivity is the first input.
+
+A query returning a tiny fraction of rows makes the tree walk look cheap; one returning most of the table can make reading the index and then fetching rows more expensive than a sequential scan that reads blocks in order.
+
+The documentation gives no fixed row count where an index becomes worthwhile, and none is invented here.
+
+The second input is statistics: the same page says you "might have to run the ANALYZE command regularly to update statistics to allow the query planner to make educated decisions".
+
+It also says that once an index exists, "no further intervention is required" for the system to maintain it.
+
+That sentence concerns maintenance, not the choice of access path.
+
+"We have an index" and "the query uses an index" remain separate claims.
 
 ## How do you read a query plan?
 
 `EXPLAIN` prints the tree of plan nodes the planner chose; `EXPLAIN ANALYZE` runs the query and adds real row counts and timing. PostgreSQL's documentation calls the plan a tree whose top line carries the estimated total cost the planner seeks to minimise. The numbers in parentheses cover start-up cost, total cost, rows emitted and row width.
 
-The documentation is direct about the method: "PostgreSQL devises a query plan for each query it receives", and "you can use the EXPLAIN command to see what query plan the planner creates for any query". The first line is a summary; the cost the planner minimises belongs to the top node, not each child. Plain `EXPLAIN` shows estimates. With the `ANALYZE` option, the docs say, the command "actually executes the query" and displays true row counts and run time beside them. Read costs as relative, not universal: the page warns that estimates "might vary slightly because ANALYZE's statistics are random samples rather than exact, and because costs are inherently somewhat platform-dependent". Compare two plans on one system. Then find the costly scan, join or sort deeper in the tree instead of staring at the summary line.
+The documentation is direct about the method: "PostgreSQL devises a query plan for each query it receives", and "you can use the EXPLAIN command to see what query plan the planner creates for any query".
+
+The first line is a summary; the cost the planner minimises belongs to the top node, not each child.
+
+Plain `EXPLAIN` shows estimates.
+
+With the `ANALYZE` option, the docs say, the command "actually executes the query" and displays true row counts and run time beside them.
+
+Read costs as relative, not universal: the page warns that estimates "might vary slightly because ANALYZE's statistics are random samples rather than exact, and because costs are inherently somewhat platform-dependent".
+
+Compare two plans on one system.
+
+Then find the costly scan, join or sort deeper in the tree instead of staring at the summary line.
 
 ## Where does the documentation's own caveat bite?
 
 The EXPLAIN page warns that results "should not be extrapolated to situations much different from the one you are actually testing". A plan measured on a toy table need not hold for a large one, because the cost estimates are not linear. A fast-looking plan is evidence about one query at one data size, not a portable rule.
 
-The page gives two concrete reasons. Run times from `EXPLAIN ANALYZE` omit network transmission because no rows reach the client, and the timing instrumentation itself adds overhead that can be significant on some systems. Cost units are arbitrary planner units, so they should not be compared with the milliseconds in the `actual time` field. The documentation also shows how a `LIMIT` changes the chosen plan: the same filter with a two-row limit switches from a bitmap plan to an index scan. Its enable/disable flags are described as a crude tool. These are the source's stated limits, and they are why the worked example below is labelled throughout.
+The page gives two concrete reasons.
+
+Run times from `EXPLAIN ANALYZE` omit network transmission because no rows reach the client, and the timing instrumentation itself adds overhead that can be significant on some systems.
+
+Cost units are arbitrary planner units, so they should not be compared with the milliseconds in the `actual time` field.
+
+The documentation also shows how a `LIMIT` changes the chosen plan: the same filter with a two-row limit switches from a bitmap plan to an index scan.
+
+Its enable/disable flags are described as a crude tool.
+
+These are the source's stated limits, and they are why the worked example below is labelled throughout.
 
 ## What does a worked planner decision look like?
 
 The example below is ASSUMED throughout: invented numbers chosen to show how selectivity and stale statistics change a plan. Picture an `orders` table with 2,000,000 rows (ASSUMED) and a B-tree index on `status`. One query filters `status = 'shipped'`. Three cases differ only in the data distribution and whether statistics were refreshed.
 
-Case A — shipped orders are 0.5% of the table (ASSUMED). The planner estimates 10,000 matching rows (ASSUMED). Traversing the tree and fetching 10,000 rows looks cheaper than reading 2,000,000, so an index scan is the likely choice.
+Case A — shipped orders are 0.5% of the table (ASSUMED).
 
-Case B — shipped orders are 60% (ASSUMED). The estimate becomes 1,200,000 rows (ASSUMED). Fetching that many through the index means substantial random I/O, while a sequential scan reads blocks in order. The same index is now likely ignored.
+The planner estimates 10,000 matching rows (ASSUMED).
 
-Case C — statistics are stale (ASSUMED). A bulk update changed the distribution but `ANALYZE` has not run. The planner still estimates 10,000 rows (ASSUMED) when the true count is 1,200,000 (ASSUMED) and picks the index scan. `EXPLAIN ANALYZE` shows estimated 10,000 against actual 1,200,000; that gap is the diagnosis. After `ANALYZE`, the estimate moves and the plan may flip back.
+Traversing the tree and fetching 10,000 rows looks cheaper than reading 2,000,000, so an index scan is the likely choice.
 
-No command was run and no row was counted for any of these cases. They are illustrative arithmetic on invented inputs, not evidence about any real `orders` table. The general shape — a small result favouring an index, a large one favouring a scan, and stale statistics corrupting the estimate — follows from the two documentation pages, but the specific numbers are ASSUMED.
+Case B — shipped orders are 60% (ASSUMED).
+
+The estimate becomes 1,200,000 rows (ASSUMED).
+
+Fetching that many through the index means substantial random I/O, while a sequential scan reads blocks in order.
+
+The same index is now likely ignored.
+
+Case C — statistics are stale (ASSUMED).
+
+A bulk update changed the distribution but `ANALYZE` has not run.
+
+The planner still estimates 10,000 rows (ASSUMED) when the true count is 1,200,000 (ASSUMED) and picks the index scan. `EXPLAIN ANALYZE` shows estimated 10,000 against actual 1,200,000; that gap is the diagnosis.
+
+After `ANALYZE`, the estimate moves and the plan may flip back.
+
+No command was run and no row was counted for any of these cases.
+
+They are illustrative arithmetic on invented inputs, not evidence about any real `orders` table.
+
+The general shape — a small result favouring an index, a large one favouring a scan, and stale statistics corrupting the estimate — follows from the two documentation pages, but the specific numbers are ASSUMED.
 
 ## What does every index cost on writes?
 
 Every index is a second structure the database must keep in step with the table. PostgreSQL's introduction states that after creation "the system has to keep it synchronized with the table" and that this "adds overhead to data manipulation operations". That overhead is invisible in a read benchmark and visible during a bulk load.
 
-The same page notes that indexes can help `UPDATE` and `DELETE` with search conditions, so the trade-off is not one-way. But each insert, update and delete still maintains every index. Creation has its own effect: "by default, PostgreSQL allows reads... to occur on the table in parallel with index creation, but writes... are blocked until the index build is finished", with concurrent builds available under caveats the docs cover separately. An index no query selects is pure write cost, which is why the documentation advises that indexes "seldom or never used in queries should be removed". Whether that removal is safe in a given system is an operational question; the operational context is covered in [Observability](/articles/observability-logging-metrics-tracing-alerting), and where such tables come from in [Data Pipelines](/articles/data-pipelines-airflow-prefect-and-orchestrating-etl-at-scale).
+The same page notes that indexes can help `UPDATE` and `DELETE` with search conditions, so the trade-off is not one-way.
+
+But each insert, update and delete still maintains every index.
+
+Creation has its own effect: "by default, PostgreSQL allows reads... to occur on the table in parallel with index creation, but writes... are blocked until the index build is finished", with concurrent builds available under caveats the docs cover separately.
+
+An index no query selects is pure write cost, which is why the documentation advises that indexes "seldom or never used in queries should be removed".
+
+Whether that removal is safe in a given system is an operational question; the operational context is covered in [Observability](/articles/observability-logging-metrics-tracing-alerting), and where such tables come from in [Data Pipelines](/articles/data-pipelines-airflow-prefect-and-orchestrating-etl-at-scale).
 
 ## When is a better index the wrong fix?
 
 When a query returns more rows than the application can use. A plan can improve from a sequential scan to an index scan and still leave the real problem untouched: the query asks for a result set the application should have paginated, reshaped or cached. The plan describes access, not what the application should request.
 
-There is a tension in the planner-centric framing worth stating plainly. The introduction says that once an index exists no further intervention is needed for the system to maintain it, while the same documentation advises removing indexes that are never used. Those are different subjects — maintenance versus selection — but a reader can easily hear them as one claim. Selectivity heuristics such as "a large result set often does not benefit" are rules of thumb, not thresholds; the EXPLAIN page's warning about platform-dependent costs is the reason. This advice is also tied to PostgreSQL's cost model. Another engine with a different storage layer may choose differently, so name the system before quoting any rule.
+There is a tension in the planner-centric framing worth stating plainly.
+
+The introduction says that once an index exists no further intervention is needed for the system to maintain it, while the same documentation advises removing indexes that are never used.
+
+Those are different subjects — maintenance versus selection — but a reader can easily hear them as one claim.
+
+Selectivity heuristics such as "a large result set often does not benefit" are rules of thumb, not thresholds; the EXPLAIN page's warning about platform-dependent costs is the reason.
+
+This advice is also tied to PostgreSQL's cost model.
+
+Another engine with a different storage layer may choose differently, so name the system before quoting any rule.
 
 ## What should you check before changing an index?
 
@@ -73,6 +167,10 @@ Start with the estimate-to-actual gap, not the schema. Run `EXPLAIN`, then `EXPL
 7. Weigh that overhead before adding an index to a write-heavy table.
 
 This is a sequence of checks, not a guarantee. The documentation supplies the mechanisms; the ordering is a local synthesis for a reader deciding what to inspect first.
+
+<KeyPoint>
+Read the plan and statistics before adding an index.
+</KeyPoint>
 
 ## References & Further Reading
 

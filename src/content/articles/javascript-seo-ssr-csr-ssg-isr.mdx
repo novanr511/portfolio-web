@@ -9,9 +9,23 @@ tags:
   - Web Performance
 ---
 
+<Lead>
+A crawler reads the first HTML response before page scripts run. SSR, SSG, ISR and client rendering differ in what that response already contains.
+</Lead>
+
+## In short
+
+Compare SSR, SSG, ISR and client rendering, see where Next.js Cache Components fits, and learn from this repo's build-time list, disk reads and request-time redirect.
+
+{/* note-style:batch60 */}
+
 What matters to a crawler is what the first HTML response contains before any script runs.
 
-A rendering strategy decides which bytes exist in the first HTML response. SSR builds them per request, SSG builds them at deploy, ISR rebuilds cached pages later, and client rendering defers to the browser. This site prerenders article pages at build, reads content from disk, and replaced a per-request shuffle that left a fallback string in the initial HTML.
+A rendering strategy decides which bytes exist in the first HTML response.
+
+SSR builds them per request, SSG builds them at deploy, ISR rebuilds cached pages later, and client rendering defers to the browser.
+
+This site prerenders article pages at build, reads content from disk, and replaced a per-request shuffle that left a fallback string in the initial HTML.
 
 ## What does each rendering strategy actually return?
 
@@ -24,47 +38,117 @@ The distinction that matters for a crawler is not where the framework runs, but 
 | SSG | A populated document generated at build | Build step, then served as a static file | Rebuild or redeploy to change content |
 | ISR | A populated document generated at build and refreshed later | Build step, then background regeneration | A cache policy layered on static generation |
 
-Client rendering is not invisible to Google: the documentation says JavaScript-injected links can be followed when they use crawlable link patterns, and the rendered HTML is used for indexing. The catch is ordering. A page whose links and headings appear only after a script runs has to wait for the rendering queue, and Google says that wait can be a few seconds or considerably longer. The same guide still favors server-side or pre-rendering because not all bots execute JavaScript.
+Client rendering is not invisible to Google: the documentation says JavaScript-injected links can be followed when they use crawlable link patterns, and the rendered HTML is used for indexing.
 
-SSR puts complete text, metadata, and canonical tags in the first response at the price of running the origin on every request. SSG pays that cost once during the build and serves a stored file afterward. ISR is best understood as a refresh rule on top of static generation: the stored file is served first, and a stale copy triggers regeneration in the background. None of these labels describes a different wire format; they describe when the HTML was produced and who paid for it. The earlier stages of that exchange are covered in [How Crawlers Actually Fetch Pages](/articles/how-crawlers-actually-fetch-pages-protocol-limits-and-caching).
+The catch is ordering.
+
+A page whose links and headings appear only after a script runs has to wait for the rendering queue, and Google says that wait can be a few seconds or considerably longer.
+
+The same guide still favors server-side or pre-rendering because not all bots execute JavaScript.
+
+SSR puts complete text, metadata, and canonical tags in the first response at the price of running the origin on every request.
+
+SSG pays that cost once during the build and serves a stored file afterward.
+
+ISR is best understood as a refresh rule on top of static generation: the stored file is served first, and a stale copy triggers regeneration in the background.
+
+None of these labels describes a different wire format; they describe when the HTML was produced and who paid for it.
+
+The earlier stages of that exchange are covered in [How Crawlers Actually Fetch Pages](/articles/how-crawlers-actually-fetch-pages-protocol-limits-and-caching).
 
 ## Where does Cache Components fit in that picture?
 
 Cache Components is a Next.js 16 configuration flag, not a rendering engine. The documentation says data fetching is dynamic by default and you opt into caching at the page, component, or function level with the `use cache` directive. Enabling it also makes Partial Prerendering the default App Router behavior: a static HTML shell is served immediately while dynamic sections stream in when ready. This site sets `cacheComponents: true` and `partialPrefetching: true` in `next.config.ts`, and leaves `partialPrefetching` explicit because the docs warn that an unset value logs a warning.
 
-The practical distinction is between the shell and its contents. A route can be prerendered as a shell while a component inside it waits for request-time data. `connection()` is the API that stops prerendering at a call and waits for an incoming request; the Next.js reference notes that with Cache Components the component calling it should sit inside a `Suspense` boundary, otherwise navigation to the route blocks instead of being instant. For content that only needs to stay out of the static shell, the docs now prefer `io()` over `connection()`.
+The practical distinction is between the shell and its contents.
 
-So Cache Components does not convert client-only content into server HTML. If a heading or link exists only after hydration, enabling it changes when the surrounding shell is served, not what the first parse sees. Treating it as an indexing switch would be a category error.
+A route can be prerendered as a shell while a component inside it waits for request-time data.
 
-This repo also exports `instant = false` on the dynamic routes. The comment on the article route says this skips instant-UI validation for static content; the comment on the articles index says the inventory is read from the filesystem at build and the list is stable for crawlers. That is a property of these pages as written, not a general claim about what the flag does on every route.
+`connection()` is the API that stops prerendering at a call and waits for an incoming request; the Next.js reference notes that with Cache Components the component calling it should sit inside a `Suspense` boundary, otherwise navigation to the route blocks instead of being instant.
+
+For content that only needs to stay out of the static shell, the docs now prefer `io()` over `connection()`.
+
+So Cache Components does not convert client-only content into server HTML.
+
+If a heading or link exists only after hydration, enabling it changes when the surrounding shell is served, not what the first parse sees.
+
+Treating it as an indexing switch would be a category error.
+
+This repo also exports `instant = false` on the dynamic routes.
+
+The comment on the article route says this skips instant-UI validation for static content; the comment on the articles index says the inventory is read from the filesystem at build and the list is stable for crawlers.
+
+That is a property of these pages as written, not a general claim about what the flag does on every route.
 
 ## Where does this site place each page?
 
 Article pages are fully prerendered. `generateStaticParams()` in `src/app/articles/[slug]/page.tsx` returns every curated slug from `getSortedArticles()`, so every published path gets a build-time page. The loader reads MDX from disk, filtered by the curated allowlist. Metadata, the `Article` and `BreadcrumbList` JSON-LD, and the FAQPage JSON-LD derived from question-formatted H2s are all assembled in that build. The prose body is rendered directly into the document rather than placed behind an intersection observer; the source comment says long content must never be gated behind a threshold it can never reach. Headers and navigation use a `Reveal` wrapper, but the article text does not depend on an observer firing.
 
-The articles index follows the same pattern. `getSortedArticles()` supplies a stable list, and the Blog and ItemList JSON-LD is generated from that same list, so the inventory and its structured description come from one source at build time. The home page takes its three latest entries and its topic counts from the same loader.
+The articles index follows the same pattern.
 
-Two other artifacts belong in this picture. `llms-full.txt` is assembled at build time and served with Cache-Control headers; it is an answer-surface file, not a ranking lever. And `src/middleware.ts` compares the `host` header, returning a `308` from `www.novandri.com` to the apex before the route renders. Next.js 16 has renamed that convention to `proxy`, but the behavior here is a request-time redirect that runs ahead of rendering. A crawler requesting the `www` host sees the redirect, not the page.
+`getSortedArticles()` supplies a stable list, and the Blog and ItemList JSON-LD is generated from that same list, so the inventory and its structured description come from one source at build time.
+
+The home page takes its three latest entries and its topic counts from the same loader.
+
+Two other artifacts belong in this picture.
+
+`llms-full.txt` is assembled at build time and served with Cache-Control headers; it is an answer-surface file, not a ranking lever.
+
+And `src/middleware.ts` compares the `host` header, returning a `308` from `www.novandri.com` to the apex before the route renders.
+
+Next.js 16 has renamed that convention to `proxy`, but the behavior here is a request-time redirect that runs ahead of rendering.
+
+A crawler requesting the `www` host sees the redirect, not the page.
 
 ## Why did the per-request shuffle hurt crawlability?
 
 The earlier articles index called `connection()` and then applied a Fisher-Yates shuffle to the article list on every request. Two things followed from that choice, and they are worth separating.
 
-First, the list did not exist at build time. It was produced only after an incoming request, and the initial HTML carried the fallback string "Arranging articles…" while that happened. Since Google parses the first response for links before rendering, the article URLs were not part of that first pass. Discovery had to come from a later render or from another surface such as the sitemap. The Blog and ItemList structured data built from the list had the same problem: it was not in the raw document a first pass could read.
+First, the list did not exist at build time.
 
-Second, shuffling made the response non-deterministic. The same URL returned a different order on each request, which is harmless for a canonical tag but pointless for readers and awkward when you are trying to compare two responses. Replacing it with a stable build-time list put the inventory, its links, and its structured data in the initial HTML and removed the fallback text. The change is structural: I did not measure a ranking or traffic effect, and none should be inferred from it.
+It was produced only after an incoming request, and the initial HTML carried the fallback string "Arranging articles…" while that happened.
+
+Since Google parses the first response for links before rendering, the article URLs were not part of that first pass.
+
+Discovery had to come from a later render or from another surface such as the sitemap.
+
+The Blog and ItemList structured data built from the list had the same problem: it was not in the raw document a first pass could read.
+
+Second, shuffling made the response non-deterministic.
+
+The same URL returned a different order on each request, which is harmless for a canonical tag but pointless for readers and awkward when you are trying to compare two responses.
+
+Replacing it with a stable build-time list put the inventory, its links, and its structured data in the initial HTML and removed the fallback text.
+
+The change is structural: I did not measure a ranking or traffic effect, and none should be inferred from it.
 
 ## What should you verify before choosing a model?
 
 Fetch the page with `curl` and a Googlebot user agent, then look for the heading, canonical tag, article links, and JSON-LD in the raw response. If they appear only in the browser's live DOM, the page is relying on the render queue for those elements. Compare view-source with the elements panel to make that visible, then check the rendered result in Search Console's live test.
 
-Check status codes separately from content. A `308` on `www` is expected here; a `200` on the apex with an empty body is not. Because Cache Components can mix a prerendered shell with streamed sections, inspect where the boundary sits rather than assuming the whole route is static. A build-time artifact such as `llms-full.txt` should be checked on its own endpoint with its own headers.
+Check status codes separately from content.
+
+A `308` on `www` is expected here; a `200` on the apex with an empty body is not.
+
+Because Cache Components can mix a prerendered shell with streamed sections, inspect where the boundary sits rather than assuming the whole route is static.
+
+A build-time artifact such as `llms-full.txt` should be checked on its own endpoint with its own headers.
 
 ## What can a prerendered page still not guarantee?
 
 Complete HTML in the first response removes one source of delay; it does not remove the other stages. Google says all pages with a `200` still enter the rendering queue, so prerendering does not skip rendering. A page can be fully built and still be held back by `robots.txt`, a `noindex` directive, or a canonical pointing elsewhere. Structured data derived from headings is real markup in the document, but valid markup is not a promise of a rich result, and the FAQ entries here should be judged against the visible text rather than as a visibility tactic.
 
-None of this is a ranking claim. The evidence in this article is the repository's own configuration and a documented description of how rendering works. What the build-time choices buy is a predictable first response; what they cannot buy is a guarantee about indexing, and no traffic numbers were measured to suggest otherwise. Details on how structured data relates to the visible page are in [Structured Data and Schema.org](/articles/structured-data-and-schema-org-what-it-can-and-cannot-do).
+None of this is a ranking claim.
+
+The evidence in this article is the repository's own configuration and a documented description of how rendering works.
+
+What the build-time choices buy is a predictable first response; what they cannot buy is a guarantee about indexing, and no traffic numbers were measured to suggest otherwise.
+
+Details on how structured data relates to the visible page are in [Structured Data and Schema.org](/articles/structured-data-and-schema-org-what-it-can-and-cannot-do).
+
+<KeyPoint>
+Check what the first HTML response contains when choosing a rendering strategy.
+</KeyPoint>
 
 ## References & Further Reading
 

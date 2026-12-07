@@ -9,15 +9,43 @@ tags:
   - Web Performance
 ---
 
+<Lead>
+A request to the site’s `www` hostname returned curl (60), not an HTTP status: the certificate did not cover that name. The certificate was reissued before a redirect rule could work, showing why diagnosis must begin before the web-server/application-server split.
+</Lead>
+
+## In short
+
+The article uses captured headers to identify whether TLS, the edge cache, redirects, or an application boundary answered a request, while separating those observations from claims about crawl or ranking effects. Its captures are point-in-time evidence only; they do not establish latency, uptime, crawl changes, or recovery over time.
+
+{/* note-style:batch210 */}
+
 The web-server-versus-application-server split is a useful first guess, but response headers, not the diagram, tell you which layer answered.
 
-When a crawler reports a failure, the usual diagram has two boxes: a web server that terminates connections and serves static files, and an application server that runs code and queries a database. The status-code table that follows says a 502 is a gateway fault and a 500 is an application fault. That model is a useful starting hypothesis, but on a managed platform it is not the map. This article works through the decision using response captures from this site. It reports no measured latency, TTFB or server timing, and no crawl or ranking outcome — those measurements were not taken.
+When a crawler reports a failure, the usual diagram has two boxes: a web server that terminates connections and serves static files, and an application server that runs code and queries a database.
+
+The status-code table that follows says a 502 is a gateway fault and a 500 is an application fault.
+
+That model is a useful starting hypothesis, but on a managed platform it is not the map.
+
+This article works through the decision using response captures from this site.
+
+It reports no measured latency, TTFB or server timing, and no crawl or ranking outcome — those measurements were not taken.
 
 ## Which layer actually answered the request?
 
 A web server terminates the socket and serves static assets; an application runtime executes code and builds dynamic responses. This site has a third layer in front of both: Vercel's edge, which can answer without contacting either. The `server`, `x-vercel-cache` and `x-matched-path` headers tell you which layer replied, so read them before blaming application code.
 
-The two-box model comes from self-hosted deployments where Nginx or Apache sits on one machine and a Node, Python or PHP process sits behind it. In that world, the box that wrote the status line is often the box you can inspect directly. A managed platform changes the topology without changing the vocabulary. Requests terminate at an edge network, may be answered from a cache, and only sometimes reach a function that runs application code. The status line still means what RFC 9110 defines, but the mapping from status to the file you should edit is no longer one step. So the first decision is not "which status is this?" but "who answered?" — a question the response headers can settle.
+The two-box model comes from self-hosted deployments where Nginx or Apache sits on one machine and a Node, Python or PHP process sits behind it.
+
+In that world, the box that wrote the status line is often the box you can inspect directly.
+
+A managed platform changes the topology without changing the vocabulary.
+
+Requests terminate at an edge network, may be answered from a cache, and only sometimes reach a function that runs application code.
+
+The status line still means what RFC 9110 defines, but the mapping from status to the file you should edit is no longer one step.
+
+So the first decision is not "which status is this?" but "who answered?" — a question the response headers can settle.
 
 ## What do this site's curl captures actually show?
 
@@ -40,37 +68,113 @@ x-matched-path: /404
 x-vercel-cache: HIT
 ```
 
-Read each field for what it is. The 200 means a body was delivered; the 404 means the error layout carries a real error status rather than a friendly page wearing a 200. The cache-control value and etag describe revalidation, so a client can ask whether its copy still holds. The `age` value measures time in the edge cache, not time in a crawler queue. `x-vercel-cache: HIT` names the platform layer that answered, and `x-matched-path: /404` names the route that was matched. A follow-up request carrying the etag returned 304 with no body, the expected shape of conditional revalidation. None of this measures how long any stage took.
+Read each field for what it is.
+
+The 200 means a body was delivered; the 404 means the error layout carries a real error status rather than a friendly page wearing a 200.
+
+The cache-control value and etag describe revalidation, so a client can ask whether its copy still holds.
+
+The `age` value measures time in the edge cache, not time in a crawler queue. `x-vercel-cache: HIT` names the platform layer that answered, and `x-matched-path: /404` names the route that was matched.
+
+A follow-up request carrying the etag returned 304 with no body, the expected shape of conditional revalidation.
+
+None of this measures how long any stage took.
 
 ## Why does the www failure happen before any HTTP layer exists?
 
 A certificate name mismatch ends the connection with curl (60) before a status line exists. No web server or application runtime emitted a response, and no 200, 308 or 500 was observed. The fix was a certificate reissue first and a redirect rule second, because a redirect cannot be validated on a socket that never opened.
 
-On 22 November 2026, `curl -I https://www.novandri.com/` stopped with curl (60), reporting that no alternative certificate subject name matched the target host. The certificate named the apex only. `www` had not been added to the Vercel project, so the issued certificate did not carry that name in its SAN. Adding the hostname caused a new certificate to be issued, and a repeat request returned HTTP/2 200. Only then was a middleware rule added to redirect `www` to the apex with a 308. Diagnosing the first symptom as a rewrite rule would have been careful work on the wrong layer. The full sequence is recorded in [HTTPS, TLS, and SEO: Diagnose Certificates and Redirects](/articles/https-tls-and-seo-diagnose-certificates-and-redirects). TLS is a gate in front of HTTP; a failure there produces a transport error, not a status to classify.
+On 22 November 2026, `curl -I https://www.novandri.com/` stopped with curl (60), reporting that no alternative certificate subject name matched the target host.
+
+The certificate named the apex only. `www` had not been added to the Vercel project, so the issued certificate did not carry that name in its SAN.
+
+Adding the hostname caused a new certificate to be issued, and a repeat request returned HTTP/2 200.
+
+Only then was a middleware rule added to redirect `www` to the apex with a 308.
+
+Diagnosing the first symptom as a rewrite rule would have been careful work on the wrong layer.
+
+The full sequence is recorded in [HTTPS, TLS, and SEO: Diagnose Certificates and Redirects](/articles/https-tls-and-seo-diagnose-certificates-and-redirects).
+
+TLS is a gate in front of HTTP; a failure there produces a transport error, not a status to classify.
 
 ## What can a 502 or 504 tell you about the fault boundary?
 
 A 502 means a gateway could not obtain a valid response from an upstream; a 504 means the upstream took too long. Those are protocol classifications from RFC 9110, not measurements from this site. No gateway error was captured here, so any back-off percentage or fixed timeout window would be invented rather than observed.
 
-The coarse split is still worth keeping. A 500 points to application logic on the URL that produced it. A 502 or 504 points to a gateway or upstream boundary. A 503 says the condition is temporary. That split describes where a failure sits, not what a search engine will do next. The references here define status semantics and describe crawling in general terms; none publishes a table mapping an error-rate percentage to a crawl drop, and none supplies a universal timeout in seconds. If a decision needs such a threshold, it is one you choose, not one you retrieved. A gateway in front of the edge can emit a 502 before an origin is involved, so even "the gateway emitted it" does not identify a machine. For the wider classification, see [Website Uptime, 5xx Errors, and Crawl Reliability](/articles/website-uptime-5xx-errors-and-crawl-reliability) and [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx).
+The coarse split is still worth keeping.
+
+A 500 points to application logic on the URL that produced it.
+
+A 502 or 504 points to a gateway or upstream boundary.
+
+A 503 says the condition is temporary.
+
+That split describes where a failure sits, not what a search engine will do next.
+
+The references here define status semantics and describe crawling in general terms; none publishes a table mapping an error-rate percentage to a crawl drop, and none supplies a universal timeout in seconds.
+
+If a decision needs such a threshold, it is one you choose, not one you retrieved.
+
+A gateway in front of the edge can emit a 502 before an origin is involved, so even "the gateway emitted it" does not identify a machine.
+
+For the wider classification, see [Website Uptime, 5xx Errors, and Crawl Reliability](/articles/website-uptime-5xx-errors-and-crawl-reliability) and [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx).
 
 ## How do the 308 redirects identify a layer?
 
 Archived article URLs redirect to /articles with a permanent 308 generated in build configuration; www redirects to the apex with a 308 in middleware. Both are decided before application rendering. The wire evidence is the status line and Location header, not an assumption about how a search engine weighs a permanent redirect.
 
-These are controls, not faults. De-listed article paths are removed from the curated set but remain on disk; the build emits a permanent redirect for each so old links keep a destination instead of becoming soft 404s. A separate middleware rule handles the canonical hostname. The two 308s therefore come from different files and answer different questions — one about which pages are published, one about which host is canonical. In both cases `curl -I` shows the status and `location` without following the hop; `curl -I -L` follows it, which is how you check that the destination is healthy. A 308 preserves the request method, but the observable fact here is the status and header pair. See [SEO URL Structure: Normalize Hostnames, Paths, Parameters](/articles/seo-url-structure-normalize-hostnames-paths-parameters) for the host-normalisation side of that decision.
+These are controls, not faults.
+
+De-listed article paths are removed from the curated set but remain on disk; the build emits a permanent redirect for each so old links keep a destination instead of becoming soft 404s.
+
+A separate middleware rule handles the canonical hostname.
+
+The two 308s therefore come from different files and answer different questions — one about which pages are published, one about which host is canonical.
+
+In both cases `curl -I` shows the status and `location` without following the hop; `curl -I -L` follows it, which is how you check that the destination is healthy.
+
+A 308 preserves the request method, but the observable fact here is the status and header pair.
+
+See [SEO URL Structure: Normalize Hostnames, Paths, Parameters](/articles/seo-url-structure-normalize-hostnames-paths-parameters) for the host-normalisation side of that decision.
 
 ## Where does the two-tier model break down?
 
 The clean split between web server and application server ignores the edge cache and the TLS layer in front of both. An edge can serve a 200 without touching either tier; a handshake can fail before HTTP exists. Keep the two tiers as a starting hypothesis, then let the captured headers decide which layer to investigate.
 
-A `x-vercel-cache: HIT` on a 200 is a direct statement that the edge answered from a stored response. No application runtime needed to run for that request, so an application log will show nothing to explain it. Vercel's caching documentation describes cacheable statuses, `Cache-Control` directives and the `x-vercel-cache` header as the way to determine whether a response came from cache. The practical order of investigation follows the order of the connection: TLS first, then the edge and its cache, then any web server or framework boundary, then application code. Skipping to application code is how a team spends an afternoon profiling a function that never executed. The same caution applies to a CDN emitting a gateway error on behalf of an origin; [CDN Caching and Googlebot](/articles/cdn-caching-and-googlebot-avoid-origin-overload) covers the edge-caching side of that boundary.
+A `x-vercel-cache: HIT` on a 200 is a direct statement that the edge answered from a stored response.
+
+No application runtime needed to run for that request, so an application log will show nothing to explain it.
+
+Vercel's caching documentation describes cacheable statuses, `Cache-Control` directives and the `x-vercel-cache` header as the way to determine whether a response came from cache.
+
+The practical order of investigation follows the order of the connection: TLS first, then the edge and its cache, then any web server or framework boundary, then application code.
+
+Skipping to application code is how a team spends an afternoon profiling a function that never executed.
+
+The same caution applies to a CDN emitting a gateway error on behalf of an origin; [CDN Caching and Googlebot](/articles/cdn-caching-and-googlebot-avoid-origin-overload) covers the edge-caching side of that boundary.
 
 ## What can you decide, and what can't you claim?
 
 You can decide which layer answered, whether a status was real, and whether a route was cached at the edge. You cannot claim measured latency, TTFB, server timing, a crawl-rate change or a ranking movement — none was captured. A decision grounded in the headers you actually have beats one reconstructed from a remembered status table.
 
-The repeatable habit is small. Request the affected URL with a header dump and read the status line first. Repeat for robots.txt and a representative template, then check that a nonexistent URL still returns a genuine 404 with a matched path. Record the observation and the interpretation in separate columns: "returned 404 with x-matched-path /404" is an observation; "the crawler de-indexed the page" is a claim that needs crawl and index data you did not gather. Keep a baseline from before a change if you want to demonstrate recovery afterwards. On this site the captures show healthy delivery at one moment — a cacheable 200, a real 404, a redirect to a canonical host — and nothing about how often any of those held over a day. That limit is the decision: act on the layer the wire identifies, and refuse to promote one response into a story about traffic or rankings.
+The repeatable habit is small.
+
+Request the affected URL with a header dump and read the status line first.
+
+Repeat for robots.txt and a representative template, then check that a nonexistent URL still returns a genuine 404 with a matched path.
+
+Record the observation and the interpretation in separate columns: "returned 404 with x-matched-path /404" is an observation; "the crawler de-indexed the page" is a claim that needs crawl and index data you did not gather.
+
+Keep a baseline from before a change if you want to demonstrate recovery afterwards.
+
+On this site the captures show healthy delivery at one moment — a cacheable 200, a real 404, a redirect to a canonical host — and nothing about how often any of those held over a day.
+
+That limit is the decision: act on the layer the wire identifies, and refuse to promote one response into a story about traffic or rankings.
+
+<KeyPoint>
+Capture the status and response headers first, and distinguish the observed response from any claim about search impact.
+</KeyPoint>
 
 ## References & Further Reading
 

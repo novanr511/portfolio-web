@@ -9,25 +9,65 @@ tags:
   - Web Performance
 ---
 
+<Lead>
+Your server returns 429; the CDN, app or origin may have issued it. Trace that layer before changing `Retry-After` or client retry behavior.
+</Lead>
+
+## In short
+
+A 429 is a server's rate-limit decision. Trace the layer that emitted it, read Retry-After, avoid retry storms, and know how crawlers react.
+
+{/* note-style:batch60 */}
+
 A 429 is a server's rate-limit decision, so find the layer that made it before changing any limits or retrying harder.
 
-An HTTP 429 is not a verdict about your content. It is a server saying it received more requests than a policy allows from some client in some window. Diagnosis means finding the layer that made that decision before changing any limits. Nothing below is an incident observed on this site; it is a method drawn from the protocol and documented crawler behaviour.
+An HTTP 429 is not a verdict about your content.
+
+It is a server saying it received more requests than a policy allows from some client in some window.
+
+Diagnosis means finding the layer that made that decision before changing any limits.
+
+Nothing below is an incident observed on this site; it is a method drawn from the protocol and documented crawler behaviour.
 
 ## What does a 429 actually tell you?
 
 RFC 6585 defines 429 for a client that has sent too many requests in a given time. The code names a condition, not an algorithm: it does not identify which client was counted, what window was used, or which layer answered. A proxy, gateway, or application can emit it. So locate the decision before assuming a quota.
 
-The RFC is explicit that the counting rules are the server's business. It gives examples — a limit per resource, across one server, or across a group of servers — and notes that a server might identify a client through authentication credentials or a stateful cookie. Those are illustrations, not a scheme every implementation must follow. A 429 from a website therefore does not prove that one visitor exceeded an account quota.
+The RFC is explicit that the counting rules are the server's business.
 
-There is one more protocol fact worth keeping. RFC 6585 requires that a 429 response not be stored by a cache. If a user keeps seeing an old 429 page, the compliant HTTP cache is not entitled to reuse it, so look at the real request path, browser behaviour, or application-level caching instead.
+It gives examples — a limit per resource, across one server, or across a group of servers — and notes that a server might identify a client through authentication credentials or a stateful cookie.
+
+Those are illustrations, not a scheme every implementation must follow.
+
+A 429 from a website therefore does not prove that one visitor exceeded an account quota.
+
+There is one more protocol fact worth keeping.
+
+RFC 6585 requires that a 429 response not be stored by a cache.
+
+If a user keeps seeing an old 429 page, the compliant HTTP cache is not entitled to reuse it, so look at the real request path, browser behaviour, or application-level caching instead.
 
 ## How do you tell a deliberate limit from an overload?
 
 A deliberate limit is a configured rule: it has a documented quota, a consistent window, and usually a Retry-After value. Overload is a capacity failure — the service cannot serve requests right now — so it clusters with slow responses, 5xx errors, and traffic or deploys. Separate them by reading the surrounding signals, not the 429 line alone.
 
-A limit tends to look tidy. The same paths return 429 at regular intervals, a vendor documents a requests-per-minute figure, and the affected requests share an account, key, or IP range. Overload looks messy: latency rises first, 5xx appears, and the 429s arrive in a rush at peak traffic or just after a deployment.
+A limit tends to look tidy.
 
-Both can be true at once. A gateway may enforce a global ceiling on behalf of an origin that is struggling, so a 429 at the edge can be a symptom of capacity trouble behind it. The distinction still matters, because the remedy differs. A configured limit is changed by policy — raise it, scope it, or document it. Overload is changed by capacity or load. Guessing which one you have is how teams end up tuning a quota that was never the constraint.
+The same paths return 429 at regular intervals, a vendor documents a requests-per-minute figure, and the affected requests share an account, key, or IP range.
+
+Overload looks messy: latency rises first, 5xx appears, and the 429s arrive in a rush at peak traffic or just after a deployment.
+
+Both can be true at once.
+
+A gateway may enforce a global ceiling on behalf of an origin that is struggling, so a 429 at the edge can be a symptom of capacity trouble behind it.
+
+The distinction still matters, because the remedy differs.
+
+A configured limit is changed by policy — raise it, scope it, or document it.
+
+Overload is changed by capacity or load.
+
+Guessing which one you have is how teams end up tuning a quota that was never the constraint.
 
 ## What does Retry-After actually promise?
 
@@ -41,19 +81,45 @@ retry-after: 60
 content-type: text/plain
 ```
 
-That asks the recipient to wait 60 seconds. It says nothing about how the 60 was calculated, and it does not license tight retries once the clock ends. When a response carries no Retry-After, do not invent a reset time; consult the provider's published policy and use a conservative strategy appropriate to the operation.
+That asks the recipient to wait 60 seconds.
 
-One subtlety concerns repeating the request. A 429 generally means the request was limited, but the status alone is not a complete guarantee about how far a non-idempotent operation travelled through a distributed system. For something like creating an order or a payment, follow the API's idempotency contract rather than resending blindly. The protocol distinction is covered in [Safe and Idempotent HTTP Methods](/articles/http-safe-and-idempotent-methods-what-retries-mean).
+It says nothing about how the 60 was calculated, and it does not license tight retries once the clock ends.
+
+When a response carries no Retry-After, do not invent a reset time; consult the provider's published policy and use a conservative strategy appropriate to the operation.
+
+One subtlety concerns repeating the request.
+
+A 429 generally means the request was limited, but the status alone is not a complete guarantee about how far a non-idempotent operation travelled through a distributed system.
+
+For something like creating an order or a payment, follow the API's idempotency contract rather than resending blindly.
+
+The protocol distinction is covered in [Safe and Idempotent HTTP Methods](/articles/http-safe-and-idempotent-methods-what-retries-mean).
 
 ## How does a 429 affect crawlers?
 
 Google documents 429 as a server error that slows crawling. The contrast is precise: 5xx also reduces crawl rate, in proportion to the number of failing URLs, while every other 4xx response has no effect on crawl rate. So a 429 is not just a client-side nuisance; on a crawl it is a signal that makes the crawler fetch less.
 
-Those are documented product behaviours, not consequences of the HTTP specification, and they can change. Keep them in a separate column of your notes from protocol facts. The RFC tells you what your server said; the vendor documentation tells you how one crawler is described to react; your logs tell you what actually happened.
+Those are documented product behaviours, not consequences of the HTTP specification, and they can change.
 
-This is why a 429 in a crawl log should be read as a request-level observation first. It does not, by itself, establish an indexing or ranking outcome. Determine whether the response came from the origin or an intermediary, and whether it hit important URLs or only repeated requests on a few paths. The per-status behaviour is catalogued in [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx).
+Keep them in a separate column of your notes from protocol facts.
 
-For orientation, here is what normal delivery on this site looked like on 22 November 2026 — not a limit, just a baseline. A `robots.txt` request returned HTTP/2 200 with `cache-control: public, max-age=0, must-revalidate`, an etag, and `age: 433`; a nonexistent URL returned HTTP/2 404 with `x-matched-path: /404` and `x-vercel-cache: HIT`. Neither is a 429. They show the shape of a healthy response before you start looking for a limit.
+The RFC tells you what your server said; the vendor documentation tells you how one crawler is described to react; your logs tell you what actually happened.
+
+This is why a 429 in a crawl log should be read as a request-level observation first.
+
+It does not, by itself, establish an indexing or ranking outcome.
+
+Determine whether the response came from the origin or an intermediary, and whether it hit important URLs or only repeated requests on a few paths.
+
+The per-status behaviour is catalogued in [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx).
+
+For orientation, here is what normal delivery on this site looked like on 22 November 2026 — not a limit, just a baseline.
+
+A `robots.txt` request returned HTTP/2 200 with `cache-control: public, max-age=0, must-revalidate`, an etag, and `age: 433`; a nonexistent URL returned HTTP/2 404 with `x-matched-path: /404` and `x-vercel-cache: HIT`.
+
+Neither is a 429.
+
+They show the shape of a healthy response before you start looking for a limit.
 
 ## What does a worked diagnostic sequence look like?
 
@@ -67,7 +133,11 @@ curl -sS -D - -o /dev/null \
   https://example.com/path
 ```
 
-Step two records the request context safely — method, path, timestamp, and the relevant principal or source range, without credentials or personal data in the log. Step three identifies the layer. Correlate request IDs and timestamps across CDN, gateway, and origin logs to find out who actually generated the status; a 429 at the edge is not the same finding as one from the application.
+Step two records the request context safely — method, path, timestamp, and the relevant principal or source range, without credentials or personal data in the log.
+
+Step three identifies the layer.
+
+Correlate request IDs and timestamps across CDN, gateway, and origin logs to find out who actually generated the status; a 429 at the edge is not the same finding as one from the application.
 
 Suppose a check returned the following. This is a constructed example in the shape RFC 6585 defines, not a response captured from this site:
 
@@ -79,25 +149,57 @@ x-ratelimit-remaining: 0
 server: example-gateway
 ```
 
-The `retry-after` tells you the wait; the `x-ratelimit-*` fields are a vendor convention, not standard HTTP, so you can only rely on them if that provider documents them. Step four compares affected and unaffected requests for common accounts, IP ranges, routes, and time windows — one incident is not enough to infer the counting key. Step five checks the current documented policy for quota scope, reset behaviour, and burst rules.
+The `retry-after` tells you the wait; the `x-ratelimit-*` fields are a vendor convention, not standard HTTP, so you can only rely on them if that provider documents them.
 
-Step six changes client behaviour: respect the wait, reduce unnecessary concurrency, and retry only where the operation can safely repeat. Step seven validates that legitimate traffic recovered and that the same pattern did not simply move to another path or layer. That last step is where most investigations stop too early — a fixed path often pushes the burst onto the next one.
+Step four compares affected and unaffected requests for common accounts, IP ranges, routes, and time windows — one incident is not enough to infer the counting key.
+
+Step five checks the current documented policy for quota scope, reset behaviour, and burst rules.
+
+Step six changes client behaviour: respect the wait, reduce unnecessary concurrency, and retry only where the operation can safely repeat.
+
+Step seven validates that legitimate traffic recovered and that the same pattern did not simply move to another path or layer.
+
+That last step is where most investigations stop too early — a fixed path often pushes the burst onto the next one.
 
 ## Why do retries turn one 429 into a storm?
 
 If many clients retry the moment they see a 429, the service gets another burst exactly when it is limiting demand. Synchronised retry loops amplify the condition they are reacting to. The common engineering answer is exponential backoff with random jitter, bounded by a maximum attempt count. That is a client choice, not something RFC 6585 mandates.
 
-Jitter matters as much as the exponential curve. Without a random component, a fleet of clients that were all throttled at the same instant wake up together and hit the service in a fresh wave. With it, retries spread out. A hard cap on attempts matters too: a retry loop with no ceiling will keep hammering a service that is refusing for a reason you have not yet found.
+Jitter matters as much as the exponential curve.
 
-Pair that with the idempotency point above. Backing off politely is still the wrong move if the operation must not be repeated at all. And because 429 responses are not cacheable, a repeated 429 in a browser is a hint to inspect the request path and any local caching layer, not evidence that a compliant cache stored the refusal.
+Without a random component, a fleet of clients that were all throttled at the same instant wake up together and hit the service in a fresh wave.
+
+With it, retries spread out.
+
+A hard cap on attempts matters too: a retry loop with no ceiling will keep hammering a service that is refusing for a reason you have not yet found.
+
+Pair that with the idempotency point above.
+
+Backing off politely is still the wrong move if the operation must not be repeated at all.
+
+And because 429 responses are not cacheable, a repeated 429 in a browser is a hint to inspect the request path and any local caching layer, not evidence that a compliant cache stored the refusal.
 
 ## What should you not conclude from a single 429?
 
 A 429 is one response. It does not reveal the limit key, prove an account is at fault, or establish an indexing outcome. It is not interchangeable with 503, which can mean temporary inability, or 403, which means the server understood but refused. Diagnose the actual status and source instead of translating every access failure into "rate limit".
 
-The same restraint applies to inference. Comparing affected and unaffected requests can narrow the field to a plausible hypothesis about which principal or window was counted, but it cannot confirm it unless the provider documents the scheme. A small operator who cannot correlate logs across a CDN, gateway, and origin may find that careful evidence-gathering costs more than the conservative backoff it is meant to justify. In that case, acting on Retry-After and reducing concurrency is the honest default.
+The same restraint applies to inference.
 
-None of this describes a measured incident on novandri.com, and no crawl or traffic outcome is claimed here. What is offered is a sequence: find the layer, respect the wait instruction, back off without synchronising, and refuse to promote a request-level signal into an indexing verdict. That is enough to debug a limit without manufacturing a story about what it did.
+Comparing affected and unaffected requests can narrow the field to a plausible hypothesis about which principal or window was counted, but it cannot confirm it unless the provider documents the scheme.
+
+A small operator who cannot correlate logs across a CDN, gateway, and origin may find that careful evidence-gathering costs more than the conservative backoff it is meant to justify.
+
+In that case, acting on Retry-After and reducing concurrency is the honest default.
+
+None of this describes a measured incident on novandri.com, and no crawl or traffic outcome is claimed here.
+
+What is offered is a sequence: find the layer, respect the wait instruction, back off without synchronising, and refuse to promote a request-level signal into an indexing verdict.
+
+That is enough to debug a limit without manufacturing a story about what it did.
+
+<KeyPoint>
+Trace the source of 429, honor `Retry-After` and prevent retry storms.
+</KeyPoint>
 
 ## References & Further Reading
 

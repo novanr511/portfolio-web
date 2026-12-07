@@ -9,13 +9,33 @@ tags:
   - Evaluation
 ---
 
+<Lead>
+The article’s strongest production claim comes with a boundary: its author has not operated an ML pipeline. Instead, it points to a concrete rule from scikit-learn: split the data before fitting any preprocessing, because later fixes cannot undo leakage.
+</Lead>
+
+## In short
+
+Production readiness depends on contracts enforced by code, including an immutable split, deployment-shaped evaluation, versioned run artifacts, and monitoring with rollback and ownership. These conditions make results more trustworthy and systems more operable in principle, but they do not resolve organizational failure modes or prove that a system is safe in production.
+
+{/* note-style:batch360 */}
+
 ## What does "production" actually require of an ML system?
 
 A production ML system rests on contracts enforced by machinery, including a fixed split, evaluation that resembles deployment and a versioned pipeline, not on a sequence of steps.
 
-A production ML system is a set of contracts enforced mechanically, not a sequence of steps. The split must be immutable; evaluation must resemble deployment time; the model must stay a small component in a larger system; and the pipeline must be versioned. I have not built one, so this is a literature-led framework, not a report from production.
+A production ML system is a set of contracts enforced mechanically, not a sequence of steps.
 
-The usual picture is a pipeline: data goes in, training runs, a model comes out, it is deployed, someone watches it. That picture explains why so many systems work in a notebook and fail in production. A pipeline diagram shows what happens when everything succeeds; it says nothing about what must be true for the results to mean anything. The decision a reader should take is narrower: before trusting any score, ask which contracts are enforced by machinery and which live only in someone's habits.
+The split must be immutable; evaluation must resemble deployment time; the model must stay a small component in a larger system; and the pipeline must be versioned.
+
+I have not built one, so this is a literature-led framework, not a report from production.
+
+The usual picture is a pipeline: data goes in, training runs, a model comes out, it is deployed, someone watches it.
+
+That picture explains why so many systems work in a notebook and fail in production.
+
+A pipeline diagram shows what happens when everything succeeds; it says nothing about what must be true for the results to mean anything.
+
+The decision a reader should take is narrower: before trusting any score, ask which contracts are enforced by machinery and which live only in someone's habits.
 
 ## Why must the split be fixed before any fitted step?
 
@@ -23,21 +43,41 @@ This is the cheapest contract to enforce and the most often violated. scikit-lea
 
 scikit-learn states the failure mode precisely: "Data leakage occurs when information that would not be available at prediction time is used when building the model." The remedy is procedural: "Always split the data into train and test subsets first, particularly before any preprocessing steps", and a pipeline "ensures that the appropriate method is performed on the correct data subset".
 
-The symptom is a validation score that looks excellent and a production score that does not. Because no single step is wrong, the debugging session is long. The enforcement I would require is a code-review rule with no exceptions: the split happens in one place before anything is fitted, and every subsequent transform is an object with `fit`/`transform` inside the pipeline. A preprocessing step that cannot be expressed that way does not belong in the pipeline.
+The symptom is a validation score that looks excellent and a production score that does not.
+
+Because no single step is wrong, the debugging session is long.
+
+The enforcement I would require is a code-review rule with no exceptions: the split happens in one place before anything is fitted, and every subsequent transform is an object with `fit`/`transform` inside the pipeline.
+
+A preprocessing step that cannot be expressed that way does not belong in the pipeline.
 
 ## How should evaluation resemble the conditions the model will meet?
 
 A random split lets a model learn from the future; with time-ordered data that default is wrong. scikit-learn's `TimeSeriesSplit` offers expanding windows in which each training fold contains only the past relative to its test fold, a gap for late-arriving labels, and a cap that turns expanding validation into rolling validation when old data stops being useful.
 
-The documented signature is `TimeSeriesSplit(n_splits=5, *, max_train_size=None, test_size=None, gap=0)`. The API reference's example shows fold 0 training on indices `[0 1 2 3 4 5]` and testing on `[6 7]`, fold 1 training on `[0 1 2 3 4 5 6 7]` and testing on `[8 9]`. Those folds are source-reported, not measured here. Every training fold contains only the past relative to its test fold; the growing training set re-evaluates the model at several points in its lifecycle.
+The documented signature is `TimeSeriesSplit(n_splits=5, *, max_train_size=None, test_size=None, gap=0)`.
 
-The `gap` parameter inserts a period between the end of training and the start of the test window — that reference adds "a 2 period gap". That models late labels, an open settlement cycle, or an uncleared review queue. `max_train_size` caps the window, which is what you want under non-stationarity when old data is worse than useless. The BTC study applies this discipline with a walk-forward protocol and a frozen holdout; see the [BTC Monthly ML case study](/projects/btc-monthly-ml).
+The API reference's example shows fold 0 training on indices `[0 1 2 3 4 5]` and testing on `[6 7]`, fold 1 training on `[0 1 2 3 4 5 6 7]` and testing on `[8 9]`.
+
+Those folds are source-reported, not measured here.
+
+Every training fold contains only the past relative to its test fold; the growing training set re-evaluates the model at several points in its lifecycle.
+
+The `gap` parameter inserts a period between the end of training and the start of the test window — that reference adds "a 2 period gap".
+
+That models late labels, an open settlement cycle, or an uncleared review queue. `max_train_size` caps the window, which is what you want under non-stationarity when old data is worse than useless.
+
+The BTC study applies this discipline with a walk-forward protocol and a frozen holdout; see the [BTC Monthly ML case study](/projects/btc-monthly-ml).
 
 ## Why is the model a small part of a larger system?
 
 Sculley et al. examined real systems through the lens of technical debt and found massive ongoing maintenance costs. Their list — boundary erosion, entanglement, hidden feedback loops, undeclared consumers, data dependencies, configuration issues, changes in the external world — is mostly not about modelling. A pipeline that trains and deploys perfectly can still fail every item on it.
 
-The paper frames its finding through "the software engineering framework of technical debt" and reports that "it is common to incur massive ongoing maintenance costs in real-world ML systems", listing "a variety of system-level anti-patterns" alongside the debts above. Only one item is about modelling. The rest describe boundaries that erode as features are computed in more places, configuration that drifts, and consumers that appear without being declared.
+The paper frames its finding through "the software engineering framework of technical debt" and reports that "it is common to incur massive ongoing maintenance costs in real-world ML systems", listing "a variety of system-level anti-patterns" alongside the debts above.
+
+Only one item is about modelling.
+
+The rest describe boundaries that erode as features are computed in more places, configuration that drifts, and consumers that appear without being declared.
 
 That list changes what the pipeline has to capture: data lineage, configuration, environment, and deployment target all belong to the artefact. The real test of an MLOps system is not "can we retrain" but whether you can explain, six months later, exactly which data and which configuration produced the model currently serving traffic.
 
@@ -47,13 +87,21 @@ A pipeline that is not version-controlled and not run automatically is a sequenc
 
 The same machinery that runs a test suite on every push should run the pipeline; GitHub's own [workflow documentation](https://docs.github.com/en/actions/writing-workflows) describes how such jobs are configured to run on events rather than by hand. A pipeline that only runs manually will eventually run on a machine without the right dependencies.
 
-The artefact produced by each run is not just a model file. It is the model plus the data version, the configuration, the metrics, the environment, and the decision to promote it. "Which model is in production" should be answerable from the artefact, not from someone's memory.
+The artefact produced by each run is not just a model file.
+
+It is the model plus the data version, the configuration, the metrics, the environment, and the decision to promote it.
+
+"Which model is in production" should be answerable from the artefact, not from someone's memory.
 
 ## What does production add after the model ships?
 
 A pipeline that trains and deploys a model is not yet an MLOps system. Production adds three obligations the notebook never had: monitoring the model's behaviour on live data, rollback measured in minutes when a bad model ships, and a defined retraining trigger with a named owner. Without the third, cadence is set by whoever complains loudest.
 
-**Monitoring** means more than uptime. For what to measure and what the failure modes are, see [Model Monitoring: Detecting Drift, Bias, and Performance Degradation](/articles/model-monitoring-detecting-drift-bias-and-performance-degradation). **Rollback** means keeping the previous artefact and the mechanism to restore it as part of the pipeline, not as an emergency task. **Retraining triggers** need a signal and an owner: Sculley et al.'s "changes in the external world" is precisely the case where a model that was correct last quarter is quietly wrong today. The organisational side of why these systems stall is covered in [Why AI Adoption Is Harder Than Building an AI Model](/articles/why-ai-adoption-is-harder-than-building-an-ai-model).
+**Monitoring** means more than uptime.
+
+For what to measure and what the failure modes are, see [Model Monitoring: Detecting Drift, Bias, and Performance Degradation](/articles/model-monitoring-detecting-drift-bias-and-performance-degradation). **Rollback** means keeping the previous artefact and the mechanism to restore it as part of the pipeline, not as an emergency task. **Retraining triggers** need a signal and an owner: Sculley et al.'s "changes in the external world" is precisely the case where a model that was correct last quarter is quietly wrong today.
+
+The organisational side of why these systems stall is covered in [Why AI Adoption Is Harder Than Building an AI Model](/articles/why-ai-adoption-is-harder-than-building-an-ai-model).
 
 ## What can my own artifacts establish — and what can they not?
 
@@ -61,7 +109,11 @@ I have not operated a production MLOps pipeline. What I can point to is experime
 
 The frozen holdout is the closest analogue to an immutable split: a set held back from selection so the final number is not chosen by the same process that fitted the model. The consistency audit compares numbers in reports against pipeline files, and the case study explicitly warns that such a check establishes whether reports match outputs, not whether the method is correct.
 
-Separately, the docs/ writer→QA→orchestrator pipeline is a first-hand review workflow, but it is not an ML system: one role drafts, a second reviews and repairs, a third promotes only after approval. That separation of production from verification is the same logic as gating a model in CI. These artifacts support a decision standard; none of them demonstrates a deployed, monitored, rolled-back ML pipeline.
+Separately, the docs/ writer→QA→orchestrator pipeline is a first-hand review workflow, but it is not an ML system: one role drafts, a second reviews and repairs, a third promotes only after approval.
+
+That separation of production from verification is the same logic as gating a model in CI.
+
+These artifacts support a decision standard; none of them demonstrates a deployed, monitored, rolled-back ML pipeline.
 
 ## What should a pre-production checklist verify?
 
@@ -81,6 +133,10 @@ Satisfying the first four makes a pipeline reproducible; all six make it operabl
 The four contracts may be hygiene, not the hard part. The sources locate recurring failures in hidden feedback loops, undeclared consumers, and changes in the external world — none of which a versioned split or a CI trigger removes. Reproducibility is not operability, and the claim that all six make a system operable is asserted rather than sourced.
 
 The honest resolution is to keep the categories separate: the contracts are necessary conditions for trusting a score, with strong specific evidence; the organisational obligations are goals this framework cannot certify. A reader deciding whether a system is "production-ready" should ask for evidence of the second category — named owners, exercised rollback, observed monitoring — rather than accepting a clean pipeline diagram as proof.
+
+<KeyPoint>
+Split data before fitting any transform, and keep every fitted preprocessing step inside the pipeline.
+</KeyPoint>
 
 ## References & Further Reading
 

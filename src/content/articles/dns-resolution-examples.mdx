@@ -9,15 +9,39 @@ tags:
   - Evaluation
 ---
 
+<Lead>
+A dig capture showed two A records each for the apex and www hostnames, with no CNAME in either answer. Those results describe one moment of DNS state, not a permanent address assignment or a measured traffic split.
+</Lead>
+
+## In short
+
+DNS answers pass through recursive caches, so a recent change can leave resolvers serving an older address until its TTL expires. Comparing a normal lookup with an authoritative query helps locate the discrepancy, but this capture does not establish stale caching or connect DNS to crawling.
+
+{/* note-style:batch150 */}
+
 A hostname resolves through a chain of cached queries, and one answer shows only the state of one cache at one moment.
 
-DNS is often described as one lookup, which hides the sequence and the caches. This article works through the resolution of this site's own hostname using a captured dig result, then separates what the protocol guarantees from what a single answer shows. The goal is a decision rule for when a wrong address is configuration and when it is a stale cache.
+DNS is often described as one lookup, which hides the sequence and the caches.
+
+This article works through the resolution of this site's own hostname using a captured dig result, then separates what the protocol guarantees from what a single answer shows.
+
+The goal is a decision rule for when a wrong address is configuration and when it is a stale cache.
 
 ## What does a name-to-address lookup actually do?
 
 DNS maps a hostname to addresses through a chain of caches. A recursive resolver queries root and authoritative servers until it gets an answer, which it stores for a time-to-live. RFC 1034 and RFC 1035 define the records, the query format, and the caching rules. The protocol is well specified; the state of any one cache is not.
 
-The sequence matters because each stage can be the source of a wrong answer. Your machine asks a recursive resolver, which may already hold the answer. If it does not, the resolver walks from the root servers to the authoritative server for the zone, obtains the record, and caches it. The time-to-live, or TTL, on that record decides how long the cached copy is reused. In practice a recently changed record can appear stale for exactly as long as its TTL permits, and different resolvers can legitimately hold different answers at the same moment. The protocol defines all of that; only a measurement tells you which cache you are looking at.
+The sequence matters because each stage can be the source of a wrong answer.
+
+Your machine asks a recursive resolver, which may already hold the answer.
+
+If it does not, the resolver walks from the root servers to the authoritative server for the zone, obtains the record, and caches it.
+
+The time-to-live, or TTL, on that record decides how long the cached copy is reused.
+
+In practice a recently changed record can appear stale for exactly as long as its TTL permits, and different resolvers can legitimately hold different answers at the same moment.
+
+The protocol defines all of that; only a measurement tells you which cache you are looking at.
 
 ## What did our apex and www records actually return?
 
@@ -37,19 +61,57 @@ dig +short novandri.com NS
 # ns2.vercel-dns.com.
 ```
 
-Read carefully, the capture supports four narrow statements. Each hostname publishes two A records, so neither is a single point of address. Neither name is a CNAME, so www is not an alias of the apex in this capture. The zone is delegated to two Vercel nameservers, which is a stable structural fact. The exact addresses are a moment-in-time observation: providers that distribute traffic can return a different set or order between queries, and a later check need not match these four values. The conclusion is about the shape of the records, not a guarantee of their contents. For the domain-level context, see [DNS for SEO: How Domain Resolution Works](/articles/dns-for-seo-how-domain-resolution-works).
+Read carefully, the capture supports four narrow statements.
+
+Each hostname publishes two A records, so neither is a single point of address.
+
+Neither name is a CNAME, so www is not an alias of the apex in this capture.
+
+The zone is delegated to two Vercel nameservers, which is a stable structural fact.
+
+The exact addresses are a moment-in-time observation: providers that distribute traffic can return a different set or order between queries, and a later check need not match these four values.
+
+The conclusion is about the shape of the records, not a guarantee of their contents.
+
+For the domain-level context, see [DNS for SEO: How Domain Resolution Works](/articles/dns-for-seo-how-domain-resolution-works).
 
 ## Why can two A records be correct at the same time?
 
 A hostname may legitimately publish several A records. DNS returns the set, and the client or the provider's load balancing decides which address to use. Nothing in the protocol says a hostname has exactly one address. Seeing two different IPs for apex and www is therefore expected and is not, on its own, evidence of misconfiguration.
 
-Multiple address records are the ordinary mechanism for redundancy and distribution. When a resolver asks for a hostname with several A records, the answer contains all of them, and the querying client typically selects one. RFC 1035 permits a resource record set to hold more than one record of the same type, so a two-address answer is not even unusual. The practical implication for diagnosis is that "the DNS returns two addresses" is not a finding; it is the normal state. What would be a finding is a hostname that returns no A record, or one whose authoritative answer disagrees with what resolvers are serving. A single capture cannot tell you how traffic is divided between the two addresses, and no traffic split is measured here.
+Multiple address records are the ordinary mechanism for redundancy and distribution.
+
+When a resolver asks for a hostname with several A records, the answer contains all of them, and the querying client typically selects one.
+
+RFC 1035 permits a resource record set to hold more than one record of the same type, so a two-address answer is not even unusual.
+
+The practical implication for diagnosis is that "the DNS returns two addresses" is not a finding; it is the normal state.
+
+What would be a finding is a hostname that returns no A record, or one whose authoritative answer disagrees with what resolvers are serving.
+
+A single capture cannot tell you how traffic is divided between the two addresses, and no traffic split is measured here.
 
 ## When is a stale cached answer the real cause?
 
 A time-to-live is a promise about how long an answer may be reused. After a record changes, resolvers that cached the old value keep serving it until that TTL expires. The decision is therefore temporal: if the old answer is still inside its TTL, waiting is correct. Flushing a cache cannot recall copies you cannot see.
 
-Consider an illustrative case. A site moves to a new address and one region still reaches the old server. Three checks decide the response. First, did that region's resolver return a cached record, which the TTL would predict? Second, does the authoritative server now return the new address? Third, is the old answer still within its TTL, in which case the correct action is to wait rather than edit the zone? A related case is a hostname that fails for only one user, where a local resolver or an operating-system cache is the likely layer. Lowering a TTL before a planned move helps caches populated afterwards, not answers already held. Treating gradual propagation as a fault is a category error: it is how the protocol is designed to behave.
+Consider an illustrative case.
+
+A site moves to a new address and one region still reaches the old server.
+
+Three checks decide the response.
+
+First, did that region's resolver return a cached record, which the TTL would predict?
+
+Second, does the authoritative server now return the new address?
+
+Third, is the old answer still within its TTL, in which case the correct action is to wait rather than edit the zone?
+
+A related case is a hostname that fails for only one user, where a local resolver or an operating-system cache is the likely layer.
+
+Lowering a TTL before a planned move helps caches populated afterwards, not answers already held.
+
+Treating gradual propagation as a fault is a category error: it is how the protocol is designed to behave.
 
 ## How do you tell which server answered the query?
 
@@ -60,25 +122,59 @@ dig novandri.com A                  # via your normal (recursive) resolver
 dig @ns1.vercel-dns.com novandri.com A   # directly against the authoritative server
 ```
 
-The first command shows what your resolver currently believes, including any cached value. The second bypasses that cache by asking a nameserver listed in the delegation, so it reflects the zone's content. Comparing the two localises the problem: a mismatch points to a cache somewhere between you and the zone, while agreement on a wrong value points back to the zone itself. This is a method, not a result — the commands are shown so the reader can repeat them. Knowing what a fetched record means at the HTTP layer is a separate question, covered in [What Happens When a Crawler Requests a URL](/articles/what-happens-when-a-crawler-requests-a-url).
+The first command shows what your resolver currently believes, including any cached value.
+
+The second bypasses that cache by asking a nameserver listed in the delegation, so it reflects the zone's content.
+
+Comparing the two localises the problem: a mismatch points to a cache somewhere between you and the zone, while agreement on a wrong value points back to the zone itself.
+
+This is a method, not a result — the commands are shown so the reader can repeat them.
+
+Knowing what a fetched record means at the HTTP layer is a separate question, covered in [What Happens When a Crawler Requests a URL](/articles/what-happens-when-a-crawler-requests-a-url).
 
 ## What about CNAMEs and the zone apex?
 
 A CNAME aliases one name to another and cannot coexist with other records at the same node, which is why the zone apex cannot be a CNAME. Our capture showed no CNAME for apex or www, so both carry A records. A future CNAME on www would be a design change, not the current state.
 
-The apex holds the start-of-authority and nameserver records that define the zone itself, which is the reason a CNAME cannot live there: RFC 1034 forbids a node that has a CNAME from holding other data, and RFC 1912 repeats the operational rule. On a www subdomain a CNAME is legal and common, but the capture showed one is not used here. The distinction matters because changing between A records and a CNAME changes how a hostname resolves, not just what it resolves to. Stating the observed state — no CNAME on either name in this capture — keeps the diagnosis tied to evidence rather than to a template assumption about how sites "usually" configure www.
+The apex holds the start-of-authority and nameserver records that define the zone itself, which is the reason a CNAME cannot live there: RFC 1034 forbids a node that has a CNAME from holding other data, and RFC 1912 repeats the operational rule.
+
+On a www subdomain a CNAME is legal and common, but the capture showed one is not used here.
+
+The distinction matters because changing between A records and a CNAME changes how a hostname resolves, not just what it resolves to.
+
+Stating the observed state — no CNAME on either name in this capture — keeps the diagnosis tied to evidence rather than to a template assumption about how sites "usually" configure www.
 
 ## What decision does this evidence support?
 
 Treat the capture as one snapshot, verify unexpected answers against the authoritative server, and wait out the TTL for a recent change before editing records. Do not blame configuration for a cached response, and do not assert a traffic or propagation result you have not measured. The decision is about where to look first, not about a guaranteed fix.
 
-Concretely, the method is ordered. Identify which server produced the answer, check the record's TTL, compare with the authoritative zone, wait while the old answer is still valid, and only flush a cache you can actually identify. Each step eliminates a layer before the next, so configuration changes are reserved for cases where the zone itself is wrong. That ordering is the article's synthesis, derived from the lookup sequence rather than quoted from a single document. It also bounds the claim: nothing here demonstrates that any cache was stale, that a change propagated, or that resolution affected crawling. The evidence is a set of captures and a protocol specification, and the decision rule is what follows honestly from them.
+Concretely, the method is ordered.
+
+Identify which server produced the answer, check the record's TTL, compare with the authoritative zone, wait while the old answer is still valid, and only flush a cache you can actually identify.
+
+Each step eliminates a layer before the next, so configuration changes are reserved for cases where the zone itself is wrong.
+
+That ordering is the article's synthesis, derived from the lookup sequence rather than quoted from a single document.
+
+It also bounds the claim: nothing here demonstrates that any cache was stale, that a change propagated, or that resolution affected crawling.
+
+The evidence is a set of captures and a protocol specification, and the decision rule is what follows honestly from them.
 
 ## What would change this conclusion?
 
 Repeated digs over time would show whether the address set is stable or rotating. Querying the authoritative server directly would separate zone content from cache state. Access logs or Search Console data would connect resolution to actual fetches. None of those is claimed here, so the conclusion stays at the level of method rather than a measured outcome.
 
-Repeated sampling is the cheapest next step: the same dig run at intervals would reveal whether the two addresses are stable or part of a rotating set, which a single capture cannot establish. Direct authoritative queries would then confirm that any difference came from caching rather than from the zone. Only logs or crawl data would take the question beyond resolution into observed behavior. Until such evidence exists, the honest position is a repeatable method and an explicit statement of what remains unmeasured.
+Repeated sampling is the cheapest next step: the same dig run at intervals would reveal whether the two addresses are stable or part of a rotating set, which a single capture cannot establish.
+
+Direct authoritative queries would then confirm that any difference came from caching rather than from the zone.
+
+Only logs or crawl data would take the question beyond resolution into observed behavior.
+
+Until such evidence exists, the honest position is a repeatable method and an explicit statement of what remains unmeasured.
+
+<KeyPoint>
+When an address looks wrong, compare your resolver's answer with the authoritative server and check the TTL before editing the zone.
+</KeyPoint>
 
 ## References & Further Reading
 

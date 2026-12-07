@@ -8,59 +8,173 @@ tags:
   - Evaluation
 ---
 
+<Lead>
+This site's `vercel.json` declares the `nextjs` framework, while its deployment path has no Dockerfile, registry, or layer history to inspect. That contrast makes the first question practical: which deployment problem would adding image rules actually solve?
+</Lead>
+
+## In short
+
+Docker's documentation explains how layers, cache ordering, multi-stage builds, and OCI structure affect image construction and portability. Those mechanisms can inform a deployment choice, but the article measured no Docker image or runtime, and emphasizes that tidy layers or small size do not prove security.
+
+{/* note-style:batch330 */}
+
 An image practice earns its place only when it solves a named problem such as rebuild time, pull size, or exposed secrets.
 
-Image hygiene is an auditable structure, not a security result: a Dockerfile choice is right when it is tied to a named problem and a recheck condition. The [SEO content curation decision](/projects/seo-content-curation) is the worked analogy here, a documented before/after with public repositories, not a traffic story. This site's Vercel build supplies the deployment contrast: `vercel.json` declares the `nextjs` framework and the platform owns the runtime, so there is no layer history to inspect on that path. Docker's [image layers and build cache guide](https://docs.docker.com/get-started/docker-concepts/building-images/understanding-image-layers/) and the [OCI image specification](https://github.com/opencontainers/image-spec/blob/main/spec.md) carry the technical claims. Every figure below is source-reported or marked ASSUMED.
+Image hygiene is an auditable structure, not a security result: a Dockerfile choice is right when it is tied to a named problem and a recheck condition.
+
+The [SEO content curation decision](/projects/seo-content-curation) is the worked analogy here, a documented before/after with public repositories, not a traffic story.
+
+This site's Vercel build supplies the deployment contrast: `vercel.json` declares the `nextjs` framework and the platform owns the runtime, so there is no layer history to inspect on that path.
+
+Docker's [image layers and build cache guide](https://docs.docker.com/get-started/docker-concepts/building-images/understanding-image-layers/) and the [OCI image specification](https://github.com/opencontainers/image-spec/blob/main/spec.md) carry the technical claims.
+
+Every figure below is source-reported or marked ASSUMED.
 
 ## What decision is an image practice supposed to improve?
 
 The decision is which structure to ship, not which checklist to recite. A cleaner image can shorten rebuilds, shrink what is pulled, and reduce what is exposed, but only if those are the problems you have. State the problem first, then choose a base, an instruction order, and a tagging rule.
 
-Advice that skips this step produces activity without a decision. Rewriting a Dockerfile to shave a base image is rational when pull time or storage is a real cost, and close to noise when the same image is built once and never moved. The discipline is to name the failure you are trying to remove. A team that cannot say whether it is solving rebuild latency, registry size, or secret exposure has no way to tell whether the change worked. The structure follows the decision, not the other way around.
+Advice that skips this step produces activity without a decision.
 
-It helps to see what the alternative looks like when it is concrete. This site ships as a Next.js project on Vercel: the framework is declared in `vercel.json`, and the platform handles the build and runtime. There is no Dockerfile, no registry, and no layer history to inspect in that path. That does not make it better or worse; it means the relevant decisions live somewhere else. A team choosing between the two is not choosing a packaging style. It is choosing who owns the runtime, what can be reproduced locally, and which failures are visible during an incident. Without that comparison, a list of best practices is imported from a deployment you do not have.
+Rewriting a Dockerfile to shave a base image is rational when pull time or storage is a real cost, and close to noise when the same image is built once and never moved.
+
+The discipline is to name the failure you are trying to remove.
+
+A team that cannot say whether it is solving rebuild latency, registry size, or secret exposure has no way to tell whether the change worked.
+
+The structure follows the decision, not the other way around.
+
+It helps to see what the alternative looks like when it is concrete.
+
+This site ships as a Next.js project on Vercel: the framework is declared in `vercel.json`, and the platform handles the build and runtime.
+
+There is no Dockerfile, no registry, and no layer history to inspect in that path.
+
+That does not make it better or worse; it means the relevant decisions live somewhere else.
+
+A team choosing between the two is not choosing a packaging style.
+
+It is choosing who owns the runtime, what can be reproduced locally, and which failures are visible during an incident.
+
+Without that comparison, a list of best practices is imported from a deployment you do not have.
 
 ## What was and was not measured here?
 
 No Docker deployment was run for this article, so there are no measured image sizes, pull times, or scan findings to report. The deployment contrast is this site's Vercel build, which I can inspect in the repository. Anything numeric below is source-reported from Docker's documentation or marked ASSUMED for illustration.
 
-The contrast is narrow but real. This site compiles MDX and reads article metadata at build time, and `vercel.json` names the framework; no container image is part of that path. A Docker deployment would introduce a registry, a runtime, and a layer history to reason about. I have not operated that path, so I will not describe its costs. What I can do is read what Docker's own guides claim about layers and cache, attribute each claim to a deep URL, and leave unmeasured outcomes labelled as such.
+The contrast is narrow but real.
+
+This site compiles MDX and reads article metadata at build time, and `vercel.json` names the framework; no container image is part of that path.
+
+A Docker deployment would introduce a registry, a runtime, and a layer history to reason about.
+
+I have not operated that path, so I will not describe its costs.
+
+What I can do is read what Docker's own guides claim about layers and cache, attribute each claim to a deep URL, and leave unmeasured outcomes labelled as such.
 
 ## What do Docker's docs actually establish about layers?
 
 Docker's layer guide states that each file-changing Dockerfile instruction produces a layer, once created a layer never changes, and layers are stored by content digest and shared between images. The same guide documents a thin writable layer that a running container adds above the read-only image.
 
-Those statements are source-reported from the [layers and build cache guide](https://docs.docker.com/get-started/docker-concepts/building-images/understanding-image-layers/), read 22 November 2026. The guide also shows how `docker image history` lists a layer per instruction and how two images built on the same base share the base digests. This is the mechanism behind the familiar warning about deletion: layers are additive, so a value written in one layer remains in the history after a later layer removes it. The fix is never to write it in the first place. The guide's own example puts a runtime database in the container's writable layer, which disappears when the container does.
+Those statements are source-reported from the [layers and build cache guide](https://docs.docker.com/get-started/docker-concepts/building-images/understanding-image-layers/), read 22 November 2026.
+
+The guide also shows how `docker image history` lists a layer per instruction and how two images built on the same base share the base digests.
+
+This is the mechanism behind the familiar warning about deletion: layers are additive, so a value written in one layer remains in the history after a later layer removes it.
+
+The fix is never to write it in the first place.
+
+The guide's own example puts a runtime database in the container's writable layer, which disappears when the container does.
 
 ## Why does instruction order change rebuild time?
 
 Docker's layers and build-cache guide says a step reruns when the step or its inputs change, and every step after a rerun runs too. Its tutorial reports a dependency install taking about 40 seconds that drops to a fraction of a second after the source copy is moved below the install — source-reported, not measured here.
 
-The mechanism is sequential. A `COPY` step takes the copied files as inputs, so a source edit invalidates it; a `RUN` step takes its command text as the input. Once one layer is rebuilt, every layer above it is rebuilt on a different filesystem. Copying a dependency manifest before installing, then copying source afterward, keeps the slow install cached across ordinary edits. The same guide states the ordering rule and adds two limits: a cached `RUN` does not notice the outside world change, and anything included in a `COPY` is an input to that step. Both are reasons to keep noisy directories out of the build context.
+The mechanism is sequential.
+
+A `COPY` step takes the copied files as inputs, so a source edit invalidates it; a `RUN` step takes its command text as the input.
+
+Once one layer is rebuilt, every layer above it is rebuilt on a different filesystem.
+
+Copying a dependency manifest before installing, then copying source afterward, keeps the slow install cached across ordinary edits.
+
+The same guide states the ordering rule and adds two limits: a cached `RUN` does not notice the outside world change, and anything included in a `COPY` is an input to that step.
+
+Both are reasons to keep noisy directories out of the build context.
 
 ## What does the OCI specification add beyond a Dockerfile?
 
 The OCI image specification defines an image as a manifest, an optional index, a set of filesystem layers, and a configuration. Its stated goal is interoperable tooling for building and transporting images. That is a portability claim about a format, not a claim that any particular image is small or safe.
 
-Read from the [OCI image format specification](https://github.com/opencontainers/image-spec/blob/main/spec.md), this matters because an image built to the specification is portable across runtimes that honour it. It also explains why Dockerfile-level choices are not the whole story: the manifest and configuration are part of the artifact, and content addresses let a layer be verified rather than trusted by name. Optimising a build around one vendor's tooling can quietly reduce that portability. The specification is a stable target for the format, not a guarantee about what is inside a given image or who is allowed to run it.
+Read from the [OCI image format specification](https://github.com/opencontainers/image-spec/blob/main/spec.md), this matters because an image built to the specification is portable across runtimes that honour it.
+
+It also explains why Dockerfile-level choices are not the whole story: the manifest and configuration are part of the artifact, and content addresses let a layer be verified rather than trusted by name.
+
+Optimising a build around one vendor's tooling can quietly reduce that portability.
+
+The specification is a stable target for the format, not a guarantee about what is inside a given image or who is allowed to run it.
 
 ## What does a hypothetical Dockerfile review look like?
 
 Assume, for illustration only, a service whose image carries a compiler it needs only at build time and a base tag that moves. All figures in this scenario are ASSUMED, not measured. The review checks whether build tools stay in the runtime layer, whether dependencies are copied before source, and what the tag pins.
 
-A multi-stage build addresses the first point: Docker's [multi-stage build guide](https://docs.docker.com/build/building/multi-stage/) shows a final stage that copies only the built artifact, leaving the SDK behind. The second point is the cache ordering above. The third is the tag: a moving tag can pull a different base on a rebuild with no change to the Dockerfile, so pinning a fixed version or digest makes the build reproducible. The output of the review is a mapping from each instruction to its consequence, with the verification method recorded. No size reduction is claimed, because none was measured.
+A multi-stage build addresses the first point: Docker's [multi-stage build guide](https://docs.docker.com/build/building/multi-stage/) shows a final stage that copies only the built artifact, leaving the SDK behind.
+
+The second point is the cache ordering above.
+
+The third is the tag: a moving tag can pull a different base on a rebuild with no change to the Dockerfile, so pinning a fixed version or digest makes the build reproducible.
+
+The output of the review is a mapping from each instruction to its consequence, with the verification method recorded.
+
+No size reduction is claimed, because none was measured.
 
 ## What can image hygiene not guarantee?
 
 Image hygiene shapes the artifact, not its contents. A minimal image can still carry vulnerable application code or a misconfigured service. Multi-stage builds keep build tools out of the runtime image, but they add structure someone must maintain. A small image is evidence about build discipline, not proof of safety.
 
-Treating a clean layer history as a security result is a category error. The sources describe how an image is assembled and standardised; they do not certify what is inside it. The trade-off runs the other way too. A minimal runtime image may lack a shell and the utilities an engineer reaches for during an incident, and the structure of a staged build has to be understood by whoever maintains it. Chasing smaller images is worth it when size, rebuild time, or exposure is an actual cost. Applied everywhere without that reason, the rules add complexity that outweighs the gain. For the wider risk frame, see [AI Risk Assessment: A Pre-Deployment Checklist](/articles/ai-risk-assessment-a-pre-deployment-checklist). Operational follow-through is a separate concern, covered in [Site Reliability Engineering](/articles/site-reliability-engineering-slos-error-budgets-and-incident-response).
+Treating a clean layer history as a security result is a category error.
+
+The sources describe how an image is assembled and standardised; they do not certify what is inside it.
+
+The trade-off runs the other way too.
+
+A minimal runtime image may lack a shell and the utilities an engineer reaches for during an incident, and the structure of a staged build has to be understood by whoever maintains it.
+
+Chasing smaller images is worth it when size, rebuild time, or exposure is an actual cost.
+
+Applied everywhere without that reason, the rules add complexity that outweighs the gain.
+
+For the wider risk frame, see [AI Risk Assessment: A Pre-Deployment Checklist](/articles/ai-risk-assessment-a-pre-deployment-checklist).
+
+Operational follow-through is a separate concern, covered in [Site Reliability Engineering](/articles/site-reliability-engineering-slos-error-budgets-and-incident-response).
 
 ## How do you decide with the evidence available?
 
 Write the deployment problem, then match each Dockerfile choice to it and record why. Re-check the rule when the builder, the OCI spec, or the base image changes. Treat a documentation example as orientation, not as evidence about your registry or your runtime.
 
-A short decision test follows from that. State the problem the change should solve. Choose a base appropriate to the runtime. Order instructions from least to most frequently changed. Keep secrets and build-only tools out of runtime layers. Pin the base to a fixed version or digest. Inspect the final history for sensitive files. Record a recheck condition for builder, spec, and base changes. None of these steps requires a measured pull-time claim, and all of them survive one. The honest limit is that image hygiene is one part of a deployment practice and cannot replace the operational controls around it.
+A short decision test follows from that.
+
+State the problem the change should solve.
+
+Choose a base appropriate to the runtime.
+
+Order instructions from least to most frequently changed.
+
+Keep secrets and build-only tools out of runtime layers.
+
+Pin the base to a fixed version or digest.
+
+Inspect the final history for sensitive files.
+
+Record a recheck condition for builder, spec, and base changes.
+
+None of these steps requires a measured pull-time claim, and all of them survive one.
+
+The honest limit is that image hygiene is one part of a deployment practice and cannot replace the operational controls around it.
+
+<KeyPoint>
+Tie each Dockerfile change to a named cost or risk, then record how and when you will verify it.
+</KeyPoint>
 
 ## References & Further Reading
 

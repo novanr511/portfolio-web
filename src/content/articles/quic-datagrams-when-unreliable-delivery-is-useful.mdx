@@ -9,57 +9,171 @@ tags:
   - Evaluation
 ---
 
+<Lead>
+A proposed QUIC extension adds datagram frames that carry application bytes without ordering or retransmission. A lost frame is not recovered by the transport; the application decides whether a later value supersedes it.
+</Lead>
+
+## In short
+
+Unreliable delivery helps only when an application's loss semantics allow a stale value to be dropped. The frames stay inside a protected, congestion-controlled connection, and the article reports no transport measurement here.
+
+{/* note-style:batch450 */}
+
 QUIC DATAGRAMs skip retransmission for timeliness, which helps only when an application's loss semantics allow it.
 
-Unreliable delivery sounds like a contradiction for a transport built around reliable streams. RFC 9221 does define such an option for QUIC, and the mechanism is real. The honest question is not whether the frames work — the RFCs specify that — but whether your application's loss semantics justify using them. This is a decision guide, not a deployment report. The first-hand transport evidence here is from this site: a `robots.txt` response served as HTTP/2 200, an apex chain that upgrades to HTTPS in one 308, and a `www` host that first failed TLS before a certificate and a rewrite fixed it. No QUIC or HTTP/3 deployment was made and no QUIC traffic was measured. Every figure below is assumed or source-reported.
+Unreliable delivery sounds like a contradiction for a transport built around reliable streams.
+
+RFC 9221 does define such an option for QUIC, and the mechanism is real.
+
+The honest question is not whether the frames work — the RFCs specify that — but whether your application's loss semantics justify using them.
+
+This is a decision guide, not a deployment report.
+
+The first-hand transport evidence here is from this site: a `robots.txt` response served as HTTP/2 200, an apex chain that upgrades to HTTPS in one 308, and a `www` host that first failed TLS before a certificate and a rewrite fixed it.
+
+No QUIC or HTTP/3 deployment was made and no QUIC traffic was measured.
+
+Every figure below is assumed or source-reported.
 
 ## What does a QUIC DATAGRAM actually change?
 
 RFC 9221 adds DATAGRAM frames that carry application bytes without stream ordering or retransmission. A lost DATAGRAM is not recovered by QUIC; the application decides whether a later value supersedes it. The frame still travels inside a protected, congestion-controlled QUIC connection, so "unreliable" describes delivery semantics, not encryption or a licence to bypass congestion control.
 
-QUIC streams promise ordered, reliable bytes: a gap is filled by retransmission before later bytes are delivered. That suits a request or a document, where a missing piece makes the rest unusable. RFC 9114 maps HTTP semantics onto those streams, which is why HTTP/3 keeps methods, status codes and headers intact while the transport underneath changes. A DATAGRAM frame is a different shape of data. It is self-contained, has no stream position, and is sent once. If the packet carrying it is lost, QUIC does not recover it on the application's behalf.
+QUIC streams promise ordered, reliable bytes: a gap is filled by retransmission before later bytes are delivered.
 
-Calling this "faster QUIC" misses the point. The extension does not make the connection quicker in general; it removes one guarantee for a specific class of payload. The gain is conditional: it matters only when a late delivery is worth less than no delivery. For the reliable-stream counterpart and what HTTP/3 preserves, see [HTTP/3: What Changes When HTTP Runs Over QUIC](/articles/http3-what-changes-when-http-runs-over-quic).
+That suits a request or a document, where a missing piece makes the rest unusable.
+
+RFC 9114 maps HTTP semantics onto those streams, which is why HTTP/3 keeps methods, status codes and headers intact while the transport underneath changes.
+
+A DATAGRAM frame is a different shape of data.
+
+It is self-contained, has no stream position, and is sent once.
+
+If the packet carrying it is lost, QUIC does not recover it on the application's behalf.
+
+Calling this "faster QUIC" misses the point.
+
+The extension does not make the connection quicker in general; it removes one guarantee for a specific class of payload.
+
+The gain is conditional: it matters only when a late delivery is worth less than no delivery.
+
+For the reliable-stream counterpart and what HTTP/3 preserves, see [HTTP/3: What Changes When HTTP Runs Over QUIC](/articles/http3-what-changes-when-http-runs-over-quic).
 
 ## Why would unreliable delivery ever be the right choice?
 
 Choose unreliable delivery only when the cost of waiting exceeds the cost of losing an update. A position report that is stale by the next tick, or a telemetry sample that a newer value replaces, fits that test. If every byte must arrive and there is no independent recovery, a stream is right and DATAGRAMs are wrong.
 
-The decision turns on a cost comparison, and the terms are application-specific. RFC 9221 names use cases such as real-time media and interactive gaming, where a stale value can be discarded. Those are source-reported examples from the specification, not results measured for this article. A position update that the next tick supersedes is the shape that fits: losing it costs little, while waiting for retransmission may deliver it after it stopped being useful.
+The decision turns on a cost comparison, and the terms are application-specific.
 
-The opposite case is easy to state and just as easy to ignore. A configuration blob, a state change that must be durable, or a message with no later replacement needs to arrive. Putting such data in DATAGRAM frames because "UDP is faster" converts a reliability requirement into an application bug. An honest design often uses both: reliable streams for setup and durable state, DATAGRAMs for the narrow updates that tolerate loss. The protocol has to say which is which, or the distinction disappears at the first loss.
+RFC 9221 names use cases such as real-time media and interactive gaming, where a stale value can be discarded.
+
+Those are source-reported examples from the specification, not results measured for this article.
+
+A position update that the next tick supersedes is the shape that fits: losing it costs little, while waiting for retransmission may deliver it after it stopped being useful.
+
+The opposite case is easy to state and just as easy to ignore.
+
+A configuration blob, a state change that must be durable, or a message with no later replacement needs to arrive.
+
+Putting such data in DATAGRAM frames because "UDP is faster" converts a reliability requirement into an application bug.
+
+An honest design often uses both: reliable streams for setup and durable state, DATAGRAMs for the narrow updates that tolerate loss.
+
+The protocol has to say which is which, or the distinction disappears at the first loss.
 
 ## What does RFC 9000 still require of a DATAGRAM?
 
 RFC 9000 still governs the connection that carries DATAGRAM frames. Congestion control, packet protection and path validation remain in force; the extension changes only whether lost application data is retransmitted. RFC 9001 supplies the TLS handshake, so a DATAGRAM payload is encrypted exactly like stream data. Treat "unreliable" as a narrow delivery property, not an escape from the transport.
 
-DATAGRAM frames live inside QUIC packets, so congestion control still applies: the sender does not get to flood the path because the payload will not be retransmitted. Packet protection and path validation also remain, so a DATAGRAM is encrypted and authenticated like any other QUIC packet. RFC 9001 defines how TLS provides the keys that protect those packets. "Unreliable" is therefore a narrow statement about one delivery property, not a claim that the frame sits outside the secure transport.
+DATAGRAM frames live inside QUIC packets, so congestion control still applies: the sender does not get to flood the path because the payload will not be retransmitted.
 
-One subtlety is worth stating plainly because it is easy to miss. DATAGRAMs share congestion state with the streams on the same connection. A burst of stream traffic can still affect when a DATAGRAM is sent and how likely it is to be dropped. The RFCs define the mechanism; they do not promise a latency bound for the application. Any claim that DATAGRAMs beat a stream on delay needs a measurement of the whole connection, not just the frame type.
+Packet protection and path validation also remain, so a DATAGRAM is encrypted and authenticated like any other QUIC packet.
+
+RFC 9001 defines how TLS provides the keys that protect those packets.
+
+"Unreliable" is therefore a narrow statement about one delivery property, not a claim that the frame sits outside the secure transport.
+
+One subtlety is worth stating plainly because it is easy to miss.
+
+DATAGRAMs share congestion state with the streams on the same connection.
+
+A burst of stream traffic can still affect when a DATAGRAM is sent and how likely it is to be dropped.
+
+The RFCs define the mechanism; they do not promise a latency bound for the application.
+
+Any claim that DATAGRAMs beat a stream on delay needs a measurement of the whole connection, not just the frame type.
 
 ## What do negotiation and size limits actually demand?
 
 Support is negotiated through the `max_datagram_frame_size` transport parameter; a peer that does not send it has not enabled the extension for that connection. The value bounds the frame the endpoint will receive, not what fits on every path. RFC 9221 offers no general fragmentation and reassembly, so oversized messages need an application-level plan or a stream.
 
-Negotiation is per connection. An endpoint that does not advertise a positive value is not offering to receive DATAGRAM frames, and a sender must check that the peer advertised it before relying on the extension. The advertised number bounds the frame size the peer will accept; it is not a guarantee about the path. A frame has to fit in one QUIC packet, and packet overhead and other frames in that packet eat into the room available for payload.
+Negotiation is per connection.
 
-There is no general fragmentation and reassembly service in RFC 9221. An application message that exceeds the usable size must be made smaller, split with its own rules, or moved to a stream. Assuming that the transport will reassemble a large message is a design error that only appears under particular path conditions. The size check belongs on the send path, before the frame is built, not in a debugging session after loss is reported.
+An endpoint that does not advertise a positive value is not offering to receive DATAGRAM frames, and a sender must check that the peer advertised it before relying on the extension.
+
+The advertised number bounds the frame size the peer will accept; it is not a guarantee about the path.
+
+A frame has to fit in one QUIC packet, and packet overhead and other frames in that packet eat into the room available for payload.
+
+There is no general fragmentation and reassembly service in RFC 9221.
+
+An application message that exceeds the usable size must be made smaller, split with its own rules, or moved to a stream.
+
+Assuming that the transport will reassemble a large message is a design error that only appears under particular path conditions.
+
+The size check belongs on the send path, before the frame is built, not in a debugging session after loss is reported.
 
 ## What has this site actually observed at the transport layer?
 
 This site has made real transport decisions, but none involve QUIC. On 22 November 2026 robots.txt returned HTTP/2 200, HTTP upgraded to HTTPS with a single 308, and the www host first failed TLS before a certificate and redirect fixed it. No QUIC or HTTP/3 deployment was made and no traffic measured here. All figures are assumed or source-reported.
 
-The first-hand evidence is narrow and dated 22 November 2026. A request to this site's `robots.txt` returned HTTP/2 200 with `cache-control: public, max-age=0, must-revalidate`, an etag and an edge cache hit. HTTP on the apex upgraded to HTTPS with a single 308, preserving the request method. The `www` host is the more instructive case: it first failed with curl error 60 because the certificate named only the apex, then succeeded with HTTP/2 200 after a certificate covering `www` was issued, and only afterwards gained a `www` to apex 308.
+The first-hand evidence is narrow and dated 22 November 2026.
 
-The ordering is the transport decision. TLS must succeed before an HTTP status line exists, so certificate coverage came before the canonical rewrite. That chain is documented in [HTTPS, TLS, and SEO](/articles/https-tls-and-seo-diagnose-certificates-and-redirects), and the wider boundary between specification and observation is drawn in [The Evolution of Web Browsers](/articles/the-evolution-of-web-browsers-and-the-future-of-the-internet). What is absent matters as much: there was no QUIC handshake, no HTTP/3 negotiation and no datagram traffic. These captures cannot tell you whether DATAGRAMs would help this site, and I do not claim they can. I also avoid any count that would drift at the next release; the stable description is a curated set with protocol-layer artifacts, not a number.
+A request to this site's `robots.txt` returned HTTP/2 200 with `cache-control: public, max-age=0, must-revalidate`, an etag and an edge cache hit.
+
+HTTP on the apex upgraded to HTTPS with a single 308, preserving the request method.
+
+The `www` host is the more instructive case: it first failed with curl error 60 because the certificate named only the apex, then succeeded with HTTP/2 200 after a certificate covering `www` was issued, and only afterwards gained a `www` to apex 308.
+
+The ordering is the transport decision.
+
+TLS must succeed before an HTTP status line exists, so certificate coverage came before the canonical rewrite.
+
+That chain is documented in [HTTPS, TLS, and SEO](/articles/https-tls-and-seo-diagnose-certificates-and-redirects), and the wider boundary between specification and observation is drawn in [The Evolution of Web Browsers](/articles/the-evolution-of-web-browsers-and-the-future-of-the-internet).
+
+What is absent matters as much: there was no QUIC handshake, no HTTP/3 negotiation and no datagram traffic.
+
+These captures cannot tell you whether DATAGRAMs would help this site, and I do not claim they can.
+
+I also avoid any count that would drift at the next release; the stable description is a curated set with protocol-layer artifacts, not a number.
 
 ## How would you decide honestly whether to adopt DATAGRAMs?
 
 Adopt DATAGRAMs only when you can name the loss budget and measure the outcome. Confirm the peer negotiated the parameter, keep payloads inside the usable size, define receiver behaviour on a gap, and keep a stream fallback for data that must arrive. Without a trace recording the negotiated protocol and your latency goal, a performance claim is a hypothesis.
 
-An honest adoption test names the loss budget before any code. Confirm the peer advertised `max_datagram_frame_size`; keep the payload inside the usable size; define exactly what the receiver does when an update never arrives; and keep a stream path for data that must arrive. Then choose the outcome to measure — application-level quality or latency on a representative path — and record the negotiated protocol in the trace. Without that record, a faster-feeling product cannot be attributed to the frame type.
+An honest adoption test names the loss budget before any code.
 
-Here is an illustrative decision with every number assumed. Suppose an assumed path loses 15 percent of packets, an assumed update interval is 100 ms, and an assumed update is useless after 300 ms. Under those assumptions, retransmitting a stale position may cost more than dropping it, so DATAGRAMs are worth a trial. Those figures are scaffolding, not observations from this site; change any one and the conclusion may reverse. The recheck condition is concrete: a trace that records the negotiated protocol and the latency distribution. Until that trace exists, the experiment is a hypothesis.
+Confirm the peer advertised `max_datagram_frame_size`; keep the payload inside the usable size; define exactly what the receiver does when an update never arrives; and keep a stream path for data that must arrive.
+
+Then choose the outcome to measure — application-level quality or latency on a representative path — and record the negotiated protocol in the trace.
+
+Without that record, a faster-feeling product cannot be attributed to the frame type.
+
+Here is an illustrative decision with every number assumed.
+
+Suppose an assumed path loses 15 percent of packets, an assumed update interval is 100 ms, and an assumed update is useless after 300 ms.
+
+Under those assumptions, retransmitting a stale position may cost more than dropping it, so DATAGRAMs are worth a trial.
+
+Those figures are scaffolding, not observations from this site; change any one and the conclusion may reverse.
+
+The recheck condition is concrete: a trace that records the negotiated protocol and the latency distribution.
+
+Until that trace exists, the experiment is a hypothesis.
+
+<KeyPoint>
+Adopt datagrams only when a lost value is safely superseded by the next one.
+</KeyPoint>
 
 ## References & Further Reading
 

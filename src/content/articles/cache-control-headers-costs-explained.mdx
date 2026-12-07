@@ -9,17 +9,59 @@ tags:
   - Web Performance
 ---
 
-Caching saves work now but can hide a change later — that trade is the real decision. Cache-Control is easy to read as a performance switch: add a directive, save a request. RFC 9111 defines the directives, but it does not decide which values suit a given page. That decision is a trade between work avoided now and visibility of a change later. This article reads the headers actually served by novandri.com on 22 November 2026, separates what the protocol defines from what the site chose, and records what a wrong lifetime costs. No traffic, ranking, or speed measurements were taken.
+<Lead>
+A cached response saves a request and can hide an update. The site's real `Cache-Control` headers show how the directives trade saved work against freshness.
+</Lead>
+
+## In short
+
+Cache-Control directives trade saved work against delayed updates. A worked read of real headers from this site, with a decision table and no claimed speed gains.
+
+{/* note-style:batch60 */}
+
+Caching saves work now but can hide a change later — that trade is the real decision.
+
+Cache-Control is easy to read as a performance switch: add a directive, save a request.
+
+RFC 9111 defines the directives, but it does not decide which values suit a given page.
+
+That decision is a trade between work avoided now and visibility of a change later.
+
+This article reads the headers actually served by novandri.com on 22 November 2026, separates what the protocol defines from what the site chose, and records what a wrong lifetime costs.
+
+No traffic, ranking, or speed measurements were taken.
 
 ## What does a Cache-Control header actually promise?
 
 It is a contract between an origin and every cache on the path, not a hint caches may ignore. RFC 9111 defines the vocabulary: whether a response may be stored, how long it stays fresh, and when it must be rechecked. The origin picks the values; choosing them is a local decision, and that is where the cost lives.
 
-The header travels with the response, so it travels with every copy that response spawns. A directive such as `public` says a shared cache may store the response; `private` says only a browser should. A lifetime says how long a stored copy counts as fresh before it must be checked again. These are declarations about the bytes at one URL, not statements about how fast the site is.
+The header travels with the response, so it travels with every copy that response spawns.
 
-The counterintuitive term is `no-cache`. It does not forbid storage; it requires revalidation before reuse. A response with `no-cache` can be kept, but each use must ask the origin whether it changed. `must-revalidate` is similar: once a stored copy goes stale, it must be checked rather than served regardless. `no-store` is the directive that genuinely asks caches not to keep a copy. Confusing these three is a common source of policies that look strict but behave loosely.
+A directive such as `public` says a shared cache may store the response; `private` says only a browser should.
 
-RFC 9111 describes the mechanics. It does not choose a lifetime for a robots file, an article page, or a generated text endpoint. That choice depends on how often the bytes change and how quickly an edit must be seen, which is why the same header means different things on different resources. The broader framing of this as a promise rather than a preference is covered in [Cache Control Is a Contract, Not a Suggestion](/articles/cache-control-is-a-contract-not-a-suggestion).
+A lifetime says how long a stored copy counts as fresh before it must be checked again.
+
+These are declarations about the bytes at one URL, not statements about how fast the site is.
+
+The counterintuitive term is `no-cache`.
+
+It does not forbid storage; it requires revalidation before reuse.
+
+A response with `no-cache` can be kept, but each use must ask the origin whether it changed.
+
+`must-revalidate` is similar: once a stored copy goes stale, it must be checked rather than served regardless.
+
+`no-store` is the directive that genuinely asks caches not to keep a copy.
+
+Confusing these three is a common source of policies that look strict but behave loosely.
+
+RFC 9111 describes the mechanics.
+
+It does not choose a lifetime for a robots file, an article page, or a generated text endpoint.
+
+That choice depends on how often the bytes change and how quickly an edit must be seen, which is why the same header means different things on different resources.
+
+The broader framing of this as a promise rather than a preference is covered in [Cache Control Is a Contract, Not a Suggestion](/articles/cache-control-is-a-contract-not-a-suggestion).
 
 ## How do max-age, s-maxage, and stale-while-revalidate differ?
 
@@ -31,21 +73,59 @@ The actual header on `/llms-full.txt` after the 22 November change is:
 Cache-Control: public, max-age=0, s-maxage=86400, stale-while-revalidate=604800
 ```
 
-Read literally, `max-age=0` tells browsers the response is already stale, so a browser that reuses it must check first. `s-maxage=86400` gives shared caches a one-day reuse window that takes precedence over the zero for those caches. RFC 9111 places s-maxage above max-age for shared caches, which is exactly why both can appear without contradiction. The final directive allows a shared cache to serve a copy older than a day for up to seven days while it fetches a replacement.
+Read literally, `max-age=0` tells browsers the response is already stale, so a browser that reuses it must check first.
 
-The earlier behaviour was different. The file was assembled from the curated article and case-study bodies on each request, producing roughly 7 MB of plain text, and it carried no cache header at all. Every fetch therefore repeated the assembly. The new header does not change the content or the assembly code; it changes who is allowed to reuse the result. Whether that helps a particular visitor is a question for measurement, and none was performed here.
+`s-maxage=86400` gives shared caches a one-day reuse window that takes precedence over the zero for those caches.
 
-The numbers are a decision, not a discovery. One day for shared reuse and seven days of stale service express a willingness to let a shared copy lag behind an edit. A team with a faster publication cadence might choose shorter values; a team with a slower one might accept longer. The header cannot make that judgement for them.
+RFC 9111 places s-maxage above max-age for shared caches, which is exactly why both can appear without contradiction.
+
+The final directive allows a shared cache to serve a copy older than a day for up to seven days while it fetches a replacement.
+
+The earlier behaviour was different.
+
+The file was assembled from the curated article and case-study bodies on each request, producing roughly 7 MB of plain text, and it carried no cache header at all.
+
+Every fetch therefore repeated the assembly.
+
+The new header does not change the content or the assembly code; it changes who is allowed to reuse the result.
+
+Whether that helps a particular visitor is a question for measurement, and none was performed here.
+
+The numbers are a decision, not a discovery.
+
+One day for shared reuse and seven days of stale service express a willingness to let a shared copy lag behind an edit.
+
+A team with a faster publication cadence might choose shorter values; a team with a slower one might accept longer.
+
+The header cannot make that judgement for them.
 
 ## What did the live headers on this site show?
 
 A curl check on 22 November 2026 returned HTTP/2 200 for robots.txt with `cache-control: public, max-age=0, must-revalidate`, plus age, etag, last-modified, server: Vercel, and strict-transport-security. A made-up 404 URL returned HTTP/2 404 with `x-vercel-cache: HIT` and `x-matched-path: /404`, showing a prerendered error served from the edge.
 
-The robots.txt combination is conservative. `public` permits storage, but `max-age=0` with `must-revalidate` means a cache that wants to reuse the file must confirm it is still current. The `etag` and `last-modified` values give the origin something to compare against, so a conditional request can return a small "not modified" answer instead of the whole file. The `age` field reports how long the copy has already sat in a cache. Those three headers support revalidation; they are not themselves freshness directives.
+The robots.txt combination is conservative.
 
-`server: Vercel` and `strict-transport-security` are transport facts that happened to be present in the same response. They describe who served the bytes and how the connection is protected, not how long a copy may be reused. Keeping them separate from the caching directives matters when diagnosing a header: the presence of a cache-control line next to a security header does not make the two related.
+`public` permits storage, but `max-age=0` with `must-revalidate` means a cache that wants to reuse the file must confirm it is still current.
 
-The 404 capture is the more interesting one. `x-vercel-cache: HIT` indicates the platform served the response from its cache, and `x-matched-path: /404` shows which route produced it. A missing URL did not reach application code for a fresh render. That is a platform-specific observation, not an RFC directive, and it is reported here as seen rather than as a rule for other hosts.
+The `etag` and `last-modified` values give the origin something to compare against, so a conditional request can return a small "not modified" answer instead of the whole file.
+
+The `age` field reports how long the copy has already sat in a cache.
+
+Those three headers support revalidation; they are not themselves freshness directives.
+
+`server: Vercel` and `strict-transport-security` are transport facts that happened to be present in the same response.
+
+They describe who served the bytes and how the connection is protected, not how long a copy may be reused.
+
+Keeping them separate from the caching directives matters when diagnosing a header: the presence of a cache-control line next to a security header does not make the two related.
+
+The 404 capture is the more interesting one.
+
+`x-vercel-cache: HIT` indicates the platform served the response from its cache, and `x-matched-path: /404` shows which route produced it.
+
+A missing URL did not reach application code for a fresh render.
+
+That is a platform-specific observation, not an RFC directive, and it is reported here as seen rather than as a rule for other hosts.
 
 ## How do I choose directives for dynamic versus build-time content?
 
@@ -61,31 +141,85 @@ The table is a decision aid, not a set of measured results. Each row follows fro
 | Is personalised to one visitor | private, a short lifetime, or no-store | No shared copy should hold a response meant for one person |
 | Is an error route such as 404 | Let the platform cache it | The edge can answer without a fresh application render |
 
-The llms-full.txt header fits the third row: expensive to assemble, stable URL, shared reuse allowed. The robots.txt header fits the second: a stable URL that must be checked each time. Neither choice was validated against traffic data. They are consistent with the change frequency of each resource, which is the most that can be claimed from the observations above.
+The llms-full.txt header fits the third row: expensive to assemble, stable URL, shared reuse allowed.
+
+The robots.txt header fits the second: a stable URL that must be checked each time.
+
+Neither choice was validated against traffic data.
+
+They are consistent with the change frequency of each resource, which is the most that can be claimed from the observations above.
 
 ## What does a long max-age cost after an edit?
 
 A long lifetime that saves requests for weeks becomes a liability the moment a correction must appear. Browsers holding a fresh copy will not revalidate, shared caches may keep serving it, and a purge only reaches caches you can enumerate. The saved work is real; so is the delay, and one directive controls both.
 
-Consider a stylesheet served with a one-year max-age at a stable URL. If a fix must ship immediately, three questions decide the response. Does the build give the fixed file a new URL? If not, how many cached copies keep serving the old bytes? And what happens to origin load if the lifetime is shortened everywhere at once? Each question has a cost attached. Shortening the lifetime globally raises origin work; adopting content-addressed URLs changes the build and deployment pipeline; doing nothing leaves the old file visible until the lifetime expires.
+Consider a stylesheet served with a one-year max-age at a stable URL.
 
-The same shape applies to content that cannot be content-hashed. With the llms-full.txt header, a prose edit to a curated article may take up to a day to appear in a shared copy, and the stale-while-revalidate window extends the period during which an older copy can be served. That is the price of not reassembling roughly 7 MB on every request. It may be an acceptable price; the point is that it is a price chosen in the header, not an accident.
+If a fix must ship immediately, three questions decide the response.
 
-The cost shows up in three forms. Operationally, a purge needs a list of the caches holding the copy, which is rarely complete for shared and intermediate caches. Architecturally, a long lifetime is only safe if URL versioning exists, and adding it later is a build change. User-facing, a shortened lifetime returns work to the origin, which can matter at peak times. None of these effects was measured on this site; they follow from how caches honour freshness.
+Does the build give the fixed file a new URL?
+
+If not, how many cached copies keep serving the old bytes?
+
+And what happens to origin load if the lifetime is shortened everywhere at once?
+
+Each question has a cost attached.
+
+Shortening the lifetime globally raises origin work; adopting content-addressed URLs changes the build and deployment pipeline; doing nothing leaves the old file visible until the lifetime expires.
+
+The same shape applies to content that cannot be content-hashed.
+
+With the llms-full.txt header, a prose edit to a curated article may take up to a day to appear in a shared copy, and the stale-while-revalidate window extends the period during which an older copy can be served.
+
+That is the price of not reassembling roughly 7 MB on every request.
+
+It may be an acceptable price; the point is that it is a price chosen in the header, not an accident.
+
+The cost shows up in three forms.
+
+Operationally, a purge needs a list of the caches holding the copy, which is rarely complete for shared and intermediate caches.
+
+Architecturally, a long lifetime is only safe if URL versioning exists, and adding it later is a build change.
+
+User-facing, a shortened lifetime returns work to the origin, which can matter at peak times.
+
+None of these effects was measured on this site; they follow from how caches honour freshness.
 
 ## What can a Cache-Control header not do?
 
 It cannot make changing content immutable, force every intermediary to obey, or prove that anything got faster. It declares how long a response may be reused; it does not purge copies already held, and it does not guarantee a cache exists at all. Any performance claim needs measurement, which was not part of this check.
 
-A directive is honoured by caches that choose to honour it. Browser and CDN behaviour can diverge on the same response, and an intermediate proxy may interpret a policy differently from the origin that emitted it. Revalidation also assumes the origin can answer validation requests quickly; if it cannot, a policy that looks careful on paper becomes slow in practice. The header sets terms, but it does not enforce them across every layer.
+A directive is honoured by caches that choose to honour it.
 
-It also cannot carry a judgement about sensitivity. A response that includes one visitor's data needs `private` or `no-store` regardless of how rarely it changes, because a shared cache holding that copy is a correctness and privacy problem rather than a freshness problem. Caching rules describe reuse, not who is allowed to see the reused bytes. For a crawler-specific view of similar protocol limits, see [How Crawlers Fetch Pages](/articles/how-crawlers-actually-fetch-pages-protocol-limits-and-caching).
+Browser and CDN behaviour can diverge on the same response, and an intermediate proxy may interpret a policy differently from the origin that emitted it.
+
+Revalidation also assumes the origin can answer validation requests quickly; if it cannot, a policy that looks careful on paper becomes slow in practice.
+
+The header sets terms, but it does not enforce them across every layer.
+
+It also cannot carry a judgement about sensitivity.
+
+A response that includes one visitor's data needs `private` or `no-store` regardless of how rarely it changes, because a shared cache holding that copy is a correctness and privacy problem rather than a freshness problem.
+
+Caching rules describe reuse, not who is allowed to see the reused bytes.
+
+For a crawler-specific view of similar protocol limits, see [How Crawlers Fetch Pages](/articles/how-crawlers-actually-fetch-pages-protocol-limits-and-caching).
 
 ## Should I record the lifetime with a recheck date?
 
 Yes. A lifetime chosen for today's release process can become wrong after a deployment change. Recording the directive, the reason, and a condition that triggers review turns a permanent assumption into a decision someone can revisit. On this site the llms-full.txt header and its assembly cost are the concrete case.
 
-A short note alongside the configuration is enough: which resource, which directives, what change frequency justified them, and what would make them wrong. For llms-full.txt the trigger might be a change in how the file is assembled or a drop in the cost of assembling it. For robots.txt it might be a move off the current hosting platform, since the observed revalidation behaviour belongs to that edge. The note is not documentation for its own sake; it is what lets a later reviewer tell a deliberate choice from a default that was copied once and forgotten.
+A short note alongside the configuration is enough: which resource, which directives, what change frequency justified them, and what would make them wrong.
+
+For llms-full.txt the trigger might be a change in how the file is assembled or a drop in the cost of assembling it.
+
+For robots.txt it might be a move off the current hosting platform, since the observed revalidation behaviour belongs to that edge.
+
+The note is not documentation for its own sake; it is what lets a later reviewer tell a deliberate choice from a default that was copied once and forgotten.
+
+<KeyPoint>
+Choose `Cache-Control` directives according to update needs and the work the cache can save.
+</KeyPoint>
 
 ## References & Further Reading
 

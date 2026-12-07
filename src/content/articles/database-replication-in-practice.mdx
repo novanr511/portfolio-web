@@ -8,17 +8,47 @@ tags:
   - Evaluation
 ---
 
+<Lead>
+Replication keeps a copy so it can serve reads or take over when the primary fails, but propagation through the write-ahead log takes time. No cluster was operated here.
+</Lead>
+
+## In short
+
+A replica can legitimately answer with older results, so failover changes what you can know, not just where requests land. The worked sizes are assumptions, not measurements.
+
+{/* note-style:batch660 */}
+
 Replication copies data for reads or failover, but lag means a replica can legitimately answer with older results.
 
-I do not operate a database cluster. There is no primary, no replica, no lag figure and no failover test behind this article, and this site is a static application that needs none of them. The mechanism below is source-reported from the PostgreSQL documentation and two encyclopaedia entries; it is not a description of a system I ran. The numbers in the worked example are ASSUMED to make the arithmetic visible. The question worth deciding is narrow: when does replication change what you can know, and where does that knowledge stop?
+I do not operate a database cluster.
+
+There is no primary, no replica, no lag figure and no failover test behind this article, and this site is a static application that needs none of them.
+
+The mechanism below is source-reported from the PostgreSQL documentation and two encyclopaedia entries; it is not a description of a system I ran.
+
+The numbers in the worked example are ASSUMED to make the arithmetic visible.
+
+The question worth deciding is narrow: when does replication change what you can know, and where does that knowledge stop?
 
 ## What does replication actually do?
 
 Replication maintains a copy of data on another server so it can serve reads or take over when the primary fails. PostgreSQL calls the writable server the primary and the followers standbys; changes are propagated through the write-ahead log. The documentation is explicit that propagating a write to every server is the fundamental difficulty. No cluster was operated here.
 
-That framing is source-reported, not inferred from an experiment. The PostgreSQL high-availability chapter states that read-only servers combine relatively easily, while read/write servers are hard to combine because every write must reach all servers before later reads return consistent results. One server modifies the data; the others track its changes. A standby that needs promotion before clients can connect is called warm; one that accepts read-only queries is called hot.
+That framing is source-reported, not inferred from an experiment.
 
-The transport is also documented rather than observed. PostgreSQL's write-ahead logging rule is that changes to data files are written only after the WAL records describing them have been flushed to permanent storage. That same log can be streamed to a standby, where it is replayed. Streaming replication, replication slots and cascading replication are named modes in the chapter, each trading operational complexity for how reliably the follower stays supplied with log data.
+The PostgreSQL high-availability chapter states that read-only servers combine relatively easily, while read/write servers are hard to combine because every write must reach all servers before later reads return consistent results.
+
+One server modifies the data; the others track its changes.
+
+A standby that needs promotion before clients can connect is called warm; one that accepts read-only queries is called hot.
+
+The transport is also documented rather than observed.
+
+PostgreSQL's write-ahead logging rule is that changes to data files are written only after the WAL records describing them have been flushed to permanent storage.
+
+That same log can be streamed to a standby, where it is replayed.
+
+Streaming replication, replication slots and cascading replication are named modes in the chapter, each trading operational complexity for how reliably the follower stays supplied with log data.
 
 Wikipedia's replication entry supplies the general case — copying data for availability and scale — but not a design. Read scale and disaster recovery both use copies yet test different properties, so which property the copy is for remains a local judgement.
 
@@ -26,19 +56,43 @@ Wikipedia's replication entry supplies the general case — copying data for ava
 
 A replica is stale when it has not yet replayed the primary's recent writes. PostgreSQL documents asynchronous replication as allowing a delay between a commit and its propagation, so a standby can return slightly older results. Synchronous mode removes that gap at a coordination cost. The delay is a design property, not a fault, and no lag was measured here.
 
-The same chapter documents the two modes directly. In synchronous replication a transaction is not considered committed until all servers have committed it, which guarantees a failover loses no data and that any server returns consistent results. Asynchronous replication permits delay between commit and propagation, opening the possibility of lost transactions in a switch and slightly stale results from load-balanced servers. It is used when synchronous would be too slow, and the documentation notes that fully synchronous operation over a slow network can cut performance by more than half.
+The same chapter documents the two modes directly.
 
-Staleness is relative to a write, not an absolute property of the copy: a standby can replay faithfully and still be behind. PostgreSQL exposes replication status through `pg_stat_replication`, where an operator would read send, flush and replay positions. This article reports no such reading, because there is no cluster to read it from.
+In synchronous replication a transaction is not considered committed until all servers have committed it, which guarantees a failover loses no data and that any server returns consistent results.
 
-The threshold belongs to the application, not to a generic dashboard. A service that shows a profile picture tolerates more staleness than one that confirms a payment. The discipline of separating a measured response from an interpretation of it is the same one applied to [Distributed Tracing in Practice](/articles/distributed-tracing-in-practice): a number describing a system is not an explanation of it.
+Asynchronous replication permits delay between commit and propagation, opening the possibility of lost transactions in a switch and slightly stale results from load-balanced servers.
+
+It is used when synchronous would be too slow, and the documentation notes that fully synchronous operation over a slow network can cut performance by more than half.
+
+Staleness is relative to a write, not an absolute property of the copy: a standby can replay faithfully and still be behind.
+
+PostgreSQL exposes replication status through `pg_stat_replication`, where an operator would read send, flush and replay positions.
+
+This article reports no such reading, because there is no cluster to read it from.
+
+The threshold belongs to the application, not to a generic dashboard.
+
+A service that shows a profile picture tolerates more staleness than one that confirms a payment.
+
+The discipline of separating a measured response from an interpretation of it is the same one applied to [Distributed Tracing in Practice](/articles/distributed-tracing-in-practice): a number describing a system is not an explanation of it.
 
 ## What does failover actually change?
 
 Failover promotes a standby so it accepts writes as the new primary. PostgreSQL documents warm standbys that must be promoted before clients can connect and hot standbys that serve reads beforehand. Promotion changes which node owns writes; it does not rewind the lost interval. The documentation warns that asynchronous solutions can lose transactions in the switch. None was run here.
 
-Promotion is a change of role, not a repair of history. In asynchronous mode, the writes that had not reached the standby before promotion are simply absent from the new primary's timeline. The documentation's synchronous mode is defined precisely to rule that out, at the performance cost noted above. Choosing between them is a decision about which loss is acceptable, and the source supplies the consequence of each rather than a recommendation for all workloads.
+Promotion is a change of role, not a repair of history.
 
-The decision has to be made before it is needed. A system that discovers its partition behaviour during an outage has had a model chosen for it. Recording the intended behaviour — including what the application does when a replica cannot reach the primary — makes the response predictable, a habit closer to [Postmortems Without the Hype](/articles/postmortems-without-the-hype) than to a topology diagram.
+In asynchronous mode, the writes that had not reached the standby before promotion are simply absent from the new primary's timeline.
+
+The documentation's synchronous mode is defined precisely to rule that out, at the performance cost noted above.
+
+Choosing between them is a decision about which loss is acceptable, and the source supplies the consequence of each rather than a recommendation for all workloads.
+
+The decision has to be made before it is needed.
+
+A system that discovers its partition behaviour during an outage has had a model chosen for it.
+
+Recording the intended behaviour — including what the application does when a replica cannot reach the primary — makes the response predictable, a habit closer to [Postmortems Without the Hype](/articles/postmortems-without-the-hype) than to a topology diagram.
 
 The documentation also calls out read-your-writes consistency: a client that writes then reads from a lagging standby may not see its own write. Code assuming immediate consistency will misbehave on an asynchronous replica even when the infrastructure is healthy.
 
@@ -46,9 +100,17 @@ The documentation also calls out read-your-writes consistency: a client that wri
 
 CAP states that under a network partition a store must choose between consistency and availability; it does not rank databases. Wikipedia's entry records the theorem and its criticisms, which is the source's own limit. In a replica that cannot reach the primary, the choice becomes concrete: refuse writes or accept divergent data. No partition was observed here.
 
-The theorem describes a constraint under one failure mode, not a quality score: it says what must be given up when messages between nodes are lost, not how a product behaves elsewhere. Treating it as a league table adds a claim the source does not make. The CAP entry frames it narrowly as the trade-off in distributed stores, and that narrowness is worth keeping.
+The theorem describes a constraint under one failure mode, not a quality score: it says what must be given up when messages between nodes are lost, not how a product behaves elsewhere.
 
-The value is in forcing the question. Cut off from the primary, refusing writes preserves one version of the truth at the cost of availability; accepting them lets both sides diverge and leaves reconciliation later. Both are legitimate under different requirements, and neither was tested here.
+Treating it as a league table adds a claim the source does not make.
+
+The CAP entry frames it narrowly as the trade-off in distributed stores, and that narrowness is worth keeping.
+
+The value is in forcing the question.
+
+Cut off from the primary, refusing writes preserves one version of the truth at the cost of availability; accepting them lets both sides diverge and leaves reconciliation later.
+
+Both are legitimate under different requirements, and neither was tested here.
 
 The choice should be written where the application reads from the replica, so a later code change does not silently assume something stronger than the infrastructure provides. That is a documentation and ownership decision rather than a database one.
 
@@ -56,9 +118,17 @@ The choice should be written where the application reads from the replica, so a 
 
 A sizing example turns the lag mechanism into arithmetic with stated inputs. The numbers below are ASSUMED, chosen to show how a write rate and a delay combine into unapplied work. The calculation is DERIVED from those inputs and is not a measurement. Replacing the inputs is the point: the structure of the estimate survives, the figures do not.
 
-**ASSUMED inputs:** a primary accepts 200 writes per second, each producing about 2 KB of write-ahead log, for an ASSUMED 400 KB/s WAL stream. **ASSUMED:** a replica is 600 milliseconds behind on replay. **DERIVED:** 0.6 s × 400 KB/s = 240 KB of WAL not yet applied. With the same ASSUMED stream, a 2 second lag gives DERIVED 800 KB. Those figures are invented with a stated denominator; no write rate, WAL volume or lag was observed for this article.
+**ASSUMED inputs:** a primary accepts 200 writes per second, each producing about 2 KB of write-ahead log, for an ASSUMED 400 KB/s WAL stream. **ASSUMED:** a replica is 600 milliseconds behind on replay. **DERIVED:** 0.6 s × 400 KB/s = 240 KB of WAL not yet applied.
 
-The arithmetic shows the shape of a staleness budget. Unapplied work scales with both write rate and delay, so a threshold in seconds hides the load term: a busy primary at small lag can leave as much unapplied data as a quiet one at large lag. The replica stays correct while behind, which is the distinction the example makes concrete.
+With the same ASSUMED stream, a 2 second lag gives DERIVED 800 KB.
+
+Those figures are invented with a stated denominator; no write rate, WAL volume or lag was observed for this article.
+
+The arithmetic shows the shape of a staleness budget.
+
+Unapplied work scales with both write rate and delay, so a threshold in seconds hides the load term: a busy primary at small lag can leave as much unapplied data as a quiet one at large lag.
+
+The replica stays correct while behind, which is the distinction the example makes concrete.
 
 **ASSUMED:** an application can tolerate up to 300 KB of unapplied work before a read is misleading. **DERIVED:** at the ASSUMED 400 KB/s stream that is a 0.75 second budget. This is a design input with arithmetic attached, not a service level agreed with anyone, and the budget would need an observed workload before it meant anything operationally.
 
@@ -66,11 +136,21 @@ The arithmetic shows the shape of a staleness budget. Unapplied work scales with
 
 Replication is not a backup. A standby that faithfully mirrors the primary will also mirror a mistaken delete, so it cannot return a database to a point before the mistake. PostgreSQL's point-in-time recovery needs archived WAL and a base backup, which are a different mechanism. It does not make reads current or remove the need to test a restore.
 
-The continuous-archiving documentation describes that different mechanism. A base backup plus a continuous WAL archive can be replayed only as far as a chosen recovery target, which is how a database is returned to a moment before an error. The same page notes that the archive will not restore changes to configuration files, because those are edited by hand rather than through SQL. A live replica and a restorable history answer different questions; neither substitutes for the other.
+The continuous-archiving documentation describes that different mechanism.
+
+A base backup plus a continuous WAL archive can be replayed only as far as a chosen recovery target, which is how a database is returned to a moment before an error.
+
+The same page notes that the archive will not restore changes to configuration files, because those are edited by hand rather than through SQL.
+
+A live replica and a restorable history answer different questions; neither substitutes for the other.
 
 A copy that cannot be restored is not a recovery path, and no restore was tested here. The claim that more replicas always improve reliability holds for read distribution, not for write consistency or recovery from application mistakes; more faithful copies reproduce the mistake more faithfully.
 
-Replication also does not remove the need to reason about the application. Code written against an immediate-consistency assumption will misbehave on a lagging standby, and a recorded model is the only way a later maintainer can see that assumption was deliberate. The broader data-modelling consequences are covered in [NoSQL Design at Scale](/articles/nosql-design-at-scale).
+Replication also does not remove the need to reason about the application.
+
+Code written against an immediate-consistency assumption will misbehave on a lagging standby, and a recorded model is the only way a later maintainer can see that assumption was deliberate.
+
+The broader data-modelling consequences are covered in [NoSQL Design at Scale](/articles/nosql-design-at-scale).
 
 ## What should you decide before adding a replica?
 
@@ -83,7 +163,15 @@ State the purpose first: read scale, availability or recovery, because each prod
 5. Record the intended behaviour under partition and test it before the failure occurs.
 6. Keep a separate, restorable backup and test the restore independently of the replica.
 
-The evidence is vendor documentation, two encyclopaedia entries and an arithmetic example with invented inputs. It supports a decision about which trade-off you accept and where the evidence runs out. It supports no claim about any cluster's lag, availability or recovery, because none was operated.
+The evidence is vendor documentation, two encyclopaedia entries and an arithmetic example with invented inputs.
+
+It supports a decision about which trade-off you accept and where the evidence runs out.
+
+It supports no claim about any cluster's lag, availability or recovery, because none was operated.
+
+<KeyPoint>
+State the tolerated lag before deciding which reads may use a replica.
+</KeyPoint>
 
 ## References & Further Reading
 

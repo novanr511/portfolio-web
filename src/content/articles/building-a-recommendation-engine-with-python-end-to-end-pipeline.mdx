@@ -9,71 +9,165 @@ tags:
   - Evaluation
 ---
 
+<Lead>
+The first-hand serving analogy is an offline retrieval fallback where the same ranking function had to work on two paths. The article uses it to argue for parity, not production evidence.
+</Lead>
+
+## In short
+
+A recommender is an event pipeline, a training job, a serving path and a measurement loop. The build order matters: define interactions and snapshots before worrying about model sophistication.
+
+{/* note-style:batch540 */}
+
 A recommender is more than a ranking model: it is an event pipeline, a training job, a serving path and a measurement loop.
 
-Tutorials on building a recommender usually start with a matrix and end with a ranked list. That is a fair description of the model and a poor description of the system. A production recommender is an event pipeline, a training job, a serving path and a measurement loop, and most failures happen at the boundaries between those pieces.
+Tutorials on building a recommender usually start with a matrix and end with a ranked list.
 
-I have not built or operated a production recommender. The first-hand artifact behind the serving section is narrower: an offline retrieval-augmented generation (RAG) fallback, where a local retriever returned ranked candidates when a remote service was unavailable and the same ranking function had to work on both paths. That experience informs the parity argument. It is not evidence about production recommenders.
+That is a fair description of the model and a poor description of the system.
+
+A production recommender is an event pipeline, a training job, a serving path and a measurement loop, and most failures happen at the boundaries between those pieces.
+
+I have not built or operated a production recommender.
+
+The first-hand artifact behind the serving section is narrower: an offline retrieval-augmented generation (RAG) fallback, where a local retriever returned ranked candidates when a remote service was unavailable and the same ranking function had to work on both paths.
+
+That experience informs the parity argument.
+
+It is not evidence about production recommenders.
 
 ## What does building a recommender actually involve?
 
 The pipeline runs from event capture through dataset construction, model training, offline evaluation, serving and online measurement. The consequential decisions are made at the seams: what counts as an interaction, how the training snapshot is built, whether serving computes features identically to training, and whether the evaluation split matches when predictions happen. Python is the glue, not the correctness.
 
-A matrix factorisation or a neural ranker is one component in that chain. Treat the chain as the object of design: every seam has a failure mode that stays invisible if you only inspect the model's metrics. That is the difference between a notebook that ranks a static table and a system that keeps ranking sensibly as events arrive, labels mature and code changes.
+A matrix factorisation or a neural ranker is one component in that chain.
+
+Treat the chain as the object of design: every seam has a failure mode that stays invisible if you only inspect the model's metrics.
+
+That is the difference between a notebook that ranks a static table and a system that keeps ranking sensibly as events arrive, labels mature and code changes.
 
 ## What counts as an interaction, and why does that come first?
 
 Everything downstream depends on how an interaction is defined, and the definition is a business decision in disguise. A click is not a purchase; a purchase is not a retained customer. A model trained on clicks learns what attracts attention; one trained on purchases learns what creates value. Mixing them without weighting optimises the easy signal.
 
-The underlying unit is an event, not a row. scikit-learn pipelines assume structured rows, but event systems produce a stream that has to be reduced to training examples. Logging must capture more than the positive outcome: the candidate set, the position, the time and the context. Without them, position bias cannot be corrected and the original decision cannot be reconstructed. What was not recorded cannot be analysed later.
+The underlying unit is an event, not a row. scikit-learn pipelines assume structured rows, but event systems produce a stream that has to be reduced to training examples.
+
+Logging must capture more than the positive outcome: the candidate set, the position, the time and the context.
+
+Without them, position bias cannot be corrected and the original decision cannot be reconstructed.
+
+What was not recorded cannot be analysed later.
 
 ## How do you build a snapshot that does not leak the future?
 
 For every training example, each feature must have been knowable at prediction time. A purchase average computed over all history including the target purchase is a leak; a rolling window ending after the prediction is a leak; a target-encoded category computed on the full dataset is a leak. scikit-learn states the rule: leakage is using information unavailable at prediction time.
 
-The scikit-learn common-pitfalls page makes the cost concrete with a negative result. Numbers here are DERIVED from that documentation's example, not measured here: with 200 samples, 10,000 random features and random binary targets, chance accuracy is around 0.5. Selecting features on all the data before splitting reports about 0.76 accuracy. Splitting first and selecting on training data alone returns about 0.5. The leaked pipeline looks better on random labels because it has already seen the answer. The documented prescription is to split before any preprocessing and fit transformations only on training data.
+The scikit-learn common-pitfalls page makes the cost concrete with a negative result.
+
+Numbers here are DERIVED from that documentation's example, not measured here: with 200 samples, 10,000 random features and random binary targets, chance accuracy is around 0.5.
+
+Selecting features on all the data before splitting reports about 0.76 accuracy.
+
+Splitting first and selecting on training data alone returns about 0.5.
+
+The leaked pipeline looks better on random labels because it has already seen the answer.
+
+The documented prescription is to split before any preprocessing and fit transformations only on training data.
 
 ## Why do random splits and naive folds mislead an interaction model?
 
 Random splits assume samples are independent and identically distributed; interaction logs arrive in time order, so a shuffled split trains on the future and tests on the past. scikit-learn's TimeSeriesSplit instead returns expanding folds in which every training block precedes its test block, and it supports a gap for labels that arrive late. That shape matches deployment.
 
-The documented three-split example is worth reproducing because it is easy to get wrong. DERIVED from the scikit-learn cross-validation page: with six samples, the folds are training [0 1 2] against test [3], training [0 1 2 3] against test [4], and training [0 1 2 3 4] against test [5]. Each training set is a superset of the one before it. A recommender snapshot applies the same discipline at event time: compute features only from events strictly before t, predict the outcome after t, and leave a gap where outcomes have not yet matured.
+The documented three-split example is worth reproducing because it is easy to get wrong.
+
+DERIVED from the scikit-learn cross-validation page: with six samples, the folds are training [0 1 2] against test [3], training [0 1 2 3] against test [4], and training [0 1 2 3 4] against test [5].
+
+Each training set is a superset of the one before it.
+
+A recommender snapshot applies the same discipline at event time: compute features only from events strictly before t, predict the outcome after t, and leave a gap where outcomes have not yet matured.
 
 ## Does the model itself need to be sophisticated first?
 
 The model stage is what tutorials emphasise, yet in a sound system it is often the smallest part. A reasonable progression is a popularity baseline, a content-based model using item attributes, a collaborative model using interactions, then a neural one. Each step must beat the previous one on the same time-aware evaluation, or it is complexity without evidence.
 
-DeepFM is designed to learn both low- and high-order feature interactions end to end; NGCF embeds the interaction graph in the embedding process. Both can improve ranking, and both need enough data to learn the extra structure — which is exactly why the baselines come first. A popularity rule that is never beaten is not a failure of ambition; it is a result. For the neural families themselves, see [Deep Learning for Recommendations](/articles/deep-learning-for-recommendations-neural-collaborative-filtering-and-embeddings).
+DeepFM is designed to learn both low- and high-order feature interactions end to end; NGCF embeds the interaction graph in the embedding process.
+
+Both can improve ranking, and both need enough data to learn the extra structure — which is exactly why the baselines come first.
+
+A popularity rule that is never beaten is not a failure of ambition; it is a result.
+
+For the neural families themselves, see [Deep Learning for Recommendations](/articles/deep-learning-for-recommendations-neural-collaborative-filtering-and-embeddings).
 
 ## How do you serve without training–serving skew?
 
 A correctly trained model can still behave wrongly if features are computed differently at serving time. Both paths produce plausible numbers, which is why the failure is hard to see. The fix is structural: share feature code between training and serving, or generate serving features from the same pipeline rather than reimplementing them. Hope is not a parity test.
 
-I have not operated a production recommender, so this is the limit of what I can claim first-hand. The offline RAG fallback did teach a transferable lesson: the ranking function had to be shared by the live path and the fallback path, and a parity check compared their outputs on identical inputs. Two reimplementations of one rule drift apart. A feature store is one way to enforce sharing; disciplined code sharing is another; assuming agreement is not a method. The fallback also has to be logged, or measurement silently mixes two systems and neither result can be trusted.
+I have not operated a production recommender, so this is the limit of what I can claim first-hand.
+
+The offline RAG fallback did teach a transferable lesson: the ranking function had to be shared by the live path and the fallback path, and a parity check compared their outputs on identical inputs.
+
+Two reimplementations of one rule drift apart.
+
+A feature store is one way to enforce sharing; disciplined code sharing is another; assuming agreement is not a method.
+
+The fallback also has to be logged, or measurement silently mixes two systems and neither result can be trusted.
 
 ## Why is an offline win not the same as an online win?
 
 Offline metrics are a filter, not a decision. A recommender that wins offline can lose online through position bias, interference between users, or a feedback loop amplifying early clicks. The online test must log the candidate set and position, randomise at a unit matching the intervention, and run long enough to observe retained behaviour, not a first-click spike.
 
-Statistics can make a modest effect visible. CUPED uses pre-experiment data to reduce metric variability and, on Bing's experimentation system, reports about a 50% reduction in variance — attributed to the ExP Platform description, not measured here. That is the difference between detecting a small ranking improvement and missing it. It is not evidence that any particular model lifts revenue; it is a statement about sensitivity. On designing the test itself, see [A/B Testing Recommendation Systems](/articles/a-b-testing-recommendation-systems-measuring-lift-without-bias).
+Statistics can make a modest effect visible.
+
+CUPED uses pre-experiment data to reduce metric variability and, on Bing's experimentation system, reports about a 50% reduction in variance — attributed to the ExP Platform description, not measured here.
+
+That is the difference between detecting a small ranking improvement and missing it.
+
+It is not evidence that any particular model lifts revenue; it is a statement about sensitivity.
+
+On designing the test itself, see [A/B Testing Recommendation Systems](/articles/a-b-testing-recommendation-systems-measuring-lift-without-bias).
 
 ## What does the pipeline look like in a worked example?
 
 For illustration only — ASSUMED, not drawn from a production system — imagine a catalogue team adding a neural ranker to a popularity baseline. Its offline metric moves in the ranker's favour; the size of the move is deliberately left unmeasured. Three checks at the seams decide whether it ships, and any failure keeps the last passing baseline live.
 
-First, the event log must contain the candidate set, position, time and context, so a click-trained model is not mistaken for a value-trained one. Second, the snapshot is rebuilt as a time-aware fold, with preprocessing fitted only on training data and a gap for late labels. Third, a serving-parity test compares features produced by the shared code path. If all three hold, the rollout is staged with position logging and CUPED-style variance reduction may make a modest effect detectable. If not, the baseline stays. No lift figure is invented either way.
+First, the event log must contain the candidate set, position, time and context, so a click-trained model is not mistaken for a value-trained one.
+
+Second, the snapshot is rebuilt as a time-aware fold, with preprocessing fitted only on training data and a gap for late labels.
+
+Third, a serving-parity test compares features produced by the shared code path.
+
+If all three hold, the rollout is staged with position logging and CUPED-style variance reduction may make a modest effect detectable.
+
+If not, the baseline stays.
+
+No lift figure is invented either way.
 
 ## Where does the pipeline argument stop being supported?
 
 The cited deep-learning papers describe architectures, not the claim that pipeline seams dominate them. The scikit-learn pages ground the leakage and time-split warnings, but they are general ML guidance, not recommender-specific evidence. Position bias and feedback loops are raised here without a source in the registered set, so they should be read as mechanisms to test for, not measured effects.
 
-A critic can reasonably argue that compressing DeepFM and NGCF into a sentence while devoting sections to logging understates the model stage. The honest response is that those architectures need the data volume and evaluation discipline the seams provide; without them, an architecture comparison is not interpretable. The objection does not vanish. It marks the boundary: the supported claim is about where errors hide, not about which ranker is best.
+A critic can reasonably argue that compressing DeepFM and NGCF into a sentence while devoting sections to logging understates the model stage.
+
+The honest response is that those architectures need the data volume and evaluation discipline the seams provide; without them, an architecture comparison is not interpretable.
+
+The objection does not vanish.
+
+It marks the boundary: the supported claim is about where errors hide, not about which ranker is best.
 
 ## What build order avoids rework?
 
 Write down the interaction definition; instrument candidate set, position, context, time and outcome; build a time-aware snapshot builder and test it on leakage cases; implement baselines and record their scores; add complexity only when the same split and metric improve; share feature code with serving and verify parity; run an online test with position logging before claiming success.
 
-That order is cheap to state and expensive to skip. Each step produces an artifact the next one depends on, so reversing them creates rework that no amount of model tuning recovers. The point is not ceremony. A ranking system is only as honest as the moment its training rows were defined.
+That order is cheap to state and expensive to skip.
+
+Each step produces an artifact the next one depends on, so reversing them creates rework that no amount of model tuning recovers.
+
+The point is not ceremony.
+
+A ranking system is only as honest as the moment its training rows were defined.
+
+<KeyPoint>
+Fix the interaction event and a time-safe snapshot before training a model.
+</KeyPoint>
 
 ## References & Further Reading
 

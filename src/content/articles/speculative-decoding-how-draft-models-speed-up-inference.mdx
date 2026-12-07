@@ -8,45 +8,131 @@ tags:
   - Evaluation
 ---
 
+<Lead>
+A small model proposes several tokens and the larger one checks them in one parallel pass. The article reports no serving benchmark, so its speed arithmetic is labelled as assumed.
+</Lead>
+
+## In short
+
+Speculative decoding preserves the output distribution and pays off when the draft agrees often. A draft that misses too frequently adds work, and the gain depends on the workload.
+
+{/* note-style:batch540 */}
+
 Speculative decoding lets a small model propose tokens that a larger model verifies in one parallel pass.
 
-A large language model generates one token at a time, and each step passes over its full weights. That serial dependency keeps latency high even on fast hardware. Speculative decoding attacks the waiting: a smaller model proposes several tokens and the larger one checks them in one pass. The gain is not automatic. I have not measured inference cost or run a serving benchmark, so the worked arithmetic below uses ASSUMED inputs and DERIVED totals. The only first-hand items here are a documented build-time decision for llms-full.txt and a `number_audit` artifact from an unrelated study.
+A large language model generates one token at a time, and each step passes over its full weights.
+
+That serial dependency keeps latency high even on fast hardware.
+
+Speculative decoding attacks the waiting: a smaller model proposes several tokens and the larger one checks them in one pass.
+
+The gain is not automatic.
+
+I have not measured inference cost or run a serving benchmark, so the worked arithmetic below uses ASSUMED inputs and DERIVED totals.
+
+The only first-hand items here are a documented build-time decision for llms-full.txt and a `number_audit` artifact from an unrelated study.
 
 ## What does speculative decoding actually do?
 
 A draft model proposes a short run of candidate tokens; the target evaluates them in one parallel pass, accepts those matching its distribution, and replaces the first mismatch with its own token while discarding the rest. Verification is parallel, so one pass checks several tokens. The output distribution is preserved. The gain depends on how often the draft agrees.
 
-The paper states the starting condition plainly: decoding K tokens takes K serial runs of the model. Its method samples from the same distribution faster by computing several tokens in parallel, using an approximation for the easy subtasks inside a hard language-modeling task and a sampling rule that keeps the large model's output unchanged (source-reported). The result is a procedure, not a hardware guarantee. It works on off-the-shelf models without retraining or architecture changes, but it still needs a draft model to propose and a target willing to verify. The method depends on three things at once: the draft is much cheaper per token, it agrees often enough, and the serving stack can evaluate a proposed prefix in one pass without overhead that erases the saving. If any one fails, the arithmetic turns against the method.
+The paper states the starting condition plainly: decoding K tokens takes K serial runs of the model.
+
+Its method samples from the same distribution faster by computing several tokens in parallel, using an approximation for the easy subtasks inside a hard language-modeling task and a sampling rule that keeps the large model's output unchanged (source-reported).
+
+The result is a procedure, not a hardware guarantee.
+
+It works on off-the-shelf models without retraining or architecture changes, but it still needs a draft model to propose and a target willing to verify.
+
+The method depends on three things at once: the draft is much cheaper per token, it agrees often enough, and the serving stack can evaluate a proposed prefix in one pass without overhead that erases the saving.
+
+If any one fails, the arithmetic turns against the method.
 
 ## Where does the published speedup come from?
 
 The paper reports 2×–3× acceleration on T5-XXL against the standard T5X implementation, with identical outputs (source-reported). That is evidence for one model pair in one harness, not a universal multiplier. The method can be applied to off-the-shelf models without retraining, but the reported number was produced by the authors, not reproduced here.
 
-Leviathan, Kalman and Matias submitted the work in November 2022 and it appeared as an ICML 2023 oral. Their abstract frames speculative execution as a way to run the large model in parallel on the outputs of an approximation model, potentially generating several tokens at once while keeping the distribution unchanged. The demonstration is T5-XXL versus standard T5X. That denominator is the part most often dropped in summaries: a speedup against one serving implementation tells you the algorithm can pay, not how much it will pay against a tuned stack or a different model family. The paper also notes that hard language-modeling tasks contain easier subtasks, which is why a smaller model can be useful at all. If your task does not have that structure, the premise weakens before any benchmark runs.
+Leviathan, Kalman and Matias submitted the work in November 2022 and it appeared as an ICML 2023 oral.
+
+Their abstract frames speculative execution as a way to run the large model in parallel on the outputs of an approximation model, potentially generating several tokens at once while keeping the distribution unchanged.
+
+The demonstration is T5-XXL versus standard T5X.
+
+That denominator is the part most often dropped in summaries: a speedup against one serving implementation tells you the algorithm can pay, not how much it will pay against a tuned stack or a different model family.
+
+The paper also notes that hard language-modeling tasks contain easier subtasks, which is why a smaller model can be useful at all.
+
+If your task does not have that structure, the premise weakens before any benchmark runs.
 
 ## What does the speed arithmetic look like?
 
 Assume a 40 ms target pass, a 5 ms draft token and four proposed tokens; inputs are ASSUMED. Four serial target tokens cost 160 ms DERIVED. Drafting plus one verification pass costs about 65 ms if all four are accepted, roughly 2.5× faster. Accept only one and the same 65 ms buys a single token — slower than baseline.
 
-Without speculation, four tokens at 40 ms each are 160 ms of serial work. With speculation, drafting four tokens at 5 ms is 20 ms, and verifying the proposed prefix is roughly one target pass, about 45 ms because a longer prefix costs slightly more than a single-token pass. The total is about 65 ms when all four survive, DERIVED from those ASSUMED inputs. Acceptance then decides the outcome. Two accepted tokens spread 65 ms over two useful tokens, about 32.5 ms each, so the scheme still wins. One accepted token leaves 65 ms for one token of progress, which loses to the 40 ms baseline. The arithmetic is deliberately simplified: real stacks batch requests, move data at different rates, and charge variable pass costs. Nothing in these numbers was observed on hardware — they exist to show where break-even lives, not to predict a latency figure.
+Without speculation, four tokens at 40 ms each are 160 ms of serial work.
+
+With speculation, drafting four tokens at 5 ms is 20 ms, and verifying the proposed prefix is roughly one target pass, about 45 ms because a longer prefix costs slightly more than a single-token pass.
+
+The total is about 65 ms when all four survive, DERIVED from those ASSUMED inputs.
+
+Acceptance then decides the outcome.
+
+Two accepted tokens spread 65 ms over two useful tokens, about 32.5 ms each, so the scheme still wins.
+
+One accepted token leaves 65 ms for one token of progress, which loses to the 40 ms baseline.
+
+The arithmetic is deliberately simplified: real stacks batch requests, move data at different rates, and charge variable pass costs.
+
+Nothing in these numbers was observed on hardware — they exist to show where break-even lives, not to predict a latency figure.
 
 ## Why can adding a draft model make latency worse?
 
 A rejected draft is not free work. Proposal tokens cost time, and the target must still run a verification pass over candidates it will discard; at the first mismatch its own token replaces the draft's and the remainder of the proposal is thrown away. When acceptance is low, that fixed cost is spread over one useful token, so latency rises.
 
-The mechanism explains the negative result without a benchmark. A larger k offers more potential speedup, but it also lowers the chance that every proposed token survives and leaves more wasted tokens when the draft diverges early. Acceptance is a property of a model pair on a prompt distribution, not a constant you can copy from a paper. A draft tuned for routine text may agree less on unusual names, code, or creative output, and the penalty appears exactly where the user notices it. This is also why a source-reported speedup belongs with its denominator: the authors' 2×–3× on T5-XXL is evidence about one pair under one harness. Treat a different pair as unmeasured until acceptance is recorded on your own prompts. The break-even point is DERIVED from your pass costs, not from the paper's arithmetic.
+The mechanism explains the negative result without a benchmark.
+
+A larger k offers more potential speedup, but it also lowers the chance that every proposed token survives and leaves more wasted tokens when the draft diverges early.
+
+Acceptance is a property of a model pair on a prompt distribution, not a constant you can copy from a paper.
+
+A draft tuned for routine text may agree less on unusual names, code, or creative output, and the penalty appears exactly where the user notices it.
+
+This is also why a source-reported speedup belongs with its denominator: the authors' 2×–3× on T5-XXL is evidence about one pair under one harness.
+
+Treat a different pair as unmeasured until acceptance is recorded on your own prompts.
+
+The break-even point is DERIVED from your pass costs, not from the paper's arithmetic.
 
 ## Where does speculation pay, and where does it not?
 
 It pays where time to each token matters and a well-matched draft agrees often: interactive decoding and high-volume serving. It does not pay when memory is tight, when outputs are short enough that setup dominates, or when the draft disagrees on the task. Those are conditions to test, not measured outcomes from this article.
 
-Loading two models consumes memory that one model did not need, and the PagedAttention paper reports that each request's KV cache is already large and changes size dynamically, with fragmentation and duplication limiting batch size (source-reported). A draft adds another set of weights and its own cache to that budget. Short answers are the other clean failure: if the response is a handful of tokens, proposal and verification overhead has no runway. Hardware upgrades do not settle the question either — they improve both the speculative and the baseline path, so the relative saving survives while its absolute value moves (DERIVED). What matters locally is the draft-target agreement on the prompts you actually serve, which is a measurement, and the free memory left after both models are loaded, which is a fact about your environment.
+Loading two models consumes memory that one model did not need, and the PagedAttention paper reports that each request's KV cache is already large and changes size dynamically, with fragmentation and duplication limiting batch size (source-reported).
+
+A draft adds another set of weights and its own cache to that budget.
+
+Short answers are the other clean failure: if the response is a handful of tokens, proposal and verification overhead has no runway.
+
+Hardware upgrades do not settle the question either — they improve both the speculative and the baseline path, so the relative saving survives while its absolute value moves (DERIVED).
+
+What matters locally is the draft-target agreement on the prompts you actually serve, which is a measurement, and the free memory left after both models are loaded, which is a fact about your environment.
 
 ## What is the first-hand evidence behind this article?
 
 I have not measured inference cost, acceptance rate, or latency, and I ran no serving benchmark. The two first-hand items are a documented build-time decision for llms-full.txt and a `number_audit` that checked a generated memo against retrieved files. Both support provenance, not performance; neither is evidence that a draft pair speeds up your stack.
 
-The llms-full.txt decision is recorded in the 22 November 2026 migration note: the old route assembled roughly 7 MB on every request without a `Cache-Control` header, and the new one prerenders at build time. It shows a real choice about where work happens, with a staleness cost, and nothing about token generation. The `number_audit` belongs to the BTC monthly study; its public reproduction package records 193 checks with no failures and 55 tests passed with one skipped (figures read 18 November 2026, source-reported). It flagged numbers that could not be found in retrieved artifacts, so it caught drift between prose and files. It could not tell whether the underlying claims were valid. The transferable habit is to keep provenance attached to a figure and to say plainly which experiment has not been run. The 2×–3× in this article is inherited from the paper under those conditions, not produced here.
+The llms-full.txt decision is recorded in the 22 November 2026 migration note: the old route assembled roughly 7 MB on every request without a `Cache-Control` header, and the new one prerenders at build time.
+
+It shows a real choice about where work happens, with a staleness cost, and nothing about token generation.
+
+The `number_audit` belongs to the BTC monthly study; its public reproduction package records 193 checks with no failures and 55 tests passed with one skipped (figures read 18 November 2026, source-reported).
+
+It flagged numbers that could not be found in retrieved artifacts, so it caught drift between prose and files.
+
+It could not tell whether the underlying claims were valid.
+
+The transferable habit is to keep provenance attached to a figure and to say plainly which experiment has not been run.
+
+The 2×–3× in this article is inherited from the paper under those conditions, not produced here.
 
 ## What should I measure before adopting it?
 
@@ -61,6 +147,10 @@ Record baseline latency per token on your hardware, pick a draft that is much ch
 7. Re-measure after any model, precision or serving update, since each moves the arithmetic.
 
 The memory side is developed in [KV Cache and Memory](/articles/kv-cache-and-memory-why-long-conversations-get-expensive); the batching layer that decides whether verification is cheap is covered in [Serving Frameworks](/articles/serving-frameworks-what-vllm-style-batching-changes). For the attention computation underneath a long prefix, see [FlashAttention](/articles/flashattention-and-attention-variants-what-they-actually-optimize).
+
+<KeyPoint>
+Measure draft acceptance rate on your own traffic before adding a second model.
+</KeyPoint>
 
 ## References & Further Reading
 

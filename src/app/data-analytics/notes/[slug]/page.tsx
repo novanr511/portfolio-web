@@ -7,6 +7,7 @@ import path from "node:path";
 import { ViewTransition } from "react";
 import { site } from "@/lib/site";
 
+/** Full prerender at build; FAQ reads the local MDX file. */
 export const instant = false;
 
 type Entry = {
@@ -19,6 +20,14 @@ type Entry = {
   retrieved_at: string;
   graphic: string;
   source_label: string;
+  domain?: string;
+  metric?: string;
+  unit?: string;
+  region?: string;
+  period?: string;
+  source_url?: string;
+  tags?: string[];
+  question?: string;
 };
 
 async function getEntries(): Promise<Entry[]> {
@@ -33,6 +42,44 @@ async function getEntries(): Promise<Entry[]> {
     all.push(...JSON.parse(raw).articles);
   }
   return all;
+}
+
+type FaqEntry = { question: string; answer: string };
+
+async function getNoteFaq(slug: string): Promise<FaqEntry[]> {
+  let raw: string;
+  try {
+    raw = await readFile(
+      path.join(process.cwd(), "src/content/data-analytics/notes", `${slug}.mdx`),
+      "utf8"
+    );
+  } catch {
+    return [];
+  }
+  return raw
+    .split(/^##\s+/m)
+    .slice(1)
+    .map((section) => {
+      const lineEnd = section.indexOf("\n");
+      if (lineEnd === -1) return null;
+      const question = section.slice(0, lineEnd).trim();
+      if (!question.endsWith("?")) return null;
+      const paragraph = section
+        .slice(lineEnd + 1)
+        .split(/\n\s*\n/)
+        .map((part) => part.trim())
+        .find((part) => part && !part.startsWith("<") && !part.startsWith("|"));
+      if (!paragraph) return null;
+      const answer = paragraph
+        .replace(/<[^>]+>/g, "")
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+        .replace(/[`*_>]/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+      return answer.length >= 20 ? { question, answer } : null;
+    })
+    .filter((entry): entry is FaqEntry => entry !== null)
+    .slice(0, 8);
 }
 
 export async function generateStaticParams() {
@@ -89,24 +136,49 @@ export default async function DataNotePage({
     notFound();
   }
 
+  const faq = await getNoteFaq(slug);
+  const sourceUrl = entry.source_url || (entry.source_label.startsWith("http") ? entry.source_label : site.url);
+  const canonical = `${site.url}/data-analytics/notes/${entry.slug}`;
+
   const jsonLd = {
     "@context": "https://schema.org",
-    "@type": "Article",
-    "@id": `${site.url}/data-analytics/notes/${entry.slug}#article`,
-    headline: entry.title,
-    description: entry.description,
-    datePublished: entry.date,
-    dateModified: entry.date,
-    inLanguage: "en",
-    author: {
-      "@type": "Person",
-      "@id": `${site.url}/#person`,
-      name: site.author.penName,
-      url: site.url,
-    },
-    publisher: { "@type": "Person", name: site.author.penName },
-    mainEntityOfPage: `${site.url}/data-analytics/notes/${entry.slug}`,
-    image: `${site.url}${entry.graphic}`,
+    "@graph": [
+      {
+        "@type": "Article",
+        "@id": `${canonical}#article`,
+        headline: entry.title,
+        description: entry.description,
+        datePublished: entry.date,
+        dateModified: entry.date,
+        inLanguage: "en",
+        keywords: (entry.tags ?? []).join(", "),
+        about: {
+          "@type": "Thing",
+          name: entry.metric || entry.title,
+        },
+        citation: [sourceUrl],
+        ...(entry.period ? { temporalCoverage: entry.period } : {}),
+        ...(entry.unit ? { variableMeasured: { "@type": "PropertyValue", name: entry.metric || entry.title, unitText: entry.unit } } : {}),
+        author: {
+          "@type": "Person",
+          "@id": `${site.url}/#person`,
+          name: site.author.penName,
+          url: site.url,
+        },
+        publisher: { "@type": "Person", name: site.author.penName },
+        mainEntityOfPage: canonical,
+        image: `${site.url}${entry.graphic}`,
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Home", item: site.url },
+          { "@type": "ListItem", position: 2, name: "Data analytics", item: `${site.url}/data-analytics` },
+          { "@type": "ListItem", position: 3, name: "Data story archive", item: `${site.url}/data-analytics/data-story` },
+          { "@type": "ListItem", position: 4, name: entry.title, item: canonical },
+        ],
+      },
+    ],
   };
 
   return (
@@ -115,7 +187,28 @@ export default async function DataNotePage({
       exit={{ "nav-forward": "nav-forward", "nav-back": "nav-back", default: "none" }}
       default="none"
     >
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
+        }}
+      />
+      {faq.length >= 2 && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              "@context": "https://schema.org",
+              "@type": "FAQPage",
+              mainEntity: faq.map((entry) => ({
+                "@type": "Question",
+                name: entry.question,
+                acceptedAnswer: { "@type": "Answer", text: entry.answer },
+              })),
+            }).replace(/</g, "\\u003c"),
+          }}
+        />
+      )}
       <div className="mx-auto max-w-3xl px-6 pb-24 pt-14 sm:pt-20">
         <Link
           href="/data-analytics"
@@ -141,7 +234,7 @@ export default async function DataNotePage({
             </div>
           </div>
           <p className="mt-5 text-[13.5px] text-muted">
-            Source: {entry.source_label}. Retrieved {entry.retrieved_at}.
+            Published <time dateTime={entry.date}>{new Date(entry.date).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}</time> · Source: <a href={sourceUrl} rel="nofollow">{entry.source_label}</a>. Retrieved {entry.retrieved_at}.
           </p>
         </header>
         <div className="prose prose-lg prose-article prose-data-note mt-10 max-w-none">

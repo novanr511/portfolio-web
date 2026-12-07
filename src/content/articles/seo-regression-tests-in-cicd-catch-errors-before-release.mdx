@@ -9,9 +9,25 @@ tags:
   - Evaluation
 ---
 
+<Lead>
+A release can leave pages online while quietly breaking their status codes, canonicals or sitemap. Treat those conditions as invariants in CI, and catch the regression before it ships.
+</Lead>
+
+## In short
+
+A reproducible checklist of CI checks for status codes, canonical presence, robots rules, sitemap validity and schema, framed as invariants rather than results.
+
+{/* note-style:batch30 */}
+
 You write a short set of checks for invariants - status codes, canonicals, robots rules and sitemaps - and run them around each deploy.
 
-A release can pass every application test and still break search-critical output: a route returns 404, production HTML inherits `noindex`, or a canonical points at staging. These are invariant violations. A short set of checks can catch them before or just after a deploy. What follows is a checklist to implement, not a report of results.
+A release can pass every application test and still break search-critical output: a route returns 404, production HTML inherits `noindex`, or a canonical points at staging.
+
+These are invariant violations.
+
+A short set of checks can catch them before or just after a deploy.
+
+What follows is a checklist to implement, not a report of results.
 
 ## Choose invariants, not SEO recommendations
 
@@ -27,9 +43,17 @@ An invariant is a property that should remain true across ordinary releases. It 
 | Structured data parses and matches visible content | JSON-LD parse against a required-field list | Content legitimately lacks that entity |
 | Main content appears in the rendered template | Stable heading or data marker | Copy edits or localisation changes |
 
-Avoid assertions on exact title wording, exact page counts, Google-selected canonical or index status. Those change for reasons that have nothing to do with a defect, and a suite that cries wolf gets ignored. A regression test should detect a break, not freeze editorial work.
+Avoid assertions on exact title wording, exact page counts, Google-selected canonical or index status.
 
-This repository offers a small local illustration of the principle without claiming any CI integration. `node scripts/check-mdx.mjs` compiles every article with the site's MDX pipeline and reports all failures in one pass; `node scripts/check-articles.mjs` enforces frontmatter shape, description length, reading-list links, internal-link resolution and a minimum word count. Both are deterministic and read-only. They check properties the publication controls, which is what makes them candidates for a pipeline gate.
+Those change for reasons that have nothing to do with a defect, and a suite that cries wolf gets ignored.
+
+A regression test should detect a break, not freeze editorial work.
+
+This repository offers a small local illustration of the principle without claiming any CI integration. `node scripts/check-mdx.mjs` compiles every article with the site's MDX pipeline and reports all failures in one pass; `node scripts/check-articles.mjs` enforces frontmatter shape, description length, reading-list links, internal-link resolution and a minimum word count.
+
+Both are deterministic and read-only.
+
+They check properties the publication controls, which is what makes them candidates for a pipeline gate.
 
 ## Where each check belongs
 
@@ -39,13 +63,27 @@ Different phases can see different failure classes. Putting every check in one p
 
 **Preview deployment.** Fetch the built application over HTTP and inspect the emitted bytes. This is where canonical hosts, robots rules and rendered-template checks belong, because they depend on how the platform serves the output.
 
-**Post-deploy production smoke.** Keep this read-only, low volume and limited to key routes. It catches DNS or TLS problems, a wrong production host and missing assets — failures a preview cannot reveal. It should never submit an indexing request, mutate content or trigger an expensive job.
+**Post-deploy production smoke.** Keep this read-only, low volume and limited to key routes.
 
-The split also keeps false positives in their own lane. A preview URL will legitimately differ from the production host, so a canonical assertion against a fixed origin would fail on every pull request. Parameterise the expected origin per environment and keep one fixture list for all three phases. Review the fixtures when a route type is added or removed, because a list that stops representing the site gives a green run no meaning.
+It catches DNS or TLS problems, a wrong production host and missing assets — failures a preview cannot reveal.
+
+It should never submit an indexing request, mutate content or trigger an expensive job.
+
+The split also keeps false positives in their own lane.
+
+A preview URL will legitimately differ from the production host, so a canonical assertion against a fixed origin would fail on every pull request.
+
+Parameterise the expected origin per environment and keep one fixture list for all three phases.
+
+Review the fixtures when a route type is added or removed, because a list that stops representing the site gives a green run no meaning.
 
 ## A minimal status, canonical and robots check
 
-The following uses only Node built-ins and is an illustrative starting point, not a tested workflow. Adjust the fixture list, expected host and HTML parsing to the application. Regular expressions only suit simple generated HTML; use a maintained parser for arbitrary markup.
+The following uses only Node built-ins and is an illustrative starting point, not a tested workflow.
+
+Adjust the fixture list, expected host and HTML parsing to the application.
+
+Regular expressions only suit simple generated HTML; use a maintained parser for arbitrary markup.
 
 ```javascript
 // scripts/seo-smoke.mjs
@@ -97,19 +135,49 @@ if (robots.status !== 200 || !/User-agent:\s*\*/i.test(robotsText)) {
 if (failed) process.exitCode = 1;
 ```
 
-Note what the robots check does and does not do. Asserting that a wildcard group exists is cheap and stable. Asserting the full rule text is reasonable when a specific exclusion matters, but it will fail whenever the policy is intentionally revised. Check the property whose loss would be a defect, not the exact string that happens to be there today.
+Note what the robots check does and does not do.
+
+Asserting that a wildcard group exists is cheap and stable.
+
+Asserting the full rule text is reasonable when a specific exclusion matters, but it will fail whenever the policy is intentionally revised.
+
+Check the property whose loss would be a defect, not the exact string that happens to be there today.
 
 ## Sitemap and schema checks
 
-A sitemap check should verify syntax and policy rather than a fixed entry count. Assert that the endpoint returns XML, that it parses, that URLs are absolute and use the canonical production host and scheme, and that preview or intentionally non-indexable routes are absent. For a sitemap index, validate the child sitemap URLs and sample from each child. Do not fetch every listed URL on every pull request; a bounded post-deploy sample is enough.
+A sitemap check should verify syntax and policy rather than a fixed entry count.
 
-Structured data needs two assertions, because syntactic validity is not semantic correctness. First, parse the JSON-LD block and check required fields against the schema type the page claims. Second, check that the markup and the visible content agree — a product schema with a price absent from the page is a defect even though it parses. The [structured data guide](/articles/structured-data-and-schema-org-what-it-can-and-cannot-do) explains what the markup can and cannot establish. Valid structured data never guarantees a rich result.
+Assert that the endpoint returns XML, that it parses, that URLs are absolute and use the canonical production host and scheme, and that preview or intentionally non-indexable routes are absent.
+
+For a sitemap index, validate the child sitemap URLs and sample from each child.
+
+Do not fetch every listed URL on every pull request; a bounded post-deploy sample is enough.
+
+Structured data needs two assertions, because syntactic validity is not semantic correctness.
+
+First, parse the JSON-LD block and check required fields against the schema type the page claims.
+
+Second, check that the markup and the visible content agree — a product schema with a price absent from the page is a defect even though it parses.
+
+The [structured data guide](/articles/structured-data-and-schema-org-what-it-can-and-cannot-do) explains what the markup can and cannot establish.
+
+Valid structured data never guarantees a rich result.
 
 ## Asserting robots rules without freezing the policy
 
-The robots.txt check deserves separation from the HTML checks because it is a single shared resource: one bad edit changes behaviour for every route at once. A stable assertion checks that the file returns 200 as text/plain, that a wildcard group exists, and that a small set of named agents appears in the group you expect. If a specific exclusion is critical, assert that path too.
+The robots.txt check deserves separation from the HTML checks because it is a single shared resource: one bad edit changes behaviour for every route at once.
 
-Do not assert the whole file as a string. That would fail on an innocuous formatting change and train the team to bypass the gate. Parse it into groups first — consecutive user-agent tokens share the rules below them — then compare the resolved rules for each agent. The same distinction applies to status codes: assert the classes you care about rather than a complete redirect chain unless the chain itself is the contract.
+A stable assertion checks that the file returns 200 as text/plain, that a wildcard group exists, and that a small set of named agents appears in the group you expect.
+
+If a specific exclusion is critical, assert that path too.
+
+Do not assert the whole file as a string.
+
+That would fail on an innocuous formatting change and train the team to bypass the gate.
+
+Parse it into groups first — consecutive user-agent tokens share the rules below them — then compare the resolved rules for each agent.
+
+The same distinction applies to status codes: assert the classes you care about rather than a complete redirect chain unless the chain itself is the contract.
 
 ## Make failures actionable
 
@@ -117,7 +185,11 @@ A check that prints only `FAIL` creates work rather than removing it. Every fail
 
 Keep the output free of credentials. Authorization headers, cookies and query strings carrying personal data should be redacted before an excerpt reaches a build log, which is often readable by more people than the production environment itself.
 
-Verify before rollback. A smoke test can fail because the deployment was still propagating, because the preview environment applied access controls, or because the fixture list is out of date. Confirm the observed value with a direct request before reverting a release that may be fine.
+Verify before rollback.
+
+A smoke test can fail because the deployment was still propagating, because the preview environment applied access controls, or because the fixture list is out of date.
+
+Confirm the observed value with a direct request before reverting a release that may be fine.
 
 ## A reproducible checklist
 
@@ -133,15 +205,37 @@ Implementation order that keeps the suite maintainable:
 8. Redact authorization headers and cookies, and store credentials in the platform's secret store.
 9. Verify a failure before any rollback, and pair automated checks with human review of intent.
 
-A workflow file is a small part of this. A job triggered on a successful deployment, with `SITE_ORIGIN` supplied as a variable and `npm run test:seo` as the command, is enough to start. Pin third-party actions to reviewed commit SHAs if the organisation's supply-chain policy requires it.
+A workflow file is a small part of this.
+
+A job triggered on a successful deployment, with `SITE_ORIGIN` supplied as a variable and `npm run test:seo` as the command, is enough to start.
+
+Pin third-party actions to reviewed commit SHAs if the organisation's supply-chain policy requires it.
 
 ## What a green run does not prove
 
-A passing suite means the selected invariants held on the selected fixtures. A canonical can be syntactically present and semantically wrong. A sitemap can parse while omitting a page that should be there. A robots file can contain the right tokens in the wrong group and still pass a naive substring test — the [parsing rules](/articles/robots-txt-is-a-parsing-specification-the-rules-your-crawler-follows) determine which agent actually receives which rule.
+A passing suite means the selected invariants held on the selected fixtures.
 
-A suite also inherits the limits of its fixtures. A canonical can be present and wrong, a sitemap can parse while omitting a page that should be there, and a schema block can describe a product whose price is absent from the visible page. Keep a human review step for those semantic cases; automation is best at properties that reduce to a value comparison.
+A canonical can be syntactically present and semantically wrong.
 
-CI cannot predict indexing or ranking, and it should not try. Its job is narrower and more valuable: make the known, controllable defects loud at the moment they are introduced. The ongoing side of the same discipline is observability — logs and checks turned into alerts that a person can act on.
+A sitemap can parse while omitting a page that should be there.
+
+A robots file can contain the right tokens in the wrong group and still pass a naive substring test — the [parsing rules](/articles/robots-txt-is-a-parsing-specification-the-rules-your-crawler-follows) determine which agent actually receives which rule.
+
+A suite also inherits the limits of its fixtures.
+
+A canonical can be present and wrong, a sitemap can parse while omitting a page that should be there, and a schema block can describe a product whose price is absent from the visible page.
+
+Keep a human review step for those semantic cases; automation is best at properties that reduce to a value comparison.
+
+CI cannot predict indexing or ranking, and it should not try.
+
+Its job is narrower and more valuable: make the known, controllable defects loud at the moment they are introduced.
+
+The ongoing side of the same discipline is observability — logs and checks turned into alerts that a person can act on.
+
+<KeyPoint>
+Test SEO invariants in CI so broken responses, canonicals, robots rules or sitemaps do not quietly ship.
+</KeyPoint>
 
 ## References & Further Reading
 

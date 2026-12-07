@@ -10,7 +10,21 @@ tags:
   - AI Search
 ---
 
-A crawler fetch is not one request but a chain of stages: DNS resolution, TCP connection, TLS handshake, an HTTP exchange, optional revalidation, body download, rendering, and indexing. Each stage can fail independently, and each leaves a different trace. Google documents its side of that chain precisely enough that you can verify most of it against your own server.
+<Lead>
+You run `curl -I` against the `www` host and get a certificate-name error before any HTTP response. There is no status code to chase; diagnosis starts at TLS.
+</Lead>
+
+## In short
+
+A wire-level walkthrough of crawling, including DNS, TLS, response headers, ETag revalidation, size limits and rendering. It uses real response headers captured from novandri.com.
+
+{/* note-style:batch30 */}
+
+A crawler fetch is not one request but a chain of stages: DNS resolution, TCP connection, TLS handshake, an HTTP exchange, optional revalidation, body download, rendering, and indexing.
+
+Each stage can fail independently, and each leaves a different trace.
+
+Google documents its side of that chain precisely enough that you can verify most of it against your own server.
 
 ## Where does a crawl actually begin?
 
@@ -36,7 +50,15 @@ A check on my own domain makes the ordering concrete. On 22 November 2026, `curl
 curl: (60) SSL: no alternative certificate subject name matches target host name 'www.novandri.com'
 ```
 
-No HTTP exchange took place. There was no redirect to inspect and no status code for a crawler to interpret. The certificate covers the apex domain, so the TLS check failed first. Treating that as a redirect problem would have sent me to the wrong layer. As of that check the mismatch was still present; no amount of sitemap tuning touches it.
+No HTTP exchange took place.
+
+There was no redirect to inspect and no status code for a crawler to interpret.
+
+The certificate covers the apex domain, so the TLS check failed first.
+
+Treating that as a redirect problem would have sent me to the wrong layer.
+
+As of that check the mismatch was still present; no amount of sitemap tuning touches it.
 
 Google also notes that its clients run on many machines across multiple datacentres and egress primarily from US addresses, so your logs will show many source IPs — and may show other countries if US traffic is blocked. That is why bot verification is done by reverse DNS or IP-range matching, not by trusting a `User-Agent` string.
 
@@ -44,17 +66,41 @@ Google also notes that its clients run on many machines across multiple datacent
 
 Google divides its clients into three groups, and the grouping determines which control applies. Common crawlers such as Googlebot always respect robots.txt for automatic crawls. Special-case crawlers operate under an agreement with the site owner — `AdsBot` ignores the global `*` group only with the ad publisher's permission. User-triggered fetchers act for a person, as site verification does. A rule you write for one category does not automatically mean the same thing for another.
 
-The AI vendors publish identity in a looser form. The live `robots.txt` at novandri.com has a `User-Agent: *` group with `Allow: /`, plus separate groups naming GPTBot, OAI-SearchBot, ChatGPT-User, ClaudeBot, Claude-User, Claude-SearchBot, PerplexityBot, Google-Extended, Applebot-Extended, and CCBot. That is a real file on a real site, not a worked fiction. What the vendors supply is mostly user agents, IP lists, and robots semantics: OpenAI documents its crawler agents and published ranges, while Anthropic publishes an IP list and supports the non-standard `Crawl-delay` extension. None of that is the crawl-rate negotiation Google describes.
+The AI vendors publish identity in a looser form.
 
-One detail is worth keeping straight: robots.txt controls crawling, not indexing. Google's own Googlebot documentation says a page blocked from crawling can still appear in search results if other pages link to it. Blocking a fetch and removing a document are different operations.
+The live `robots.txt` at novandri.com has a `User-Agent: *` group with `Allow: /`, plus separate groups naming GPTBot, OAI-SearchBot, ChatGPT-User, ClaudeBot, Claude-User, Claude-SearchBot, PerplexityBot, Google-Extended, Applebot-Extended, and CCBot.
+
+That is a real file on a real site, not a worked fiction.
+
+What the vendors supply is mostly user agents, IP lists, and robots semantics: OpenAI documents its crawler agents and published ranges, while Anthropic publishes an IP list and supports the non-standard `Crawl-delay` extension.
+
+None of that is the crawl-rate negotiation Google describes.
+
+One detail is worth keeping straight: robots.txt controls crawling, not indexing.
+
+Google's own Googlebot documentation says a page blocked from crawling can still appear in search results if other pages link to it.
+
+Blocking a fetch and removing a document are different operations.
 
 ## What does Googlebot negotiate on the wire?
 
 Google's crawler documentation says HTTP/1.1 is the default, HTTP/2 is supported, and the version used may change between crawling sessions based on earlier statistics. HTTP/2 can save CPU and RAM on both sides, but the documentation explicitly says there is no Google-product benefit such as a ranking boost. A server that wants to decline HTTP/2 answers with `421 Misdirected Request`. FTP and FTPS are supported by the infrastructure but described as rare.
 
-Compression is advertised per request. The documented encoding set is gzip, deflate, and Brotli, signalled in `Accept-Encoding: gzip, deflate, br`. If your logs show a crawler asking for `br` and your origin answering with `gzip` or nothing at all, the negotiation is misconfigured — a measurable inefficiency that general SEO tooling will not report.
+Compression is advertised per request.
 
-Size limits are where the documentation gets specific, and where two Google pages must be read together. The crawler overview gives a 15MB default with per-project and per-file-type variation; Googlebot's own page says Search crawling takes the first 2MB of a supported file type and the first 64MB of a PDF, measured on uncompressed data. Once the cutoff is reached, Googlebot stops the fetch and passes only the downloaded part onward. Each CSS or JavaScript resource referenced by the HTML is fetched separately and bound by the same per-file limit. Content at the end of a long document can therefore be absent from the index while nothing in your logs looks like an error.
+The documented encoding set is gzip, deflate, and Brotli, signalled in `Accept-Encoding: gzip, deflate, br`.
+
+If your logs show a crawler asking for `br` and your origin answering with `gzip` or nothing at all, the negotiation is misconfigured — a measurable inefficiency that general SEO tooling will not report.
+
+Size limits are where the documentation gets specific, and where two Google pages must be read together.
+
+The crawler overview gives a 15MB default with per-project and per-file-type variation; Googlebot's own page says Search crawling takes the first 2MB of a supported file type and the first 64MB of a PDF, measured on uncompressed data.
+
+Once the cutoff is reached, Googlebot stops the fetch and passes only the downloaded part onward.
+
+Each CSS or JavaScript resource referenced by the HTML is fetched separately and bound by the same per-file limit.
+
+Content at the end of a long document can therefore be absent from the index while nothing in your logs looks like an error.
 
 Here is how the status line changes what the crawler does next, according to Google's documented behavior:
 
@@ -112,29 +158,59 @@ x-vercel-cache: HIT
 x-vercel-id: sin1::xls4g-1795351115104-72f45238d385
 ```
 
-Notice what the 304 lacks: no body and no `content-length`. The crawler kept the copy it already had. The homepage told a slightly different story — a 200 with `etag: "5fa2b139e9c0f70d059eea0b5d9c3df5"`, `age: 29484`, `x-vercel-cache: HIT`, and no `last-modified`. Those `age` values describe time spent in the CDN cache, not in a crawler. Neither response carried `content-encoding`, which for a small text file is unsurprising; the header is worth checking on large HTML documents, not assuming.
+Notice what the 304 lacks: no body and no `content-length`.
 
-Google's status-code documentation describes 304 precisely: it signals to the next system that the content is the same as on the previous crawl. Efficient, yes. It also means no new bytes reach the indexing pipeline. If your ETag stops changing while the body does, a crawler that trusts the validator keeps receiving 304 and never sees the edit.
+The crawler kept the copy it already had.
+
+The homepage told a slightly different story — a 200 with `etag: "5fa2b139e9c0f70d059eea0b5d9c3df5"`, `age: 29484`, `x-vercel-cache: HIT`, and no `last-modified`.
+
+Those `age` values describe time spent in the CDN cache, not in a crawler.
+
+Neither response carried `content-encoding`, which for a small text file is unsurprising; the header is worth checking on large HTML documents, not assuming.
+
+Google's status-code documentation describes 304 precisely: it signals to the next system that the content is the same as on the previous crawl.
+
+Efficient, yes.
+
+It also means no new bytes reach the indexing pipeline.
+
+If your ETag stops changing while the body does, a crawler that trusts the validator keeps receiving 304 and never sees the edit.
 
 ## How does revalidation decide whether your edits are seen?
 
 Google's crawler overview names exactly two validator pairs it supports: `ETag` with `If-None-Match`, and `Last-Modified` with `If-Modified-Since`. When both response headers are present, Google's crawlers use the `ETag`, as the HTTP standard requires. Google recommends ETag over Last-Modified for its own crawlers because date strings are easy to format incorrectly, yet also advises setting both because CMS software consumes `Last-Modified`. Its example of a safe date format is `Fri, 4 Sep 1998 19:15:56 GMT` — weekday, day, month, year, time, timezone.
 
-The same page says other HTTP caching directives are not supported, then separately suggests considering `max-age` as a hint for when to recrawl a URL. Read those two statements literally rather than flattening them into "Google ignores Cache-Control": validators decide whether a fetched copy is still valid; `max-age` is offered as a recrawl timing hint. The live site uses `cache-control: public, max-age=0, must-revalidate` together with an ETag, which is the revalidation-on-every-visit pattern.
+The same page says other HTTP caching directives are not supported, then separately suggests considering `max-age` as a hint for when to recrawl a URL.
 
-The failure mode I would look for first is a validator that never changes. It looks like slow indexing in a search console report, not like a caching bug. In the Bitcoin study I built a 193-check audit script that verifies the numbers in the dashboard match the pipeline outputs; it proves consistency, not that the method is sound. [The same distinction applies to headers](/projects/btc-monthly-ml): an ETag that exists is not an ETag that tracks the body.
+Read those two statements literally rather than flattening them into "Google ignores Cache-Control": validators decide whether a fetched copy is still valid; `max-age` is offered as a recrawl timing hint.
+
+The live site uses `cache-control: public, max-age=0, must-revalidate` together with an ETag, which is the revalidation-on-every-visit pattern.
+
+The failure mode I would look for first is a validator that never changes.
+
+It looks like slow indexing in a search console report, not like a caching bug.
+
+In the Bitcoin study I built a 193-check audit script that verifies the numbers in the dashboard match the pipeline outputs; it proves consistency, not that the method is sound. [The same distinction applies to headers](/projects/btc-monthly-ml): an ETag that exists is not an ETag that tracks the body.
 
 ## What happens after the bytes arrive?
 
 Crawling and indexing are separate stages. Googlebot has smartphone and desktop variants; for most sites the mobile version is the one primarily indexed. The HTML response is only the first fetch — referenced CSS and JavaScript are requested independently, each with its own size ceiling, and the rendered result is what downstream systems evaluate. A 200 that delivers a partial or empty rendered document is still a 200; nothing in the transfer layer announces that the page is unusable.
 
-This is also where `noindex` has to be considered. Google states that the directive must be reachable: if robots.txt blocks the crawl, the crawler never sees the meta tag or the `X-Robots-Tag` header and the URL can still show up when other pages link to it. A removal plan that disallows first and adds `noindex` later has the order backwards.
+This is also where `noindex` has to be considered.
+
+Google states that the directive must be reachable: if robots.txt blocks the crawl, the crawler never sees the meta tag or the `X-Robots-Tag` header and the URL can still show up when other pages link to it.
+
+A removal plan that disallows first and adds `noindex` later has the order backwards.
 
 ## How much crawl rate can you actually influence?
 
 Google says its goal is to crawl as many pages as it can without overwhelming a server, and documents a way to request a lower rate. It also warns that an inappropriate response code can affect how a site appears in its products. The useful distinctions from its status-code page: 429 is treated as a server error and slows crawling; 5xx slows crawling in proportion to the number of failing URLs; and every 4xx except 429 has no effect on crawl rate. So `401` and `403` are not throttling tools, and neither is a `robots.txt` disallow.
 
-`421 Misdirected Request` is a protocol steer, not a throttle — it changes how a client reaches an origin. Among AI crawlers, Anthropic documents `Crawl-delay`, which Google does not support; treat it as vendor-specific rather than a web standard. When an AI crawler is loading an origin, the available levers are robots rules, WAF limits, and 429 — not a negotiated rate.
+`421 Misdirected Request` is a protocol steer, not a throttle — it changes how a client reaches an origin.
+
+Among AI crawlers, Anthropic documents `Crawl-delay`, which Google does not support; treat it as vendor-specific rather than a web standard.
+
+When an AI crawler is loading an origin, the available levers are robots rules, WAF limits, and 429 — not a negotiated rate.
 
 ## What should you verify on your own server?
 
@@ -154,11 +230,27 @@ awk '$9 == 304 {print $0}' /var/log/nginx/access.log \
   | grep -oE '"[^"]+"$' | sort | uniq -c | sort -rn | head
 ```
 
-Finally, confirm identity out of band. Google documents reverse DNS and IP-range matching as ways to verify a request; the AI vendors publish their ranges too. A name in a header is a claim, not proof.
+Finally, confirm identity out of band.
+
+Google documents reverse DNS and IP-range matching as ways to verify a request; the AI vendors publish their ranges too.
+
+A name in a header is a claim, not proof.
 
 ## What the documentation does not settle
 
-These are documented defaults from one vendor plus observations from one host on one date. The 15MB figure varies by product and file type; Search's Googlebot limit is 2MB uncompressed for supported files. Caching is used or not depending on the product, protocols may switch between sessions, and most AI vendors publish no crawl-rate mechanism at all. The 304 above came from a robots.txt request served by Vercel; it does not prove how a particular HTML URL will behave. Treat the documentation as a set of testable claims and your logs as the evidence.
+These are documented defaults from one vendor plus observations from one host on one date.
+
+The 15MB figure varies by product and file type; Search's Googlebot limit is 2MB uncompressed for supported files.
+
+Caching is used or not depending on the product, protocols may switch between sessions, and most AI vendors publish no crawl-rate mechanism at all.
+
+The 304 above came from a robots.txt request served by Vercel; it does not prove how a particular HTML URL will behave.
+
+Treat the documentation as a set of testable claims and your logs as the evidence.
+
+<KeyPoint>
+A TLS failure happens before HTTP, so start with the layer that failed.
+</KeyPoint>
 
 ## References & Further Reading
 

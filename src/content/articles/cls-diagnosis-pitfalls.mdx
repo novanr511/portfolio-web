@@ -9,33 +9,81 @@ tags:
   - Evaluation
 ---
 
+<Lead>
+A page that jumps under the cursor gets called a layout bug, and the first fix is often a stylesheet edit. The score records movement, not which element moved.
+</Lead>
+
+## In short
+
+Late-arriving images, swapping fonts and growing ad slots can each cause the shift, so a performance trace is needed. The published good threshold is a field statistic, not a diagnosis.
+
+{/* note-style:batch660 */}
+
 CLS records that content moved, but only a performance trace can name which element moved and which resource arrived just before it.
 
-A page that jumps under the cursor gets called a layout bug, so the first fix is often a stylesheet edit. That guess wastes time when the real cause is a resource arriving after first paint: an image with no reserved box, a font that swaps late, or an ad slot that grows. Cumulative layout shift records the movement, but it does not name the element that moved. Diagnosing it means reading a timeline, not a screenshot.
+A page that jumps under the cursor gets called a layout bug, so the first fix is often a stylesheet edit.
+
+That guess wastes time when the real cause is a resource arriving after first paint: an image with no reserved box, a font that swaps late, or an ad slot that grows.
+
+Cumulative layout shift records the movement, but it does not name the element that moved.
+
+Diagnosing it means reading a timeline, not a screenshot.
 
 ## What does a layout-shift score actually measure?
 
 CLS is a field measure of visual stability: how much visible content moves during a page's life. Web.dev sets a "good" threshold at 0.1 or less, assessed at the 75th percentile of page loads across mobile and desktop. The number is a signal that movement happened; it is not a diagnosis of what moved or why.
 
-The browser records unexpected movement of visible content and rolls those events into one score for the page view. The design is both useful and limiting. It makes the metric cheap to collect at scale and comparable across a site, which is why it sits in the Core Web Vitals set alongside loading and interactivity. It also collapses many separate moments into a single figure, so the score cannot tell you where to look.
+The browser records unexpected movement of visible content and rolls those events into one score for the page view.
 
-Web.dev describes the three current Core Web Vitals as loading, interactivity and visual stability, measured with LCP, INP and CLS. It recommends judging them at the 75th percentile, segmented across mobile and desktop, rather than on one fast run. That percentile matters for diagnosis: a page can pass on a developer machine and still fail for users on connections and devices you never tested.
+The design is both useful and limiting.
+
+It makes the metric cheap to collect at scale and comparable across a site, which is why it sits in the Core Web Vitals set alongside loading and interactivity.
+
+It also collapses many separate moments into a single figure, so the score cannot tell you where to look.
+
+Web.dev describes the three current Core Web Vitals as loading, interactivity and visual stability, measured with LCP, INP and CLS.
+
+It recommends judging them at the 75th percentile, segmented across mobile and desktop, rather than on one fast run.
+
+That percentile matters for diagnosis: a page can pass on a developer machine and still fail for users on connections and devices you never tested.
 
 ## Why does a screenshot hide the cause of a shift?
 
 A still image captures the page after the movement, so it shows a distorted layout but never the transition that produced it. The evidence you need is the moment of the shift: which element changed box, at what time, and which resource finished loading just before. A trace preserves that sequence; a screenshot discards it.
 
-Open a performance recording and look at the layout-shift entries rather than the rendered frame. Each entry points to a time and, in the tooling, to the elements that moved. The useful question is not "is the score high" but "what happened in the half-second before this entry?" Usually a network response completed, a font swapped, or script inserted a node with no reserved height.
+Open a performance recording and look at the layout-shift entries rather than the rendered frame.
 
-This is why the diagnosis is a timeline exercise. A screenshot is still worth keeping as evidence of the final, wrong-looking state, but it cannot answer the causal question. If you only have screenshots, you have a symptom and no mechanism, and any fix you pick is a guess dressed up as an inference.
+Each entry points to a time and, in the tooling, to the elements that moved.
+
+The useful question is not "is the score high" but "what happened in the half-second before this entry?" Usually a network response completed, a font swapped, or script inserted a node with no reserved height.
+
+This is why the diagnosis is a timeline exercise.
+
+A screenshot is still worth keeping as evidence of the final, wrong-looking state, but it cannot answer the causal question.
+
+If you only have screenshots, you have a symptom and no mechanism, and any fix you pick is a guess dressed up as an inference.
 
 ## Which resources cause most late shifts?
 
 Three sources dominate: images whose final size is unknown until bytes arrive, fonts that swap after the fallback has painted, and injected content such as ad slots with no reserved space. Each arrives after the browser has laid out the page, so everything below it is pushed. The fix is to reserve the box before the resource lands.
 
-The image case is the most common. Without intrinsic dimensions in the markup, the browser cannot know how much height to hold, so it lays out the surrounding text at zero image height and reflows when the file arrives. MDN's image format guide documents the trade-offs between formats: WebP and AVIF compress better than older JPEG and PNG, while AVIF does not support progressive rendering and must finish downloading before it can display. Those format facts help explain why a large hero image may paint late. They do not supply the layout fix, which is to give the image its final box in markup before the bytes arrive.
+The image case is the most common.
 
-Fonts are quieter. A fallback font occupies a different amount of space, so a late swap can reflow headings and pull the content below them. The remedy is to choose swap behaviour deliberately and, where possible, to match the fallback's metrics to the final face. Injected content is simpler still: an ad slot or a consent banner that grows from zero needs a fixed minimum height, even when it is empty.
+Without intrinsic dimensions in the markup, the browser cannot know how much height to hold, so it lays out the surrounding text at zero image height and reflows when the file arrives.
+
+MDN's image format guide documents the trade-offs between formats: WebP and AVIF compress better than older JPEG and PNG, while AVIF does not support progressive rendering and must finish downloading before it can display.
+
+Those format facts help explain why a large hero image may paint late.
+
+They do not supply the layout fix, which is to give the image its final box in markup before the bytes arrive.
+
+Fonts are quieter.
+
+A fallback font occupies a different amount of space, so a late swap can reflow headings and pull the content below them.
+
+The remedy is to choose swap behaviour deliberately and, where possible, to match the fallback's metrics to the final face.
+
+Injected content is simpler still: an ad slot or a consent banner that grows from zero needs a fixed minimum height, even when it is empty.
 
 ## What does a worked diagnosis look like?
 
@@ -51,17 +99,39 @@ The sequence below is the order I would work in, with the evidence each step pro
 6. Check whether the ad slot has a fixed height while empty.
 7. Apply one fix, re-record under the same throttling, and compare the largest entry rather than only the total.
 
-In this imagined trace the largest shift belongs to the hero image: its box grew from nothing when the file arrived and pushed the headline down. The ad slot is a smaller second contributor. A screenshot would have shown only the final, lower headline position and no hint of which resource caused it. These conclusions are illustrative; no score was measured for this example, and the numbers here are not evidence about any real page.
+In this imagined trace the largest shift belongs to the hero image: its box grew from nothing when the file arrived and pushed the headline down.
+
+The ad slot is a smaller second contributor.
+
+A screenshot would have shown only the final, lower headline position and no hint of which resource caused it.
+
+These conclusions are illustrative; no score was measured for this example, and the numbers here are not evidence about any real page.
 
 ## Where does CLS diagnosis stop being useful?
 
 A CLS score is a technical signal, not a business outcome and not a compliance determination. It cannot tell you whether a shift lost a sale, guarantee a score after a template change, or replace a broader investigation. The author has not run a legal or compliance function, and this article makes no regulatory claim.
 
-Web.dev is explicit that field measurement captures the complete picture better than lab tools, because device capability, network conditions and user interaction all move the score. A passing Lighthouse run is a useful development check, not a certificate about real visitors. A number collected on one set of page loads says nothing about conditions you did not sample.
+Web.dev is explicit that field measurement captures the complete picture better than lab tools, because device capability, network conditions and user interaction all move the score.
 
-The score also has no denominator of consequence. It measures pixels moved, not revenue, trust or task completion. To learn what a shift costs, you need a separate outcome measure and a design that connects the two. To learn whether a fix holds, you need to measure again after the template changes. Neither question is answered by the original number, and neither becomes answerable by staring at it harder.
+A passing Lighthouse run is a useful development check, not a certificate about real visitors.
 
-The 0.1 threshold is a measurement recommendation from a documentation source, not a legal limit, a contractual standard or a compliance target. No legal instrument or regulatory body is being interpreted here. Reading a performance metric as a compliance verdict is a category error, and this article does not make it.
+A number collected on one set of page loads says nothing about conditions you did not sample.
+
+The score also has no denominator of consequence.
+
+It measures pixels moved, not revenue, trust or task completion.
+
+To learn what a shift costs, you need a separate outcome measure and a design that connects the two.
+
+To learn whether a fix holds, you need to measure again after the template changes.
+
+Neither question is answered by the original number, and neither becomes answerable by staring at it harder.
+
+The 0.1 threshold is a measurement recommendation from a documentation source, not a legal limit, a contractual standard or a compliance target.
+
+No legal instrument or regulatory body is being interpreted here.
+
+Reading a performance metric as a compliance verdict is a category error, and this article does not make it.
 
 ## What decision test can you run on Monday?
 
@@ -79,6 +149,10 @@ The test is deliberately narrow because a diagnosis that tries to explain everyt
 That record matters more than the fix. It turns a one-time edit into a decision someone can audit, and it prevents the cycle where a template change reintroduces the same shift and nobody remembers why the original box was there.
 
 For the metric family and how the three Core Web Vitals fit together, see [Core Web Vitals: diagnose LCP, INP and CLS](/articles/core-web-vitals-diagnose-lcp-inp-cls). For where slow resources sit in the request path, see [Web Performance from DNS to Browser: Find the Slow Layer](/articles/web-performance-from-dns-to-browser-find-the-slow-layer).
+
+<KeyPoint>
+Trace resource arrivals before editing styles to fix a layout shift.
+</KeyPoint>
 
 ## References & Further Reading
 
