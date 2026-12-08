@@ -111,9 +111,9 @@ export default function DataStoryArchivePage() {
                 View all {category.items.length} →
               </Link>
             </div>
-            <p className="mt-2 text-[13px] text-muted">{category.items.length} entries</p>
+            <p className="mt-2 text-[13px] text-muted">{Math.min(8, category.items.length)} of {category.items.length} entries shown</p>
             <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {category.items.map((work, i) => <DataStoryCard key={work.slug} work={work} index={i} />)}
+              {category.items.slice(0, 8).map((work, i) => <DataStoryCard key={work.slug} work={work} index={i} />)}
             </div>
           </section>
         ))}

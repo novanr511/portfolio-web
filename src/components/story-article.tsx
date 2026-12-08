@@ -11,6 +11,20 @@ const signed = (value: number) => (value > 0 ? "+" : "") + fmt(value);
 const signedPct = (value: number | null) =>
   value === null ? "n/a" : (value > 0 ? "+" : "") + value.toLocaleString("en-US", { maximumFractionDigits: 2 }) + "%";
 
+const PAIR_LABELS: Record<string, string> = {
+  "gdp-pc": "GDP per capita",
+  fertility: "Fertility rate",
+  "elec-access": "Electricity access",
+  unemployment: "Unemployment rate",
+  maternal: "Maternal mortality ratio",
+  beds: "Hospital beds",
+  urban: "Urban population share",
+  "power-pc": "Electric power consumption per capita"
+};
+
+const pairLabel = (family: string | undefined) =>
+  family ? (PAIR_LABELS[family] ?? family.replace(/-/g, " ")) : "Paired indicator";
+
 export function storyMetadata(story: Story): Metadata {
   const path = "/data-analytics/data-story/" + story.slug;
   return {
@@ -122,12 +136,17 @@ export function StoryArticle({ story }: { story: Story }) {
           </p>
 
           <table>
-            <caption>{story.tableCaption}</caption>
+            <caption>
+              {story.tableCaption}
+              {data.pairUnitLabel ? " The paired series is in " + data.pairUnitLabel + "." : ""}
+            </caption>
             <thead>
               <tr>
                 <th scope="col">Country</th>
                 <th scope="col">First reading</th>
                 <th scope="col">Latest reading</th>
+                {data.pairUnitLabel && <th scope="col">{pairLabel(data.pairFamily)} first</th>}
+                {data.pairUnitLabel && <th scope="col">{pairLabel(data.pairFamily)} latest</th>}
                 {story.showPeak && <th scope="col">Peak</th>}
                 <th scope="col">Change</th>
                 <th scope="col">Change %</th>
@@ -145,6 +164,12 @@ export function StoryArticle({ story }: { story: Story }) {
                   <td>
                     {fmt(row.last.value)} ({row.last.label})
                   </td>
+                  {data.pairUnitLabel && (
+                    <td>{row.pairFirst ? fmt(row.pairFirst.value) + " (" + row.pairFirst.label + ")" : "n/a"}</td>
+                  )}
+                  {data.pairUnitLabel && (
+                    <td>{row.pairLast ? fmt(row.pairLast.value) + " (" + row.pairLast.label + ")" : "n/a"}</td>
+                  )}
                   {story.showPeak && (
                     <td>
                       {fmt(row.peak.value)} ({row.peak.label})
