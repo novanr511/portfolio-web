@@ -9,17 +9,24 @@ import {
   shuffledBySeed,
 } from "@/lib/data-story-archive";
 import { site } from "@/lib/site";
+import { allStories, getStory } from "@/lib/data-stories";
+import { StoryArticle, storyMetadata } from "@/components/story-article";
 
 export const instant = false;
 
 type Props = { params: Promise<{ category: string }> };
 
 export function generateStaticParams() {
-  return dataStoryCategories().map((category) => ({ category: category.slug }));
+  return [
+    ...dataStoryCategories().map((category) => ({ category: category.slug })),
+    ...allStories().map((story) => ({ category: story.slug })),
+  ];
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { category } = await params;
+  const story = getStory(category);
+  if (story) return storyMetadata(story);
   const entry = findDataStoryCategory(category);
   if (!entry) return {};
 
@@ -50,6 +57,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function DataStoryCategoryPage({ params }: Props) {
   const { category } = await params;
+  const story = getStory(category);
+  if (story) return <StoryArticle story={story} />;
   const entry = findDataStoryCategory(category);
   if (!entry) notFound();
 

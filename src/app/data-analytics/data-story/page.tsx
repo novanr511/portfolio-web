@@ -4,6 +4,7 @@ import { ViewTransition } from "react";
 import { DataStoryCard } from "@/components/data-story-card";
 import { analyticsWork } from "@/lib/data-analytics";
 import { dataStoryCategories } from "@/lib/data-story-archive";
+import { allStories } from "@/lib/data-stories";
 
 export const metadata: Metadata = {
   title: "Data Story Archive",
@@ -32,6 +33,7 @@ export default function DataStoryArchivePage() {
   );
   const demos = publicData.filter((work) => work.kind === "Public-data demo");
   const categories = dataStoryCategories();
+  const stories = allStories();
 
   return (
     <ViewTransition
@@ -57,6 +59,7 @@ export default function DataStoryArchivePage() {
         <nav className="mt-10 rounded-2xl border border-border bg-surface/60 p-5" aria-label="Data story topics">
           <p className="page-eyebrow">Jump to a topic</p>
           <div className="mt-4 flex flex-wrap gap-2">
+            <a href="#data-stories" className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-[13px] font-medium text-foreground hover:text-accent">Data stories ({stories.length})</a>
             <a href="#public-data-demos" className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-[13px] font-medium text-foreground hover:text-accent">Public-data demos ({demos.length})</a>
             {categories.map((category) => (
               <a key={category.slug} href={"#" + anchor(category.domain)} className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-[13px] font-medium text-foreground hover:text-accent">
@@ -65,6 +68,28 @@ export default function DataStoryArchivePage() {
             ))}
           </div>
         </nav>
+
+        <section id="data-stories" className="mt-14 scroll-mt-20" aria-label="Data stories">
+          <h2 className="text-[20px] font-semibold text-foreground">Data stories</h2>
+          <p className="mt-2 text-[13px] text-muted">
+            {stories.length} cross-country comparisons built from the notes below.
+          </p>
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {stories.map((story) => (
+              <Link
+                key={story.slug}
+                href={"/data-analytics/data-story/" + story.slug}
+                className="editorial-card group flex h-full flex-col rounded-2xl border border-border bg-background/70 p-5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+              >
+                <p className="page-eyebrow">{story.eyebrow}</p>
+                <h3 className="mt-2 text-[15px] font-semibold leading-snug tracking-tight text-foreground group-hover:text-accent">
+                  {story.title}
+                </h3>
+                <p className="mt-2 text-[13px] leading-relaxed text-muted">{story.description}</p>
+              </Link>
+            ))}
+          </div>
+        </section>
 
         <section id="public-data-demos" className="mt-14 scroll-mt-20" aria-label="Public-data demos">
           <h2 className="text-[20px] font-semibold text-foreground">Public-data demos</h2>

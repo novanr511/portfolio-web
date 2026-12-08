@@ -4,6 +4,7 @@ import path from "node:path";
 import { analyticsWork } from "@/lib/data-analytics";
 import { answers } from "@/lib/answers";
 import { dataStoryCategories } from "@/lib/data-story-archive";
+import { allStories } from "@/lib/data-stories";
 import { getSortedArticles } from "@/lib/articles";
 import { getProjectStudies } from "@/lib/project-studies";
 import { projects } from "@/lib/projects";
@@ -148,6 +149,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     };
   });
 
+  const storyPages: MetadataRoute.Sitemap = allStories().map((story) => ({
+    url: `${site.url}/data-analytics/data-story/${story.slug}`,
+    changeFrequency: "monthly",
+    priority: 0.7,
+  }));
+
   const answerPages: MetadataRoute.Sitemap = answers.map((a) => ({
     url: `${site.url}/answers/${a.slug}`,
     lastModified: new Date(a.date),
@@ -155,5 +162,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.7,
   }));
 
-  return [...staticPages, ...articlePages, ...studyPages, ...analyticsPages, ...dataStoryCategoryPages, ...answerPages, ...datasetPages];
+  return [...staticPages, ...articlePages, ...studyPages, ...analyticsPages, ...dataStoryCategoryPages, ...storyPages, ...answerPages, ...datasetPages];
 }
