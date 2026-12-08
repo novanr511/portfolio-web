@@ -72,10 +72,10 @@ export default function DataStoryArchivePage() {
         <section id="data-stories" className="mt-14 scroll-mt-20" aria-label="Data stories">
           <h2 className="text-[20px] font-semibold text-foreground">Data stories</h2>
           <p className="mt-2 text-[13px] text-muted">
-            {stories.length} cross-country comparisons built from the notes below.
+            {Math.min(8, stories.length)} of {stories.length} cross-country comparisons built from the notes below.
           </p>
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {stories.map((story) => (
+            {stories.slice(0, 8).map((story) => (
               <Link
                 key={story.slug}
                 href={"/data-analytics/data-story/" + story.slug}
@@ -89,6 +89,11 @@ export default function DataStoryArchivePage() {
               </Link>
             ))}
           </div>
+          <p className="mt-6 text-[13px]">
+            <Link href="/data-analytics/data-story/stories" className="font-medium text-accent hover:underline">
+              View all {stories.length} data stories →
+            </Link>
+          </p>
         </section>
 
         <section id="public-data-demos" className="mt-14 scroll-mt-20" aria-label="Public-data demos">
