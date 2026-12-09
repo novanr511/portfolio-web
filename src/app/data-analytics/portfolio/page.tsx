@@ -22,6 +22,12 @@ export const metadata: Metadata = {
 
 const cases = [
   {
+    href: "/data-analytics/portfolio/retail-store-inventory",
+    title: "Retail store inventory review",
+    summary: "Store level stock cover, fast and slow movers, a low coverage review queue, and an Excel workbook with live formulas.",
+    tags: ["Excel", "Inventory", "Retail"],
+  },
+  {
     href: "/data-analytics/olist-delivery-risk",
     title: "Olist delivery risk",
     summary: "SQL case study over 99,441 orders: where late-delivery exposure concentrates and which states to review first.",

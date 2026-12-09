@@ -77,6 +77,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "monthly",
       priority: 0.7,
     },
+    ...[
+      "retail-store-inventory",
+      "energy-access-brief",
+      "consumer-price-brief",
+      "extreme-poverty-brief",
+      "data-library-reproducibility",
+    ].map((slug) => ({
+      url: `${site.url}/data-analytics/portfolio/${slug}`,
+      changeFrequency: "monthly" as const,
+      priority: 0.6,
+    })),
     {
       url: `${site.url}/answers`,
       changeFrequency: "monthly",

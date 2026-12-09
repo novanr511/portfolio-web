@@ -68,8 +68,9 @@ ${answers.map((a) => `- [${a.title}](${site.url}/answers/${a.slug}): ${a.descrip
 
   const portfolioSection = `## Data analyst portfolio
 
-Five selected case studies for data analyst roles. Each states a business question, a reproducible method, a decision, and an impact frame without inventing a client or a business result.
+Six selected case studies for data analyst roles. Each states a business question, a reproducible method, a decision, and an impact frame without inventing a client or a business result.
 
+- [Retail store inventory review](${site.url}/data-analytics/portfolio/retail-store-inventory): store level stock cover, velocity bands and a low coverage review queue, with a live Excel workbook and SQL queries.
 - [Olist delivery risk](${site.url}/data-analytics/olist-delivery-risk): SQL analysis of 99,441 orders and the five states holding 68.88% of late-delivery GMV.
 - [Electricity access brief](${site.url}/data-analytics/portfolio/energy-access-brief): nine countries, eight annual observations, and where access stalled.
 - [Consumer price inflation brief](${site.url}/data-analytics/portfolio/consumer-price-brief): peak-to-latest inflation across nine economies.
