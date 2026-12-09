@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ViewTransition } from "react";
 import { Reveal } from "@/components/reveal";
+import { AutoTableOfContents } from "@/components/auto-table-of-contents";
 import {
   getAdjacentArticles,
   getArticle,
@@ -155,8 +156,18 @@ export default async function ArticlePage({
         />
       )}
 
-      <article className="mx-auto max-w-2xl px-6 pb-16 pt-14 sm:pt-20">
-        {/* Back link */}
+      <div className="mx-auto max-w-[1400px] px-6 pb-16 pt-14 sm:pt-20">
+        <div className="xl:grid xl:grid-cols-[220px_minmax(0,1fr)_220px] xl:gap-8">
+          <aside className="hidden xl:block">
+            <AutoTableOfContents />
+          </aside>
+
+          <article className="mx-auto max-w-2xl">
+            <div className="mb-6 xl:hidden">
+              <AutoTableOfContents variant="mobile" />
+            </div>
+
+            {/* Back link */}
         <Reveal>
           <Link
             href="/articles"
@@ -286,8 +297,12 @@ export default async function ArticlePage({
               <span />
             )}
           </nav>
-        </Reveal>
-      </article>
+          </Reveal>
+          </article>
+
+          <div aria-hidden className="hidden xl:block" />
+        </div>
+      </div>
     </ViewTransition>
   );
 }
