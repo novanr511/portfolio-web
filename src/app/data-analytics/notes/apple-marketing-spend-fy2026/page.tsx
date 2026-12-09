@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import Image from "next/image";
 import Link from "next/link";
+import { AutoTableOfContents } from "@/components/auto-table-of-contents";
 import Content from "@/content/data-analytics/notes/apple-marketing-spend-fy2026.mdx";
 import { site } from "@/lib/site";
 
@@ -121,7 +122,13 @@ export default async function Page() {
   const faq = await getNoteFaq();
 
   return (
-    <div className="mx-auto max-w-3xl px-6 pb-24 pt-14 sm:pt-20">
+    <div className="mx-auto max-w-[1400px] px-6 pb-24 pt-14 sm:pt-20">
+      <div className="xl:grid xl:grid-cols-[220px_minmax(0,1fr)_220px] xl:gap-8">
+        <aside className="hidden xl:block">
+          <AutoTableOfContents />
+        </aside>
+
+        <article className="mx-auto max-w-3xl">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
@@ -150,6 +157,11 @@ export default async function Page() {
       >
         <span aria-hidden>←</span> All data analytics work
       </Link>
+
+      <div className="mt-6 xl:hidden">
+        <AutoTableOfContents variant="mobile" />
+      </div>
+
       <header className="mt-9">
         <p className="page-eyebrow">Data note</p>
         <h1 className="page-title mt-3 text-[30px] sm:text-[40px]">
@@ -177,7 +189,11 @@ export default async function Page() {
       </header>
       <div className="prose prose-lg prose-article mt-10 max-w-none">
         <Content />
-      </div>
+        </div>
+      </article>
+
+      <div aria-hidden className="hidden xl:block" />
     </div>
+  </div>
   );
 }

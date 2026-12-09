@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { ViewTransition } from "react";
 import { Reveal } from "@/components/reveal";
+import { AutoTableOfContents } from "@/components/auto-table-of-contents";
 import type { AnalyticsWork } from "@/lib/data-analytics";
 
 /**
@@ -21,7 +22,13 @@ export function AnalyticsDemoPage({
       exit={{ "nav-forward": "nav-forward", "nav-back": "nav-back", default: "none" }}
       default="none"
     >
-      <div className="mx-auto max-w-3xl px-6 pb-24 pt-14 sm:pt-20">
+      <div className="mx-auto max-w-[1400px] px-6 pb-24 pt-14 sm:pt-20">
+        <div className="xl:grid xl:grid-cols-[220px_minmax(0,1fr)_220px] xl:gap-8">
+          <aside className="hidden xl:block">
+            <AutoTableOfContents />
+          </aside>
+
+          <article className="mx-auto max-w-3xl">
         <Reveal>
           <Link
             href="/data-analytics"
@@ -31,6 +38,10 @@ export function AnalyticsDemoPage({
             <span aria-hidden>←</span> All data analytics work
           </Link>
         </Reveal>
+
+        <div className="mt-6 xl:hidden">
+          <AutoTableOfContents variant="mobile" />
+        </div>
 
         <Reveal delay={60}>
           <header className="mt-9">
@@ -61,8 +72,12 @@ export function AnalyticsDemoPage({
 
         <div className="prose prose-lg prose-article mt-10 max-w-none">
           {children}
-        </div>
+          </div>
+        </article>
+
+        <div aria-hidden className="hidden xl:block" />
       </div>
+    </div>
     </ViewTransition>
   );
 }

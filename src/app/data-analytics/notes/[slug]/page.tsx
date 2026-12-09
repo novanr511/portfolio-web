@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { ViewTransition } from "react";
+import { AutoTableOfContents } from "@/components/auto-table-of-contents";
 import { site } from "@/lib/site";
 
 /** Full prerender at build; FAQ reads the local MDX file. */
@@ -209,13 +210,24 @@ export default async function DataNotePage({
           }}
         />
       )}
-      <div className="mx-auto max-w-3xl px-6 pb-24 pt-14 sm:pt-20">
+      <div className="mx-auto max-w-[1400px] px-6 pb-24 pt-14 sm:pt-20">
+        <div className="xl:grid xl:grid-cols-[220px_minmax(0,1fr)_220px] xl:gap-8">
+          <aside className="hidden xl:block">
+            <AutoTableOfContents />
+          </aside>
+
+          <article className="mx-auto max-w-3xl">
         <Link
           href="/data-analytics"
           className="inline-flex min-h-11 items-center text-[13.5px] font-medium text-muted transition-colors hover:text-accent"
         >
           <span aria-hidden>←</span> All data analytics work
         </Link>
+
+        <div className="mt-6 xl:hidden">
+          <AutoTableOfContents variant="mobile" />
+        </div>
+
         <header className="mt-9">
           <p className="page-eyebrow">Data note</p>
           <h1 className="page-title mt-3 text-[30px] sm:text-[40px]">{entry.title}</h1>
@@ -239,8 +251,12 @@ export default async function DataNotePage({
         </header>
         <div className="prose prose-lg prose-article prose-data-note mt-10 max-w-none">
           <Content />
-        </div>
+          </div>
+        </article>
+
+        <div aria-hidden className="hidden xl:block" />
       </div>
+    </div>
     </ViewTransition>
   );
 }

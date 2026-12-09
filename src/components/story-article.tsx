@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import { AutoTableOfContents } from "@/components/auto-table-of-contents";
 import { site } from "@/lib/site";
 import type { Story } from "@/lib/data-stories";
 
@@ -93,13 +94,23 @@ export function StoryArticle({ story }: { story: Story }) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
       />
-      <div className="mx-auto max-w-3xl px-6 pb-24 pt-14 sm:pt-20">
+      <div className="mx-auto max-w-[1400px] px-6 pb-24 pt-14 sm:pt-20">
+        <div className="xl:grid xl:grid-cols-[220px_minmax(0,1fr)_220px] xl:gap-8">
+          <aside className="hidden xl:block">
+            <AutoTableOfContents />
+          </aside>
+
+          <article className="mx-auto max-w-3xl">
         <Link
           href="/data-analytics/data-story"
           className="inline-flex min-h-11 items-center text-[13.5px] font-medium text-muted hover:text-accent"
         >
           <span aria-hidden>←</span> Data story archive
         </Link>
+
+        <div className="mt-6 xl:hidden">
+          <AutoTableOfContents variant="mobile" />
+        </div>
 
         <header className="mt-9">
           <p className="page-eyebrow">Data story</p>
@@ -240,8 +251,12 @@ export function StoryArticle({ story }: { story: Story }) {
               </li>
             ))}
           </ul>
-        </div>
+          </div>
+        </article>
+
+        <div aria-hidden className="hidden xl:block" />
       </div>
+    </div>
     </>
   );
 }
