@@ -11,9 +11,9 @@ import { site } from "@/lib/site";
 export const instant = false;
 
 export const metadata: Metadata = {
-  title: { absolute: "Apple Marketing Spend as Share of Revenue, FY2023–FY2026 | Novandri" },
+  title: { absolute: "Apple Marketing 4.41% of Revenue in FY2026 | Novandri" },
   description:
-    "Apple's selling and marketing expense was 4.414 percent of revenue in FY2026, down from 4.764 percent in FY2023, using SEC XBRL facts.",
+    "Apple's selling and marketing expense was 4.414% of revenue in FY2026, down from 4.764% in FY2023, while R&D rose to 9.558%.",
   alternates: {
     canonical: "/data-analytics/notes/apple-marketing-spend-fy2026",
   },
@@ -21,18 +21,18 @@ export const metadata: Metadata = {
     siteName: site.name,
     type: "article",
     url: `${site.url}/data-analytics/notes/apple-marketing-spend-fy2026`,
-    title: "Apple Marketing Spend as Share of Revenue, FY2023–FY2026 | Novandri",
+    title: "Apple Marketing 4.41% of Revenue in FY2026 | Novandri",
     description:
-      "Apple's selling and marketing expense was 4.414 percent of revenue in FY2026, down from 4.764 percent in FY2023, using SEC XBRL facts.",
+      "Apple's selling and marketing expense was 4.414% of revenue in FY2026, down from 4.764% in FY2023, while R&D rose to 9.558%.",
     publishedTime: "2026-11-29",
-    modifiedTime: "2026-11-29",
+    modifiedTime: "2026-12-10",
     authors: [site.author.penName],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Apple Marketing Spend as Share of Revenue, FY2023–FY2026 | Novandri",
+    title: "Apple Marketing 4.41% of Revenue in FY2026 | Novandri",
     description:
-      "Apple's selling and marketing expense was 4.414 percent of revenue in FY2026, down from 4.764 percent in FY2023, using SEC XBRL facts.",
+      "Apple's selling and marketing expense was 4.414% of revenue in FY2026, down from 4.764% in FY2023, while R&D rose to 9.558%.",
   },
 };
 
@@ -76,7 +76,7 @@ const jsonLd = {
         "@type": "Article",
         "@id": `${site.url}/data-analytics/notes/apple-marketing-spend-fy2026#article`,
         headline: "Apple Marketing Spend as Share of Revenue, FY2023 to FY2026",
-        description: "Apple's selling and marketing expense was 4.414 percent of revenue in FY2026, down from 4.764 percent in FY2023, using SEC XBRL facts.",
+        description: "Apple's selling and marketing expense was 4.414% of revenue in FY2026, down from 4.764% in FY2023, while R&D rose to 9.558%.",
         datePublished: "2026-11-29",
         dateModified: "2026-11-29",
         inLanguage: "en",
