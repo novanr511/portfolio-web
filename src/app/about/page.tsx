@@ -8,13 +8,14 @@ import { site } from "@/lib/site";
 export const metadata: Metadata = {
   title: "About",
   description:
-    "About Novandri R.: a web developer and SEO specialist from Jakarta with years of WordPress and search work, now transitioning into data science and applied AI.",
+    "About Novandri R.: a Jakarta web developer and SEO specialist who builds source-backed data work for harder decisions, with the method and limits stated on every page.",
   alternates: { canonical: "/about" },
   openGraph: {
     siteName: site.name,
     title: "About — Novandri R.",
     description:
-      "Web developer and SEO specialist from Jakarta, now transitioning into data science and applied AI.",
+      "Jakarta web developer and SEO specialist building source-backed data work for harder decisions.",
+    modifiedTime: "2026-12-09",
   },
 };
 
@@ -79,6 +80,20 @@ export default function AboutPage() {
       exit={{ "nav-forward": "nav-forward", "nav-back": "nav-back", default: "none" }}
       default="none"
     >
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify({
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            "@id": site.url + "/about#webpage",
+            url: site.url + "/about",
+            name: "About",
+            dateModified: "2026-12-09",
+            author: { "@type": "Person", "@id": site.url + "/#person" },
+          }).replace(/</g, "\\u003c"),
+        }}
+      />
       <div className="mx-auto max-w-5xl px-6 pb-24 pt-16 sm:pt-24">
         <Reveal>
           <p className="page-eyebrow">03 / About</p>
@@ -141,6 +156,78 @@ export default function AboutPage() {
             </div>
           </div>
         </Reveal>
+
+        <div className="page-band mt-14 -mx-6 px-6 py-12">
+          <Reveal>
+            <p className="page-eyebrow">Why this site exists</p>
+            <h2 className="page-title mt-3 text-[28px]">Evidence before instinct</h2>
+            <div className="mt-5 max-w-2xl space-y-4 text-[15px] leading-relaxed text-muted">
+              <p>
+                I built novandri.com around one idea: a hard decision should start from evidence, not from a hunch, a hunch dressed as experience, or the fact that someone is close to the person deciding. Data does not make the decision for you. It makes the guess smaller, and it shows which part of the guess is still yours.
+              </p>
+              <p>
+                That is why every page here follows the same shape. It names the source. It states the period and the unit. It shows the formula behind any number I calculated. It says what the number cannot prove. When a dataset is synthetic or simulated, the page says so in the first paragraph. When a source changes, I update the page and record the date.
+              </p>
+              <p>
+                I am obsessive about that last part. I would rather publish a negative result, or withdraw an unsupported claim, than keep a clean story built on a number I cannot trace. If you find a figure here that does not meet that standard, tell me and I will correct it.
+              </p>
+            </div>
+          </Reveal>
+        </div>
+
+        <div className="page-band mt-14 -mx-6 px-6 py-12">
+          <Reveal>
+            <p className="page-eyebrow">Method</p>
+            <h2 className="page-title mt-3 text-[28px]">How I work with data</h2>
+            <p className="page-subtitle mt-2 max-w-2xl text-[14px]">
+              Four checks run before any number becomes a claim. Each one has a page on this site that shows it in practice.
+            </p>
+          </Reveal>
+          <div className="mt-8 grid gap-4 sm:grid-cols-2">
+            {[
+              {
+                step: "01",
+                title: "Name the source",
+                text: "Every figure starts from a source I can link. Retrieval date and unit go on the same page.",
+                href: "/data",
+                cta: "Open data library",
+              },
+              {
+                step: "02",
+                title: "State the grain",
+                text: "One row means one thing. I say whether it is a country year, a store product day, or an order item.",
+                href: "/data-analytics/portfolio/retail-store-inventory",
+                cta: "See a stated grain",
+              },
+              {
+                step: "03",
+                title: "Show the method",
+                text: "Cleaning rules, formulas and thresholds are written down so a reviewer can repeat the calculation.",
+                href: "/data-analytics/portfolio",
+                cta: "Read the case studies",
+              },
+              {
+                step: "04",
+                title: "State the limits",
+                text: "A number is not a verdict. Every page says what the data cannot answer and what would change the reading.",
+                href: "/data-analytics/data-story/stories",
+                cta: "Browse data stories",
+              },
+            ].map((item) => (
+              <Reveal key={item.step}>
+                <Link
+                  href={item.href}
+                  className="editorial-card group flex h-full flex-col rounded-2xl border border-border bg-background p-5 transition-colors hover:border-accent/40 hover:bg-tint"
+                >
+                  <span className="text-[11px] font-medium uppercase tracking-wide text-accent">{item.step}</span>
+                  <h3 className="mt-2 text-[16px] font-semibold tracking-tight text-foreground group-hover:text-accent">{item.title}</h3>
+                  <p className="mt-2 text-[13.5px] leading-relaxed text-muted">{item.text}</p>
+                  <span className="mt-auto pt-4 text-[12px] font-medium text-accent">{item.cta} →</span>
+                </Link>
+              </Reveal>
+            ))}
+          </div>
+        </div>
 
         <div className="page-band mt-14 -mx-6 px-6 py-12">
           <Reveal>

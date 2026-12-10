@@ -112,6 +112,10 @@ ${projectLines}
 
 ${site.author.name} is a web developer and SEO specialist based in ${site.location}, with years of WordPress and search-engine work, now building with Next.js and applying data science and AI to real problems. This is a curated technical portfolio and blog: ${sortedArticles.length} in-depth articles on technical SEO, AI search, applied AI and machine learning, each kept because it documents first-hand work or a sourced result. The archive of templated drafts is deliberately not published here. All content is in English and free to read.
 
+## Principles
+
+Every figure on this site names its source. When a dataset is synthetic or simulated, the page says so in the first paragraph. When a number is calculated here, the formula is on the page. Each page states what its data cannot prove and would change its reading if the evidence changed. Unsupported claims are withdrawn rather than softened. Corrections are dated on the page where they happen.
+
 ## Articles
 
 A curated set of ${sortedArticles.length} research-backed articles on technical SEO, AI search, retrieval-augmented generation, model evaluation, and the measurement work behind the projects. This is a set of pieces worth reading, not a count of everything ever written.
