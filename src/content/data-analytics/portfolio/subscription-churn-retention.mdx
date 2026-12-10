@@ -1,0 +1,204 @@
+## Business question
+
+A music streaming service lives on renewals. Each time a subscription expires, the customer either renews or leaves. The question for a business or product team is practical: which subscribers renew, which ones churn, and where should retention effort go first?
+
+This case study answers that question with a real, anonymized subscription table derived from the KKBox churn challenge data. It does not describe KKBox's current business, and it does not claim what a real company should do with its money.
+
+## Executive answer
+
+The table holds 1,786,358 subscription events from 1,582,202 users. The churn label is 71.6 percent when counted per event row, and 68.0 percent when counted per user. The gap exists because 152,208 users appear more than once.
+
+Three patterns stand out.
+
+1. Auto-renew separates subscribers more than any demographic field. Churn is 56.5 percent when auto-renew is on, across 991,739 rows, and 90.6 percent when it is off, across 794,619 rows.
+2. Short plans leave. Plans of 1 to 10 days churn at 97.9 percent, while 11 to 35 day plans churn at 62.1 percent.
+3. Long plans are few but carry a lot of money. Plans of 201 days or more are 2.9 percent of rows and 29.9 percent of paid revenue.
+
+There is also a warning. Every user with at least one previous churn is labelled churned, at 100 percent. That looks like part of how the label was built, not a discovery. The user level model still reaches an AUC of 0.775 without that field, against 0.784 with it.
+
+## Words used here
+
+| Word | Plain meaning |
+| --- | --- |
+| Churn | The source label for a subscriber who does not continue. It is `event_indicator` in the table. |
+| Retention | The share who stay, or 100 percent minus the churn rate. |
+| Renewal rate | One minus the churn rate for a group. |
+| Row weighted churn | The churn rate where every event row counts once. Users with more rows count more. |
+| User weighted churn | The churn rate where every user counts once. |
+| Auto-renew | Whether the subscription is set to renew without a manual payment. |
+| Plan days | The length of the subscription period the event paid for, in days. |
+| Tenure | Days since the user first registered, as recorded at the event. |
+| Paid | What the user paid for the event, in source units. The source does not state a currency. |
+| List price | The nominal price recorded for the event. It is not reliable for short plans here. |
+| Odds ratio | How the odds of churn change when one feature moves by one standard deviation, holding the others. Above 1 means higher churn, below 1 means lower. |
+| AUC | A 0 to 1 score for how well a model ranks churned users above retained ones. 0.5 is a coin flip. |
+| Association | A pattern in the data. It does not prove that one thing caused the other. |
+| Leakage | A field that already contains the answer, so it cannot be used as a predictor. |
+| Relative event day | A day counter from the source, not a calendar date. |
+
+## What this data is
+
+Source: [KKBox churn prediction challenge](https://www.kaggle.com/c/kkbox-churn-prediction-challenge), WSDM 2018. The build reads a public mirror on Hugging Face, `pytorch-survival/kkbox`, which distributes a single model-ready parquet table of 105 MB.
+
+The rows are subscription events. Each row describes one payment period with a plan length, a paid amount, a list price, an auto-renew flag, a cancel flag, tenure at the event, and the user level churn label. The identifiers are anonymized.
+
+This page does not redistribute the raw rows. The workbook contains aggregates only. Anyone who wants to reproduce the numbers can download the mirror and run the build script.
+
+The table is preprocessed. Log transforms were already applied to plan length, prices and tenure, so this analysis reverses them with `exp` and rounds the result. We do not see the original raw transactions, the calendar dates, or the product usage logs.
+
+## Data understanding
+
+The grain is one subscription event row. A user can have more than one row, and 22,652 user and event day pairs have more than one row, so the safest description is one row per subscription transaction, not one row per user.
+
+| Field | What the file gives | What it is used for |
+| --- | --- | --- |
+| msno | Anonymized user id, 1,582,202 values | User level grouping |
+| event_time | Relative day index, 1 to 820 | Ordering events per user. Not a date. |
+| plan_days | 1 to 451, median 31 | Plan length segments |
+| list_price | Recovered from log, 1 to about 2,001 | Compared with paid |
+| paid | Recovered from log, 1 to 2,001 | Revenue view |
+| tenure_days | Days since registration at the event | Tenure bands |
+| is_auto_renew | 0 or 1 | Main segment |
+| is_cancel | 0 or 1 | Checked segment |
+| churn | 0 or 1, constant within a user | Target label |
+| prev_churns | Count of earlier churns | Checked, and flagged as leakage |
+| gender | male, female or unknown | Checked for missingness only |
+| city_known | 1 when a city was recorded | Checked for missingness |
+| registered_via | Channel code | Profiled, not used in the memo |
+| age_at_start | Age at registration | Unusable, see below |
+
+The average is 1.129 events per user, with a maximum of 8. 71,286 users changed plan at least once across their rows.
+
+## Data quality audit
+
+| Check | Result |
+| --- | --- |
+| Rows | 1,786,358 |
+| Users | 1,582,202 |
+| Duplicate user and event day | 22,652 |
+| Row weighted churn | 0.716 |
+| User weighted churn | 0.680 |
+| Rows paid above list price | 76,470 |
+| Rows paid below list price | 223,097 |
+| Paid range | 1 to 2,001 |
+| Plan days range | 1 to 451 |
+| Rows with gender unknown | 990,092 |
+| Rows with city unknown | 290,209 |
+| Rows with age 0 or below | 999,771 |
+| Rows with age above 100 | 0 |
+| Event day range | 1 to 820 |
+| Users with more than one event | 152,208 |
+| Users whose label varies | 0 |
+| Users whose plan varies | 71,286 |
+| Maximum events per user | 8 |
+
+Four findings change how the table should be read.
+
+First, the label is user level but the rows are transactions. It never varies within a user, so a row level churn rate counts heavy users more than once. That is why both the row weighted 71.6 percent and the user weighted 68.0 percent are reported.
+
+Second, missingness is not random. Gender is unknown in 990,092 rows, and those rows churn at 64.8 percent against 80.5 percent for male and 79.8 percent for female rows. City is missing in 290,209 rows, which is the same count as the rows with no registration tenure. A segment defined by a missing field is not a customer segment.
+
+Third, age cannot be used. 999,771 rows have an age of 0 or below, and the median is 0. That is a missing value written as zero, not a newborn subscriber.
+
+Fourth, list price is not a clean reference. In the 1 to 10 day bucket the rows sum to 480,179 in list price but 17,924,953 in paid amount. A list price near 1 is what a zero log becomes after `exp`. Paid amount is the field to trust for revenue.
+
+## Method and definitions
+
+Plan length is grouped into five buckets: 1 to 10, 11 to 35, 36 to 100, 101 to 200, and 201 or more days. Tenure is grouped into six bands from 0 to 30 days up to 731 or more. Churn rate for a group is churned rows divided by rows. Renewal rate is one minus churn rate. The churn index in the workbook is a group churn rate divided by the overall row churn rate.
+
+The multivariate check is a logistic regression at user level, one row per user, using each user's last event plus whether they ever set the cancel flag. Features are auto-renew, plan days, tenure, previous churns, cancel flag, gender known and city known. Numeric features are standardized, so each odds ratio is per one standard deviation. The split is 70 percent train, 30 percent test, stratified, with a fixed seed. There are 1,107,541 training rows and 474,661 test rows.
+
+This model shows association after adjustment. It does not show cause, and it has no confidence intervals in this build.
+
+## Churn by segment
+
+<Figure src="/images/portfolio/kkbox-churn-renewal.png" alt="Grouped bar chart of churn rate by plan length bucket, split by auto-renew on and off." caption="Churn rate by plan length, split by auto-renew. The auto-renew difference is large in every bucket where both groups exist." width={1650} height={780} />
+
+| Segment | Rows | Users | Churn rate |
+| --- | --- | --- | --- |
+| Auto-renew off | 794,619 | 661,615 | 90.6% |
+| Auto-renew on | 991,739 | 942,504 | 56.5% |
+| Plan 1 to 10 days | 413,049 | 388,300 | 97.9% |
+| Plan 11 to 35 days | 1,260,129 | 1,136,328 | 62.1% |
+| Plan 36 to 100 days | 7,193 | 7,088 | 51.8% |
+| Plan 101 to 200 days | 53,562 | 51,202 | 84.0% |
+| Plan 201 or more days | 52,425 | 52,373 | 82.5% |
+| Cancel flag set | 13,653 | 13,622 | 78.9% |
+| Cancel flag not set | 1,772,705 | 1,573,836 | 71.6% |
+| Previous churns 0 | 1,581,380 | 1,581,380 | 67.9% |
+| Previous churns 1 or more | 204,978 | 204,978 | 100.0% |
+
+<Figure src="/images/portfolio/kkbox-churn-tenure.png" alt="Bar chart of churn rate by subscriber tenure band, with counts." caption="Churn rate by tenure at the event. The pattern is not monotonic: churn peaks in the 91 to 180 day band and is lowest in the first 30 days." width={1500} height={720} />
+
+Tenure is not a straight line. Churn is 60.4 percent in the first 30 days, rises to 83.9 percent at 31 to 90 days and 88.1 percent at 91 to 180 days, then falls to 76.8 percent at 366 to 730 days and 75.6 percent at 731 or more. A retention team would read the middle band as the highest risk period, but this table alone cannot say why.
+
+The cancel flag is a smaller signal than expected. Churn is 78.9 percent when it is set and 71.6 percent when it is not. It is not a clean proxy for a voluntary cancellation.
+
+## Revenue view
+
+| Plan bucket | Rows | Row share | Total paid | Paid share | Average paid | Discount rows |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1-10 days | 413,049 | 23.1% | 17,924,953 | 6.1% | 43.40 | 0.0% |
+| 11-35 days | 1,260,129 | 70.5% | 145,183,585 | 49.6% | 115.21 | 17.7% |
+| 36-100 days | 7,193 | 0.4% | 2,135,489 | 0.7% | 296.88 | 0.0% |
+| 101-200 days | 53,562 | 3.0% | 39,653,593 | 13.6% | 740.33 | 0.0% |
+| 201+ days | 52,425 | 2.9% | 87,518,634 | 29.9% | 1,669.41 | 0.0% |
+
+Total paid is 292,416,352 in source units, against a list total of 304,290,720. The difference, 11,874,368, is what the source records as less than list. Average paid per user is 184.82.
+
+The concentration is the business story. Monthly plans are 70.5 percent of rows and 49.6 percent of revenue. Long plans are 2.9 percent of rows and 29.9 percent of revenue. A retention programme that only looks at row counts would miss where a third of the money sits.
+
+The 201 or more day bucket is also the highest churn bucket among the long plans at 82.5 percent. High value and high churn can sit in the same group, which is exactly why the two views are kept apart.
+
+## Multivariate check
+
+| Feature, per one standard deviation | Odds ratio | Direction |
+| --- | --- | --- |
+| Previous churns | 11.989 | Higher churn |
+| Auto-renew | 0.336 | Lower churn |
+| City known | 0.542 | Lower churn |
+| Tenure days | 1.317 | Higher churn |
+| Plan days | 0.794 | Lower churn |
+| Gender known | 1.206 | Higher churn |
+| Cancel flag, ever set | 1.095 | Higher churn |
+
+The test AUC is 0.784, and 0.775 without the previous churn field. An AUC of 0.784 means the model ranks a churned user above a retained one about 78 percent of the time. That is useful discrimination, not a decision system.
+
+After adjustment, auto-renew still has the strongest protective association, at 0.336. The previous churn field is close to deterministic, at 11.989, which is why it is treated as a label artifact and why the model is also reported without it.
+
+City known has an odds ratio of 0.542, which is likely a missingness effect rather than a finding about cities. Gender known moves in the opposite direction at 1.206. Both fields say more about how complete a record is than about who the subscriber is.
+
+## What I would tell a retention team
+
+To retention or CRM: start with auto-renew. It is the largest and most consistent split in the table, and it is a setting, not a demographic. A campaign that moves a subscriber from off to on is a concrete action, though this data cannot prove it would reduce churn.
+
+To pricing: review the 1 to 10 day plans. They are 23.1 percent of rows, 6.1 percent of revenue and 97.9 percent churn. That combination suggests a short top-up or trial product, not a retention failure. Confirm what those plans are before treating them as churn.
+
+To product: the 91 to 180 day tenure band has the highest churn, at 88.1 percent. That is where a usage or engagement study would be most informative, because this table has no usage events.
+
+To the data team: collect payment status, cancellation reason, calendar dates and product activity. Without them, the next analysis can rank segments but cannot explain them.
+
+The decision this case supports is where to look first and what data to collect next. It does not support a price change, a churn intervention or a revenue forecast.
+
+## Deliverables
+
+- [Excel workbook](/downloads/kkbox-subscription-workbook.xlsx) with a README, a segment churn sheet using live rate and index formulas, a revenue sheet with share formulas, a relative period sheet, a data quality sheet and the model odds ratios.
+- [SQL queries](https://github.com/novanr511/portfolio-web/blob/main/public/sql/kkbox_subscription): data quality, user grain, churn by segment, revenue by plan and relative periods.
+- [Metrics JSON](https://github.com/novanr511/portfolio-web/blob/main/scripts/kkbox-subscription-metrics.json), the machine readable record of every figure used above.
+- [Build script](https://github.com/novanr511/portfolio-web/blob/main/scripts/build_kkbox_subscription_case.py), which downloads the mirror when needed, runs the SQL, fits the model and regenerates the workbook and figures.
+
+## What would change this answer
+
+The answer changes if payment status, cancellation reason or product usage became available, because churn could then be split into voluntary and involuntary, and engagement could be tested. It changes if calendar dates were present, because seasonality and cohort retention over real months would become possible. It changes if the churn label were documented event by event rather than repeated per user, because row level analysis would become valid. It also changes if a raw transaction table confirmed that the plan and price fields mean what they appear to mean after reversing the logs.
+
+## Limitations
+
+This is a preprocessed, anonymized table, not raw transaction data. Log transforms were reversed by `exp` and rounded, so small values carry rounding error. Event time is a relative day index, so no statement here is about a calendar month or a season. The churn label is constant per user and its exact cutoff is not documented in this file, so it is used as given and not reinterpreted. Previous churn is close to a perfect predictor and may be part of the label definition. Gender is unknown for more than half the rows, age is unusable and city missingness coincides with tenure missingness. The table has no payment status, no refunds, no cancellation reason and no product usage events. The logistic check reports associations without confidence intervals. The raw rows are not redistributed, so only aggregates can be verified from this site. No causal claim, no saved revenue and no forecast is made.
+
+## Sources
+
+- [WSDM KKBox churn prediction challenge](https://www.kaggle.com/c/kkbox-churn-prediction-challenge), Kaggle. This is the origin of the subscription data.
+- Public mirror used by the build: [pytorch-survival/kkbox](https://huggingface.co/datasets/pytorch-survival/kkbox), file `data/train-00000-of-00001-287f19195868c68a.parquet`, retrieved 2026-12-09.
+- SQL: `public/sql/kkbox_subscription/01_data_quality.sql`, `02_user_grain.sql`, `03_churn_by_segment.sql`, `04_revenue_by_plan.sql`, `05_relative_period.sql`.
+- Build script: `scripts/build_kkbox_subscription_case.py`.
+- Metrics: `scripts/kkbox-subscription-metrics.json`.

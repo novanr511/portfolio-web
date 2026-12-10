@@ -79,6 +79,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
     ...[
       "retail-store-inventory",
+      "subscription-churn-retention",
       "energy-access-brief",
       "consumer-price-brief",
       "extreme-poverty-brief",

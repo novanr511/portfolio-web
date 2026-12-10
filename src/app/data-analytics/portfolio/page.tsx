@@ -28,6 +28,12 @@ const cases = [
     tags: ["Excel", "Inventory", "Retail"],
   },
   {
+    href: "/data-analytics/portfolio/subscription-churn-retention",
+    title: "Subscription churn and retention",
+    summary: "Auto-renew, plan length and tenure read against churn, plus where revenue concentrates and what the label cannot support.",
+    tags: ["SQL", "Churn", "Subscription"],
+  },
+  {
     href: "/data-analytics/olist-delivery-risk",
     title: "Olist delivery risk",
     summary: "SQL case study over 99,441 orders: where late-delivery exposure concentrates and which states to review first.",
