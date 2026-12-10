@@ -816,6 +816,13 @@ export const CURATED_SLUGS = [
   "category-measurement",
   "tool-calling-reliability-under-retries",
   "context-window-budget-as-a-decision",
+  "evaluation-sets-that-drift",
+  "abstention-as-a-product-decision",
+  "inference-cost-per-decision-not-per-token",
+  "when-a-cache-hits-but-the-answer-is-stale",
+  "store-formats-examples",
+  "how-retailers-use-data-to-optimize-product-placement",
+  "sell-in-checklist",
 ] as const;
 
 export const CURATED_SLUG_SET: ReadonlySet<string> = new Set(CURATED_SLUGS);
