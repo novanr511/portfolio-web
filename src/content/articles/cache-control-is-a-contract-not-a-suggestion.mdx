@@ -2,7 +2,7 @@
 title: "Why Is Cache-Control a Contract, Not a Suggestion?"
 description: "RFC 9111 freshness, Age and Vary explained, then checked against what one site's llms-full.txt and robots.txt actually send."
 date: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-10
 tags:
   - Web Performance
   - Crawlability
@@ -130,6 +130,20 @@ Both are configuration outcomes, not protocol bugs.
 
 For the crawler side of that path, see [CDN Caching and Googlebot: Avoid Origin Overload](/articles/cdn-caching-and-googlebot-avoid-origin-overload).
 
+## Which directive fits which resource?
+
+A useful default is one header per resource class, then an explicit exception where it fails.
+
+| Resource | Baseline you can defend | Why | What to watch |
+| --- | --- | --- | --- |
+| Public HTML that changes | `public, max-age=0, s-maxage=60, stale-while-revalidate=300` | Browser revalidates; the CDN absorbs bursts | Without `s-maxage`, a shared cache may not store it |
+| Fingerprinted static asset | `public, max-age=31536000, immutable` | The URL changes when the bytes change | Never use `immutable` on an unhashed URL |
+| Private user page | `private, no-store` | Keeps it out of shared and browser storage | `private` alone still allows a browser cache |
+| Non-sensitive API JSON | `public, max-age=0, s-maxage=30` | Cheap burst absorption with quick refresh | Add `Vary` if the body depends on a request header |
+| Error page | `public, max-age=0` | Prevents a wrong page from sticking | Do not let a 5xx response inherit a long max-age |
+| Redirect | `no-store` for temporary, deliberate max-age for permanent | A stale redirect is hard to unwind | A 301 can be cached far longer than you expect |
+
+Two meanings are commonly mixed up. `no-cache` means revalidate before reuse, not "do not store". `no-store` means do not store at all. Browsers ignore `s-maxage`, while shared caches honour it, so a header can behave differently at each layer.
 ## What should you check on Monday?
 
 Read the headers the server actually sends, in RFC 9111 order, before changing configuration. Then decide explicitly whether stale serving is acceptable, verify that the CDN honours Vary, and watch Age rather than the word HIT. The worked example below is hypothetical, and none of its outcome figures were measured.
@@ -184,3 +198,5 @@ Check freshness and revalidation, not just whether a cache hit occurred.
 - M. Nottingham, 2010. [RFC 5861: HTTP Cache-Control Extensions for Stale Content](https://www.rfc-editor.org/rfc/rfc5861) — stale-while-revalidate and stale-if-error, their Informational status and their worked examples.
 - First-hand artifact, 22 November 2026. [llms-full.txt response headers](https://novandri.com/llms-full.txt) — public, max-age=0, s-maxage=86400, stale-while-revalidate=604800.
 - First-hand artifact, 22 November 2026. [robots.txt response headers](https://novandri.com/robots.txt) — public, max-age=0, must-revalidate.
+- MDN Web Docs, 2026. [Cache-Control header](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control): directive reference and browser behaviour.
+- Cloudflare, 2026. [What is Cache-Control?](https://www.cloudflare.com/learning/cdn/glossary/what-is-cache-control/): how caches at different layers read the same header.

@@ -2,7 +2,7 @@
 title: "What Problems Do a Service Mesh, Events, and Sagas Actually Solve?"
 description: "Service mesh, events and sagas manage the cost of independent deployment. This site runs no microservices; the trade-off is reasoned from specs and published practice."
 date: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-10
 tags:
   - Data Engineering
   - WordPress
@@ -125,6 +125,26 @@ These are business rules the shared database made implicit.
 
 The decision turns on whether the two capabilities are genuinely independent, not on which framework is in fashion.
 
+## How do you make a saga safe to run?
+
+A saga is a sequence of local transactions with compensations. The first decision is who coordinates it.
+
+| Question | Orchestration | Choreography |
+| --- | --- | --- |
+| Who owns the flow? | One coordinator service | Each service reacts to events |
+| Where do you look when it stalls? | One place | Across consumers and topics |
+| What is coupled? | The coordinator knows the steps | Services know the events |
+| Failure handling | Central retry and compensation | Per-consumer retry, harder to trace |
+| Fits when | Many steps, audit needs, unclear ownership | Few steps, high throughput, loose coupling |
+
+Whichever you choose, four properties make it safe:
+
+1. Every step is idempotent, because delivery is at least once.
+2. Every compensation is a business action, not a technical rollback. A refund is not the inverse of a charge.
+3. State is durable. A coordinator that loses its place cannot resume.
+4. Events are published from a transactional outbox, so the database commit and the message do not diverge.
+
+A saga preserves consistency eventually, not instantly. During the gap, a customer can see a half-applied order, so the interface needs a pending state that tells the truth.
 ## What does the pattern literature leave unresolved?
 
 Three limits are worth stating plainly. Events change the form of coupling rather than removing it; a saga compensation is a new action, not an undo; and a modular monolith remains a legitimate comparator. None of the patterns supplies the domain decision about which boundaries are real.
@@ -184,3 +204,6 @@ Before splitting services, name the need for independent deployment and compare 
 - Istio, [What is Istio?](https://istio.io/latest/docs/concepts/what-is-istio/) — Documentation of the traffic, security, and observability functions a service mesh centralises.
 - OASIS, [AMQP Core v1.0 overview](https://docs.oasis-open.org/amqp/core/v1.0/os/amqp-core-overview-v1.0-os.html) — The message-protocol standard referenced as one event-transport substrate.
 - Chris Richardson, [Saga pattern](https://microservices.io/patterns/data/saga.html) — The local-transaction-plus-compensation pattern used in the consistency discussion.
+- Chris Richardson, [Pattern: Transactional outbox](https://microservices.io/patterns/data/transactional-outbox.html): publishing an event in the same transaction as the state change.
+- Chris Richardson, [Pattern: Idempotent consumer](https://microservices.io/patterns/communication-style/idempotent-consumer.html): handling at-least-once delivery without double effects.
+- Temporal, 2026. [Mastering saga patterns for distributed transactions](https://temporal.io/blog/mastering-saga-patterns-for-distributed-transactions-in-microservices): orchestration in practice and the failure modes it centralises.

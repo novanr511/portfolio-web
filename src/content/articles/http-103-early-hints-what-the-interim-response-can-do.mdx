@@ -2,7 +2,7 @@
 title: "What Can HTTP 103 Early Hints Actually Do?"
 description: "HTTP 103 is a method defined in RFC 8297, not a measured speed gain. Test the edge and browser path before you claim an improvement."
 date: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-10
 tags:
   - Web Performance
   - Technical SEO
@@ -177,9 +177,30 @@ The lens is the same one used for [What Happens When a Crawler Requests a URL?](
 Capture the 103 at the client and verify the hinted request starts earlier and is reused before claiming a gain.
 </KeyPoint>
 
+## How do you verify a 103 in the wild?
+
+A 103 that the origin emits can disappear before the browser sees it. Check each hop.
+
+1. At the origin, `curl -v --http1.1 https://example.com/` prints each interim response as `< HTTP/1.1 103 Early Hints` followed by its `Link` headers.
+2. At the edge, repeat the same command against the public hostname. If the 103 is missing there but present at the origin, a CDN or proxy is stripping it.
+3. In the browser, the DevTools network panel shows the 103 as a separate entry from the final 200. If it is absent, the hint never arrived.
+4. For a quick external check, use a test tool such as [earlyhints.dev](https://earlyhints.dev/).
+
+Decision rule:
+
+| Situation | Does 103 help? |
+| --- | --- |
+| Slow origin, critical CSS or font needed immediately | Likely, if the edge passes it through |
+| Fast origin, small HTML | Unlikely, the hint arrives too late |
+| Assets discovered only after HTML parsing | No, the HTML is the dependency |
+| CDN strips interim responses | No, the origin change has no effect |
+| Cross-origin preload without the right CORS mode | No, the browser discards it |
+
+The last two rows are the ones that turn a plausible win into a measured zero.
 ## References & Further Reading
 
 - K. Oku, 2017. [RFC 8297: An HTTP Status Code for Indicating Hints](https://www.rfc-editor.org/rfc/rfc8297). Defines status 103, its interim role and the Experimental status of the specification.
 - M. Nottingham, 2017. [RFC 8288: Web Linking](https://www.rfc-editor.org/rfc/rfc8288). The `Link` header syntax and relation-type registry procedure used by early hints.
 - MDN Web Docs, [103 Early Hints](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/103). Browser-oriented overview, including the first-response rule and the HTTP/2 caveat.
 - Chrome for Developers and web.dev, [Early Hints](https://developer.chrome.com/blog/early-hints). Implementation guidance, versioned-asset failure mode, DevTools inspection and current limitations.
+- earlyhints.dev, [Early Hints test tool](https://earlyhints.dev/): an external check for whether a URL returns a 103.
