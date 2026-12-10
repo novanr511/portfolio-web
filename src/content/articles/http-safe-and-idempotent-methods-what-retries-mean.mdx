@@ -2,7 +2,7 @@
 title: "Is It Safe to Retry a Timed-Out Request?"
 description: "Safe and idempotent are different HTTP properties. Which methods have them, what a timeout leaves unknown, and what a retry can legitimately assume."
 date: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-10
 tags:
   - Technical SEO
   - Crawlability
@@ -163,6 +163,31 @@ A `429` can be returned to a GET as readily as to a POST.
 
 For diagnosis based on response outcomes rather than method semantics, see [HTTP Status Codes for SEO](/articles/http-status-codes-for-seo-diagnose-200-redirects-404-5xx) and [HTTP 429 Too Many Requests](/articles/http-429-too-many-requests-how-to-debug-and-retry).
 
+## Which methods and status codes can you retry?
+
+The method tells you whether a repeat is harmless to the server's state. The status code tells you whether the failure is worth repeating.
+
+| Method | Safe | Idempotent | Retry after a timeout? |
+| --- | --- | --- | --- |
+| GET | Yes | Yes | Yes |
+| HEAD | Yes | Yes | Yes |
+| OPTIONS | Yes | Yes | Yes |
+| TRACE | Yes | Yes | No, do not replay it |
+| PUT | No | Yes | Yes |
+| DELETE | No | Yes | Yes |
+| POST | No | No | Only with an idempotency key |
+| PATCH | No | No | Only with a version check or idempotency key |
+
+| Response | Retry? | Why |
+| --- | --- | --- |
+| 429, 503 | Yes, honour Retry-After | The server is asking you to slow down |
+| 502, 504 | Yes, if the method is idempotent | The request may not have reached the application |
+| 500 | Only with an idempotency key | The effect may already have happened |
+| 408 | Yes | The server timed out waiting |
+| 400, 401, 403, 404, 422 | No | Repeating the same request will fail the same way |
+| 409 | Resolve the conflict first | A blind retry can overwrite the other write |
+
+Use exponential backoff with jitter, for example delay = min(cap, base × 2^attempt) × random(0, 1). A fixed delay synchronizes every client into the same retry wave.
 ## Is the method taxonomy the whole retry rulebook?
 
 No. Safe and idempotent describe requested intent, not server behaviour: logging and accounting still happen. The guarantee that makes a retry safe can live in an application contract outside HTTP, so the taxonomy is a vocabulary rather than a complete retry rule.
@@ -194,3 +219,4 @@ Define a retry contract for the endpoint before relying on the method alone.
 - R. Fielding, M. Nottingham and J. Reschke, editors, 2022. [RFC 9110 Section 15.4.9: 308 Permanent Redirect](https://www.rfc-editor.org/rfc/rfc9110#section-15.4.9). Method-preserving redirect used in the observed pair.
 - M. Nottingham and R. Fielding, 2012. [RFC 6585 Section 4: 429 Too Many Requests](https://www.rfc-editor.org/rfc/rfc6585#section-4). A response that cuts across the safe and idempotent distinction.
 - Google. [Standard methods | API Design Guide](https://cloud.google.com/apis/design/standard_methods). How resource-oriented APIs define method behaviour; not a substitute for a service's own idempotency contract.
+- IETF HTTPAPI working group. [The Idempotency-Key HTTP Header Field](https://datatracker.ietf.org/doc/html/draft-ietf-httpapi-idempotency-key-header): an interoperable key so a retried POST can be recognised as the same request.
