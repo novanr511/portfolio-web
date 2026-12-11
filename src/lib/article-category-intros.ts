@@ -94,7 +94,68 @@ export const categoryIntros: Record<string, string> = {
     "Catalogue, checkout and the economics of selling online.",
   Management:
     "Deciding through other people: hiring, feedback, and the systems that outlast one manager.",
+  Verified:
+    "Claims that survived a check: what was verified, against which source, and what the check could not cover.",
+  "Inventory Management":
+    "Stock as service, cash and risk: how much to hold, where, and what a reorder rule can actually decide.",
+  "Sell-in":
+    "Channel demand from the order side: what a shipment to a retailer proves, and what it hides until sell-out data arrives.",
+  "Data Analytics":
+    "From a dataset to a decision: definitions, baselines, and the limits of a result.",
+  Quality:
+    "Checks that decide whether a result can be trusted: data quality, code review, earnings quality and regression checks, and what a passing check cannot prove.",
+  Software:
+    "Building and buying software: licences, build-or-buy decisions, technical debt, code review and the economics of AI-assisted development.",
+  SRE:
+    "Site reliability engineering (SRE): service-level objectives, error budgets, observability, postmortems and on-call, stated against published practice.",
+  Communication:
+    "Making a decision legible to other people: decision memos, executive briefings, technical writing and crisis messages prepared before they are needed.",
+  Influencers:
+    "Audience building without vanity metrics: personal branding you can prove, social distribution, newsletters, community and podcasts, judged by reachable people.",
 };
+
+/**
+ * Editorial titles for category pages. A category without an entry gets a
+ * plain but specific fallback, never the bare "<name> articles".
+ */
+export const categoryTitles: Record<string, string> = {
+  Evaluation: "Evaluation: judging a result before acting",
+  "Data Engineering": "Data Engineering: pipelines and data quality",
+  "Machine Learning": "Machine Learning: models and production gaps",
+  "Technical SEO": "Technical SEO: crawling, rendering, indexing",
+  Career: "Career: switching roles and industries",
+  Crawlability: "Crawlability: robots, budgets and redirects",
+  "Web Performance": "Web Performance: what Core Web Vitals decide",
+  RAG: "RAG: retrieval, ranking and grounding",
+  "AI Search": "AI Search: how answer engines cite sources",
+  "Structured Data": "Structured Data: schema that actually parses",
+  WordPress: "WordPress: themes, plugins and operations",
+  Retail: "Retail: assortment, inventory and shelf economics",
+  Operations: "Operations: process, capacity, coordination",
+  Strategy: "Strategy: positioning, trade-offs, advantage",
+  Industry: "Industry: sector patterns and economics",
+  Technology: "Technology: how the systems behind the web work",
+  Marketing: "Marketing: positioning, channels, measurement",
+  Measurement: "Measurement: metrics, denominators, attribution",
+  Business: "Business: strategy, economics and models",
+  "Inventory Management": "Inventory: stock, cash and service level",
+  "Sell-in": "Sell-in vs sell-out: channel demand",
+  Verified: "Verified: claims checked against a source",
+  Engineering: "Engineering: design, reliability, trade-offs",
+  Merchandising: "Merchandising: what gets shown and why",
+  "Data Analytics": "Data Analytics: from data to a decision",
+  "E-commerce": "E-commerce: catalogue, checkout, economics",
+  Finance: "Finance: statements, ratios and risk",
+  Quality: "Quality: checks that decide what can be trusted",
+  Software: "Software: build, buy, licences and technical debt",
+  SRE: "SRE: reliability, error budgets and observability",
+  Communication: "Communication: memos, briefings and technical writing",
+  Influencers: "Influencers: audience building you can prove",
+};
+
+export function categoryTitle(category: string): string {
+  return categoryTitles[category] ?? `${category}: articles and data notes`;
+}
 
 /** A description that names the category's neighbours when no entry exists. */
 export function fallbackCategoryIntro(category: string, topics: string[]): string {

@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { ArticleCard } from "@/components/article-card";
 import { Reveal } from "@/components/reveal";
 import { categorySlug, getArticleCategories, getSortedArticles } from "@/lib/articles";
-import { categoryIntros, fallbackCategoryIntro } from "@/lib/article-category-intros";
+import { categoryIntros, categoryTitle, fallbackCategoryIntro } from "@/lib/article-category-intros";
 
 type Article = Awaited<ReturnType<typeof getSortedArticles>>[number];
 type Props = { params: Promise<{ category: string }> };
@@ -16,6 +16,10 @@ type Props = { params: Promise<{ category: string }> };
  * (`/articles/[slug]`, `/keystatic/[[...params]]`) opt out the same way.
  */
 export const instant = false;
+
+// Note: dynamicParams is incompatible with cacheComponents, and
+// notFound() in this route still serves a soft-200 shell, so unknown slugs
+// redirect permanently to the articles hub instead of rendering empty.
 
 const DESCRIPTION_LIMIT = 158;
 
@@ -57,15 +61,16 @@ async function getCategory(slug: string) {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { category: slug } = await params;
   const category = await getCategory(slug);
-  if (!category) return { title: "Category not found" };
+  if (!category) permanentRedirect("/articles");
   const articles = (await getSortedArticles()).filter((article) => article.tags.includes(category));
   const description = truncate(categoryIntro(category, articles));
+  const title = categoryTitle(category);
   return {
-    title: `${category} articles`,
+    title: { absolute: `${title} | Novandri` },
     description,
     alternates: { canonical: `/articles/category/${slug}` },
     openGraph: {
-      title: `${category} articles`,
+      title,
       description,
       url: `/articles/category/${slug}`,
     },
@@ -75,11 +80,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ArticleCategoryPage({ params }: Props) {
   const { category: slug } = await params;
   const category = await getCategory(slug);
-  if (!category) notFound();
+  if (!category) permanentRedirect("/articles");
 
   const articles = (await getSortedArticles()).filter((article) =>
     article.tags.includes(category)
   );
+  if (articles.length === 0) notFound();
+
   const topics = relatedTopics(category, articles);
 
   return (
