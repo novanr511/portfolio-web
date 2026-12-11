@@ -823,6 +823,7 @@ export const CURATED_SLUGS = [
   "store-formats-examples",
   "how-retailers-use-data-to-optimize-product-placement",
   "sell-in-checklist",
+  "the-difference-between-sell-in-and-sell-out-in-retail",
 ] as const;
 
 export const CURATED_SLUG_SET: ReadonlySet<string> = new Set(CURATED_SLUGS);
