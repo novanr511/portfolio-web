@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound, permanentRedirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { ArticleCard } from "@/components/article-card";
 import { Reveal } from "@/components/reveal";
 import { categorySlug, getArticleCategories, getSortedArticles } from "@/lib/articles";
@@ -17,9 +17,8 @@ type Props = { params: Promise<{ category: string }> };
  */
 export const instant = false;
 
-// Note: dynamicParams is incompatible with cacheComponents, and
-// notFound() in this route still serves a soft-200 shell, so unknown slugs
-// redirect permanently to the articles hub instead of rendering empty.
+// Unknown slugs (typos, retired categories) fall through to the not-found
+// page. Only slugs generated from real article tags are valid categories.
 
 const DESCRIPTION_LIMIT = 158;
 
@@ -61,7 +60,7 @@ async function getCategory(slug: string) {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { category: slug } = await params;
   const category = await getCategory(slug);
-  if (!category) permanentRedirect("/articles");
+  if (!category) notFound();
   const articles = (await getSortedArticles()).filter((article) => article.tags.includes(category));
   const description = truncate(categoryIntro(category, articles));
   const title = categoryTitle(category);
@@ -80,7 +79,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ArticleCategoryPage({ params }: Props) {
   const { category: slug } = await params;
   const category = await getCategory(slug);
-  if (!category) permanentRedirect("/articles");
+  if (!category) notFound();
 
   const articles = (await getSortedArticles()).filter((article) =>
     article.tags.includes(category)

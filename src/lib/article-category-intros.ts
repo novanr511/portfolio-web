@@ -7,49 +7,49 @@
  */
 export const categoryIntros: Record<string, string> = {
   Evaluation:
-    "How to judge a result before you act on it: baselines, holdouts, metrics, and the difference between a check that passes and a claim that holds.",
+    "A result only earns the next action when the baseline, the metric and the holdout are stated. Evaluation pieces show that check, and its limits.",
   "Data Engineering":
-    "Pipelines, schemas and data quality, and the choices that decide whether a number can be reproduced from its source.",
+    "Pipelines break quietly. These pieces cover schemas, release dating and reruns, so a number can be traced back to the source that produced it.",
   "Machine Learning":
-    "Models, training and the gap between an offline score and a decision made in production.",
+    "An offline score is a promise, not a result. Writing here follows models into production, where timing, leakage and drift decide what survives.",
   "Technical SEO":
-    "How search engines fetch, render and index a page, and what can be verified from the request path before editing anything.",
+    "Start where the crawler starts: the request, the response, the render. Technical SEO pieces verify each step before changing a line of code.",
   Career:
-    "Moving between roles and industries, showing depth and breadth, and treating a job search as an evidence problem rather than a title problem.",
+    "Changing roles is an evidence problem. Pieces here cover reviews, portfolio proof and industry switches, with the unmeasured parts named plainly.",
   Crawlability:
-    "Robots rules, crawl budgets, redirects and canonical signals: what a crawler can actually see, and what it does with it.",
+    "Robots rules, budgets, redirects and canonicals only matter if a crawler can see them. Crawlability writing tests that path end to end.",
   RAG:
-    "Retrieval-augmented generation: chunking, ranking, grounding, and how to evaluate what a model was given as well as what it answered.",
+    "Retrieval decides what the model can honestly say. RAG pieces cover chunking, ranking and grounding, and how to grade the answer against its sources.",
   "Web Performance":
-    "Core Web Vitals, what field data decides, and where lab data can only diagnose.",
+    "Lab scores diagnose, field data decides. Pieces on Core Web Vitals separate the layer that is slow from the layer that merely looks slow.",
   "AI Search":
-    "How answer engines cite, summarise and mention sources, and which claims a citation can and cannot support.",
+    "Answer engines cite selectively and summarise confidently. AI Search pieces track what gets cited, what gets mentioned, and what neither proves.",
   Method:
     "Research and analysis choices: definitions, assumptions, comparators, and the limits of a result.",
   Marketing:
-    "Positioning, channels and the measurement that tells you whether a campaign changed a decision or only generated activity.",
+    "Activity is easy to count and hard to value. Marketing pieces ask whether a campaign changed a decision, a price, or only a dashboard.",
   Retail:
-    "Assortment, inventory, pricing and the unit economics behind shelf decisions.",
+    "Shelf space is a budget. Retail pieces work through assortment, inventory and pricing, with the unit economics stated per decision.",
   Operations:
-    "Processes, capacity, handoffs, and the real cost of coordinating work.",
+    "Work slows down at handoffs. Operations pieces look at capacity, coordination and the real cost of keeping a process moving.",
   AI:
     "What AI systems can and cannot do, and where a human decision still belongs.",
   Finance:
-    "Reading statements, ratios, valuation and risk without treating a number as a verdict.",
+    "A headline profit is a claim, not a verdict. Finance pieces reconcile statements to cash, ratios and risk, with dates and definitions visible.",
   "Structured Data":
-    "Schema markup, JSON-LD, and what search and answer systems can actually parse.",
+    "Schema only helps when it parses. Structured data pieces check JSON-LD against what search and answer systems can actually use.",
   Measurement:
-    "Metrics, denominators and attribution: what a number records and what it leaves out.",
+    "Most metric arguments are denominator arguments. Measurement pieces fix the population, the period and the attribution rule before the number.",
   Business:
-    "Strategy, economics and the choices that decide whether a business model holds.",
+    "A business model is a set of assumptions with money attached. Business pieces stress-test those assumptions against the economics they claim.",
   Strategy:
-    "Positioning, trade-offs, and the difference between operational improvement and durable advantage.",
+    "Operational gains fade. Strategy pieces separate a defensible position from a local improvement, and name the alternative refused.",
   Technology:
-    "How the systems behind the web work, from hardware and protocols to the software that uses them.",
+    "Under every page sits hardware, protocols and software doing quiet work. Technology pieces explain that layer without the hype.",
   Engineering:
-    "Design, reliability and the trade-offs in building software that has to operate.",
+    "Systems have to keep operating after launch day. Engineering pieces cover design choices, reliability and their trade-offs in practice.",
   Industry:
-    "Sector patterns and where an industry's economics actually bite.",
+    "Every sector hides its margin somewhere different. Industry pieces find where the economics of a sector actually bite.",
   Governance:
     "Rules, accountability and the evidence behind decisions made at scale.",
   Security:
@@ -79,7 +79,7 @@ export const categoryIntros: Record<string, string> = {
   Inventory:
     "Stock as service, cash and a bet on future value, balanced per item rather than in total.",
   Merchandising:
-    "What gets shown, in what order, and why a catalogue decision is a customer decision.",
+    "What gets shown first gets bought first. Merchandising pieces examine catalogue order, defaults and why a display choice is a sales choice.",
   Content:
     "Writing that answers a real question, keeps its evidence attached, and survives being cut into a snippet.",
   SEO:
@@ -89,29 +89,29 @@ export const categoryIntros: Record<string, string> = {
   Explanation:
     "Making a mechanism legible without hiding the uncertainty behind it.",
   WordPress:
-    "Themes, plugins and the operational choices of running a site on WordPress.",
+    "Themes and plugins are operational choices with costs. WordPress pieces cover running the site, from permalinks to the response it returns.",
   "E-commerce":
-    "Catalogue, checkout and the economics of selling online.",
+    "Catalogue, checkout and fulfilment each remove or add friction. E-commerce pieces follow that money path from listing to delivery.",
   Management:
     "Deciding through other people: hiring, feedback, and the systems that outlast one manager.",
   Verified:
-    "Claims that survived a check: what was verified, against which source, and what the check could not cover.",
+    "Some claims survive checking. Verified pieces show what was checked, against which source, and the part the check could not cover.",
   "Inventory Management":
-    "Stock as service, cash and risk: how much to hold, where, and what a reorder rule can actually decide.",
+    "Stock is service bought with cash. Inventory pieces cover how much to hold, where to hold it, and what a reorder rule can actually decide.",
   "Sell-in":
-    "Channel demand from the order side: what a shipment to a retailer proves, and what it hides until sell-out data arrives.",
+    "A shipment proves a retailer ordered, not that customers bought. Sell-in pieces draw that line, and what sell-out data adds to it.",
   "Data Analytics":
-    "From a dataset to a decision: definitions, baselines, and the limits of a result.",
+    "A dataset becomes useful only when its limits travel with it. Data analytics pieces carry definitions, baselines and caveats to the decision.",
   Quality:
-    "Checks that decide whether a result can be trusted: data quality, code review, earnings quality and regression checks, and what a passing check cannot prove.",
+    "A passing check proves consistency, not correctness. Quality pieces cover data quality, code review and earnings quality, and what each check misses.",
   Software:
-    "Building and buying software: licences, build-or-buy decisions, technical debt, code review and the economics of AI-assisted development.",
+    "Every build-or-buy choice commits money and attention for years. Software pieces cover licences, technical debt and AI-assisted development.",
   SRE:
-    "Site reliability engineering (SRE): service-level objectives, error budgets, observability, postmortems and on-call, stated against published practice.",
+    "Reliability is a budget you spend deliberately. SRE pieces cover service-level objectives, error budgets, observability and postmortems.",
   Communication:
-    "Making a decision legible to other people: decision memos, executive briefings, technical writing and crisis messages prepared before they are needed.",
+    "A briefing succeeds when the decision is recorded, not when the room nods. Communication pieces cover memos, updates and crisis templates.",
   Influencers:
-    "Audience building without vanity metrics: personal branding you can prove, social distribution, newsletters, community and podcasts, judged by reachable people.",
+    "Reach you cannot verify is a vanity metric. Influencers pieces cover provable personal branding, newsletters, community and distribution.",
 };
 
 /**
@@ -119,38 +119,38 @@ export const categoryIntros: Record<string, string> = {
  * plain but specific fallback, never the bare "<name> articles".
  */
 export const categoryTitles: Record<string, string> = {
-  Evaluation: "Evaluation: judging a result before acting",
-  "Data Engineering": "Data Engineering: pipelines and data quality",
-  "Machine Learning": "Machine Learning: models and production gaps",
-  "Technical SEO": "Technical SEO: crawling, rendering, indexing",
-  Career: "Career: switching roles and industries",
-  Crawlability: "Crawlability: robots, budgets and redirects",
-  "Web Performance": "Web Performance: what Core Web Vitals decide",
-  RAG: "RAG: retrieval, ranking and grounding",
-  "AI Search": "AI Search: how answer engines cite sources",
-  "Structured Data": "Structured Data: schema that actually parses",
-  WordPress: "WordPress: themes, plugins and operations",
-  Retail: "Retail: assortment, inventory and shelf economics",
-  Operations: "Operations: process, capacity, coordination",
-  Strategy: "Strategy: positioning, trade-offs, advantage",
-  Industry: "Industry: sector patterns and economics",
-  Technology: "Technology: how the systems behind the web work",
-  Marketing: "Marketing: positioning, channels, measurement",
-  Measurement: "Measurement: metrics, denominators, attribution",
-  Business: "Business: strategy, economics and models",
-  "Inventory Management": "Inventory: stock, cash and service level",
-  "Sell-in": "Sell-in vs sell-out: channel demand",
-  Verified: "Verified: claims checked against a source",
-  Engineering: "Engineering: design, reliability, trade-offs",
-  Merchandising: "Merchandising: what gets shown and why",
-  "Data Analytics": "Data Analytics: from data to a decision",
-  "E-commerce": "E-commerce: catalogue, checkout, economics",
-  Finance: "Finance: statements, ratios and risk",
-  Quality: "Quality: checks that decide what can be trusted",
-  Software: "Software: build, buy, licences and technical debt",
-  SRE: "SRE: reliability, error budgets and observability",
-  Communication: "Communication: memos, briefings and technical writing",
-  Influencers: "Influencers: audience building you can prove",
+  Evaluation: "Before you act, evaluate the result",
+  "Data Engineering": "Data engineering that survives a rerun",
+  "Machine Learning": "Machine learning, from offline score to production",
+  "Technical SEO": "Technical SEO, verified from the request up",
+  Career: "Career moves as an evidence problem",
+  Crawlability: "Crawlability: what crawlers can actually see",
+  "Web Performance": "Web performance and the vitals that decide",
+  RAG: "RAG with receipts: retrieval you can audit",
+  "AI Search": "How AI search chooses what to cite",
+  "Structured Data": "Structured data a parser can actually read",
+  WordPress: "Running WordPress without the folklore",
+  Retail: "Retail, decided shelf by shelf",
+  Operations: "The coordination cost hiding in operations",
+  Strategy: "Strategy is the trade-off you can defend",
+  Industry: "Where an industry actually makes its margin",
+  Technology: "The technology underneath the web",
+  Marketing: "Marketing that changes a decision, not a dashboard",
+  Measurement: "Measurement starts with the denominator",
+  Business: "Business models, tested against their assumptions",
+  "Inventory Management": "Inventory: how much stock, and why there",
+  "Sell-in": "Sell-in proves shipments, sell-out proves demand",
+  Verified: "Verified, with the limits of the check attached",
+  Engineering: "Engineering for systems that must keep running",
+  Merchandising: "Merchandising: what gets found first sells first",
+  "Data Analytics": "Data analytics, from dataset to decision",
+  "E-commerce": "E-commerce beyond the checkout button",
+  Finance: "Finance, reconciled to cash before conclusions",
+  Quality: "Quality checks that decide what you can trust",
+  Software: "Software: build it, buy it, or license it",
+  SRE: "SRE: budgeting for failure on purpose",
+  Communication: "Communication that leaves a decision behind",
+  Influencers: "An audience you can prove, not a follower count",
 };
 
 export function categoryTitle(category: string): string {
