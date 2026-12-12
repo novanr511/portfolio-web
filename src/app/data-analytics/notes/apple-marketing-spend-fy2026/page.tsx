@@ -104,7 +104,7 @@ const jsonLd = {
         },
         publisher: { "@type": "Person", name: site.author.penName },
         mainEntityOfPage: `${site.url}/data-analytics/notes/apple-marketing-spend-fy2026`,
-        image: `${site.url}/images/data-notes/apple-marketing-spend-fy2026-1.png`,
+        image: `${site.url}/images/data-notes/apple-marketing-spend-fy2026-1.webp`,
       },
       {
         "@type": "BreadcrumbList",
