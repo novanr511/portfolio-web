@@ -824,6 +824,13 @@ export const CURATED_SLUGS = [
   "how-retailers-use-data-to-optimize-product-placement",
   "sell-in-checklist",
   "the-difference-between-sell-in-and-sell-out-in-retail",
+  "e-commerce-vs-brick-and-mortar-the-economics-of-retail-channels",
+  "shrinkage-metrics-that-matter",
+  "omnichannel-retail-selling-wherever-customers-are",
+  "retail-media-networks",
+  "how-to-get-inventory-accuracy-right",
+  "inventory-financing-for-beginners",
+  "fashion-retail-for-beginners",
 ] as const;
 
 export const CURATED_SLUG_SET: ReadonlySet<string> = new Set(CURATED_SLUGS);
