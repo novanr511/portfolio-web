@@ -273,7 +273,7 @@ export const analyticsWork: AnalyticsWork[] = [
   },
   {
     slug: "google-trends-by-region-index-explained",
-    name: "Google Trends by Region, Explained: Why Singapore Is 100 and the US Is 41",
+    name: "Singapore 100, US 41: What Google Trends Country Scores Really Mean",
     kind: "Data note",
     domain: "Technology",
     summary:
