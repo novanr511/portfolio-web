@@ -17,7 +17,7 @@ import path from "node:path";
 
 const root = process.cwd();
 const notes = readdirSync(path.join(root, "docs"))
-  .filter((name) => /^data-note-batch-.*\.json$/.test(name))
+  .filter((name) => /^(data-note-batch-.*\.json|data-stories-wave2-input\.json)$/.test(name))
   .flatMap((name) => JSON.parse(readFileSync(path.join(root, "docs", name), "utf8")).articles ?? []);
 const bySlug = new Map(notes.map((note) => [note.slug, note]));
 const generated = JSON.parse(readFileSync(path.join(root, "src/lib/data-stories.generated.json"), "utf8")).stories;

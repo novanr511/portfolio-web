@@ -12,16 +12,24 @@
  *
  * Run: node scripts/build-data-stories.mjs
  */
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const root = process.cwd();
 const docsDir = path.join(root, "docs");
 
-const manifests = readdirSync(docsDir)
+const batchManifests = readdirSync(docsDir)
   .filter((name) => /^data-note-batch-.*\.json$/.test(name))
   .sort()
   .flatMap((name) => JSON.parse(readFileSync(path.join(docsDir, name), "utf8")).articles ?? []);
+// Wave-2 story inputs (docs/data-stories-wave2-input.json) feed the story
+// generator only; they are not note pages, so they live outside the
+// data-note-batch glob the notes pages read.
+const wave2Path = path.join(docsDir, "data-stories-wave2-input.json");
+const wave2Manifests = existsSync(wave2Path)
+  ? JSON.parse(readFileSync(wave2Path, "utf8")).articles ?? []
+  : [];
+const manifests = [...batchManifests, ...wave2Manifests];
 
 function familyOf(entry) {
   const metric = entry.metric ?? "";
@@ -48,6 +56,17 @@ function familyOf(entry) {
   if (/^Energy use per capita$/.test(metric)) return "energy-pc";
   if (/^Labor force participation$/.test(metric)) return "labour";
   if (/^Electricity access$/.test(metric)) return "elec-access";
+  if (/^Gini index/.test(metric)) return "gini";
+  if (/^Internet users/.test(metric)) return "internet";
+  if (/^CO2 emissions per capita/.test(metric)) return "co2";
+  if (/^Electricity access, rural/.test(metric)) return "elec-access-rural";
+  if (/^Electricity access, urban/.test(metric)) return "elec-access-urban";
+  if (/^Prevalence of undernourishment/.test(metric)) return "undernourishment";
+  if (/^Personal remittances received/.test(metric)) return "remittances";
+  if (/^Forest area/.test(metric)) return "forest";
+  if (/^Learning-adjusted years/.test(metric)) return "lays";
+  if (/^Secondary school enrolment/.test(metric)) return "enrol-sec";
+  if (/^Renewable electricity share \(Ember\)/.test(metric)) return "ember-renewable";
   return null;
 }
 
@@ -267,7 +286,25 @@ const STORY_DEFS = [
   { slug: "electricity-access-and-gdp-per-capita", family: "elec-access", pairFamily: "gdp-pc", sort: "latest" },
   { slug: "maternal-mortality-and-fertility", family: "maternal", pairFamily: "fertility", sort: "latest" },
   { slug: "business-density-and-population", family: "business", pairFamily: "population", sort: "latest" },
-  { slug: "energy-use-and-life-expectancy", family: "energy-pc", pairFamily: "life-exp", sort: "latest" }
+  { slug: "energy-use-and-life-expectancy", family: "energy-pc", pairFamily: "life-exp", sort: "latest" },
+  { slug: "gini-the-latest-picture", family: "gini", sort: "latest" },
+  { slug: "gini-who-moved-fastest", family: "gini", sort: "movers" },
+  { slug: "gini-and-gdp-per-capita", family: "gini", pairFamily: "gdp-pc", sort: "latest" },
+  { slug: "internet-users-the-latest-picture", family: "internet", sort: "latest" },
+  { slug: "internet-users-who-moved-fastest", family: "internet", sort: "movers" },
+  { slug: "internet-users-where-it-stalled", family: "internet", sort: "drop-from-peak" },
+  { slug: "co2-emissions-the-latest-picture", family: "co2", sort: "latest" },
+  { slug: "co2-and-gdp-per-capita", family: "co2", pairFamily: "gdp-pc", sort: "latest" },
+  { slug: "electricity-access-rural-vs-urban", family: "elec-access-rural", pairFamily: "elec-access-urban", sort: "latest" },
+  { slug: "undernourishment-the-latest-picture", family: "undernourishment", sort: "latest" },
+  { slug: "undernourishment-where-it-rose", family: "undernourishment", sort: "movers" },
+  { slug: "remittances-the-latest-picture", family: "remittances", sort: "latest" },
+  { slug: "remittances-who-moved-fastest", family: "remittances", sort: "movers" },
+  { slug: "forest-area-the-latest-picture", family: "forest", sort: "latest" },
+  { slug: "forest-area-where-it-fell", family: "forest", sort: "drop-from-peak" },
+  { slug: "learning-adjusted-years-the-latest-picture", family: "lays", sort: "latest" },
+  { slug: "learning-adjusted-years-and-gdp-per-capita", family: "lays", pairFamily: "gdp-pc", sort: "latest" },
+  { slug: "electricity-mix-where-power-comes-from", family: "ember-renewable", sort: "latest" }
 ];
 
 const stories = Object.fromEntries(STORY_DEFS.map((definition) => [definition.slug, buildStory(definition)]));

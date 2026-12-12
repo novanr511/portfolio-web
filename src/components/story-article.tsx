@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { AutoTableOfContents } from "@/components/auto-table-of-contents";
+import { Figure } from "@/components/figure";
 import { site } from "@/lib/site";
 import type { Story } from "@/lib/data-stories";
 
@@ -20,7 +21,10 @@ const PAIR_LABELS: Record<string, string> = {
   maternal: "Maternal mortality ratio",
   beds: "Hospital beds",
   urban: "Urban population share",
-  "power-pc": "Electric power consumption per capita"
+  "power-pc": "Electric power consumption per capita",
+  gini: "Gini index",
+  co2: "CO2 emissions per capita",
+  "elec-access-urban": "Electricity access, urban"
 };
 
 const pairLabel = (family: string | undefined) =>
@@ -146,6 +150,9 @@ export function StoryArticle({ story }: { story: Story }) {
             {highest.region}, with a median of {fmt(data.summary.latestMedian)}. Values are in {data.unitLabel}.
           </p>
 
+          {story.figure && (
+            <Figure src={story.figure.src} alt={story.figure.alt} caption={story.figure.caption} width={story.figure.width} height={story.figure.height} />
+          )}
           <table>
             <caption>
               {story.tableCaption}

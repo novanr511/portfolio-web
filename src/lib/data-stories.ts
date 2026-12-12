@@ -57,6 +57,7 @@ export type StoryNarrative = {
   definitions: { term: string; meaning: string }[];
   cannotAnswer: string[];
   wouldChange: string[];
+  figure?: { src: string; alt: string; caption: string; width?: number; height?: number };
 };
 
 const generatedStories = generated.stories as unknown as Record<string, GeneratedStory>;
@@ -6004,6 +6005,1098 @@ export const storyNarratives: StoryNarrative[] = [
       "Energy split by fuel and by end use.",
       "Age-specific mortality alongside energy use.",
       "A longer window than 2017 to 2024."
+    ]
+  },
+  {
+    slug: "electricity-mix-where-power-comes-from",
+    eyebrow: "Electricity mix · 8 countries",
+    title: "Where Does a Country's Electricity Come From?",
+    description:
+      "Generation by source in eight economies, latest Ember year each. Austria runs mostly on hydro, Germany's renewable share is built on wind and solar, and Poland and India still lean on coal.",
+    h1: "Where does a country's electricity actually come from?",
+    shortAnswer:
+      "Austria's renewable share is 83.597 percent in 2025, the highest in this set. Germany reaches 59.092 percent in 2025 with a wind- and solar-heavy mix, while Poland's renewable share is 31.508 percent in 2025 because coal still anchors its generation. The same renewable percentage can describe three different power systems.",
+    tableCaption:
+      "Renewable share of electricity generation, derived from Ember generation by source. Each row shows its own first and latest year.",
+    sortLabel: "Sorted by latest renewable share, highest first.",
+    figure: { src: "/images/data-stories/electricity-mix-where-power-comes-from.svg", alt: "Donut charts of electricity generation mix for eight countries in their latest Ember year. Renewable shares: Austria 83.6 percent, Germany 59.1, China 37.0, Poland 31.5, France 26.1, United States 25.6, India 24.1, Indonesia 18.1.", caption: "Generation mix by source in each country's latest Ember year. Centre labels show the renewable share (hydro, wind, solar, bioenergy, other renewables). Source: Ember via Our World in Data, retrieved December 2026.", width: 1600, height: 1080 },
+    sections: [
+      {
+        heading: "The same renewable share, different systems",
+        paragraphs: [
+          "Austria's renewable share of 83.597 percent in 2025 is the highest in this set, and hydroelectric generation is its largest single source in the Ember data. Germany reaches 59.092 percent in 2025 through a different route, with wind and solar carrying most of the renewable output. France, at 26.064 percent in 2025, sits lowest among the European economies here because nuclear generation, which this indicator does not count as renewable, supplies a large share of its electricity.",
+          "That composition matters more than the headline share. A hydro-heavy system imports its weather risk through reservoir levels in dry years. A wind- and solar-heavy system imports variability on hourly timescales. A nuclear-heavy system has neither problem at the same scale, and a coal-heavy system has a carbon problem instead. The renewable percentage alone cannot distinguish these cases, which is why the chart above shows the full mix rather than the single share the table ranks."
+        ]
+      },
+      {
+        heading: "Coal persists where the mix is dirtiest",
+        paragraphs: [
+          "In Poland the largest single source in the latest Ember year is coal, and in India it is also coal. Their renewable shares, 31.508 percent for Poland in 2025 and 24.067 percent for India in 2025, are therefore built on top of a coal base rather than replacing it. China (37.044 percent renewable in 2025) and Indonesia (18.09 percent in 2024) show the same pattern at larger scale: renewables growing inside a still coal-anchored system.",
+          "The United States sits between these cases at 25.638 percent renewable in 2025. Comparing only the renewable share would rank the United States below Poland, yet their systems, risks, and transition problems are not similar at all."
+        ]
+      },
+      {
+        heading: "What generation mix cannot tell you",
+        paragraphs: [
+          "Generation shares describe what was produced inside a country in a year. They do not show imports and exports across borders, which can move a consumption mix away from a production mix. They do not show capacity: a megawatt of solar capacity produces far fewer megawatt-hours over a year than a megawatt of nuclear capacity, so capacity rankings and generation rankings differ. And they do not show when power was produced, which is what prices and reliability depend on hour by hour.",
+          "Weather also moves the shares. A dry year lowers hydro output and mechanically lowers the renewable share even if no plant changed. Reading a single latest year as a permanent national character is therefore a mistake this page tries to avoid by showing the first-to-latest change in the table alongside the latest mix in the chart."
+        ]
+      }
+    ],
+    caveats: [
+      "Latest years differ by country: Indonesia ends in 2024 and the other seven end in 2025, the latest year in the Ember via Our World in Data series used here.",
+      "Shares are derived from generation in terawatt-hours by source. Small shares below the rounding used in the chart may not sum to exactly the renewable total shown in the table.",
+      "Renewable here means hydro, wind, solar, bioenergy, and other renewables as grouped from the Ember source columns. Nuclear is low-carbon but is not counted as renewable in this indicator.",
+      "Generation is production inside the country. Electricity traded across borders is not reallocated to consuming countries here.",
+      "A single weather year can move hydro and wind shares materially, so the latest year is a sample, not a structural constant.",
+      "The set is eight named economies chosen to contrast system types, not a representative sample of the world.",
+      "No emissions intensity is shown: converting generation shares to emissions requires per-source emission factors that are not part of this dataset."
+    ],
+    definitions: [
+      { term: "Generation mix", meaning: "The share of a country's electricity production from each source in a year, in terawatt-hours." },
+      { term: "Renewable share", meaning: "Hydro, wind, solar, bioenergy, and other renewables combined, divided by total generation across all listed sources." },
+      { term: "Latest year", meaning: "The most recent year with generation data for that country in the Ember via Our World in Data series." }
+    ],
+    cannotAnswer: [
+      "What consumers actually used, once imports and exports are counted.",
+      "Whether the system is reliable or cheap in any given hour.",
+      "How much carbon dioxide the mix emitted, which needs emission factors per source."
+    ],
+    wouldChange: [
+      "A consumption-based mix that reallocates traded electricity to importing countries.",
+      "Installed capacity by source next to generation, to separate build-out from output.",
+      "Hourly or seasonal mixes, which would expose variability the annual shares hide."
+    ]
+  },
+  {
+    slug: "gini-the-latest-picture",
+    eyebrow: "Income inequality · 54 countries",
+    title: "Inequality Inside Growth: The Latest Gini Picture",
+    description:
+      "Latest Gini readings across 54 countries, from 54.4 in Colombia (2024) to 23 in India (2023).",
+    h1: "How unequal is income in the latest Gini readings?",
+    shortAnswer:
+      "Latest Gini readings in this set run from 23 in India (2023) to 54.4 in Colombia (2024), with a median of 33.5. The spread is wide enough that two countries at similar income levels can sit at opposite ends of this distribution, which is the subject of the paired story with GDP per capita.",
+    tableCaption:
+      "Gini index, sorted by latest reading, highest first. Each row shows its own first and latest survey year.",
+    sortLabel: "Sorted by latest Gini, highest (most unequal) first.",
+    figure: { src: "/images/data-stories/gini-the-latest-picture.svg", alt: "Dumbbell chart of Gini index first to latest readings for 54 countries, sorted by latest inequality. Colombia is highest at 54.4 in 2024 and India lowest at 23 in 2023.", caption: "First (grey) to latest (blue) Gini readings by country, sorted by latest value. Survey years differ by country; see the table for each country's years. Source: World Bank SI.POV.GINI, retrieved December 2026.", width: 1600, height: 2822 },
+    sections: [
+      {
+        heading: "A wide spread behind similar averages",
+        paragraphs: [
+          "The most unequal latest reading in this set is 54.4 in Colombia (2024), and the least unequal is 23 in India (2023). The median of the set is 33.5, which means half of these countries record a Gini below that value and half above it. A single global average would hide nearly all of this variation.",
+          "Survey-based Gini values also differ in what they measure. Some countries report income received, others report consumption spending, and consumption is usually distributed more evenly than income because households smooth their spending. Two countries can therefore look different in this table partly because their surveys ask different questions, not only because their distributions differ."
+        ]
+      },
+      {
+        heading: "Sparse years behind many readings",
+        paragraphs: [
+          "Country series here hold between 2 and 62 observations, and the latest readings span from 2013 to 2025. A country whose latest survey is old describes its distribution then, not now. Comparing it with a country surveyed recently compares two different points in two different economic histories.",
+          "That sparsity is itself a finding. Inequality is measured by household surveys that many statistical systems run only every few years, so the freshest comparable picture is uneven by construction. The table shows each row's own years for exactly this reason."
+        ]
+      },
+      {
+        heading: "What the Gini index cannot tell you",
+        paragraphs: [
+          "The Gini index summarises a whole distribution in one number, and many different distributions produce the same number. A society with a compressed middle and extreme tails can match the Gini of a society with a wide middle and mild tails. The index also says nothing about absolute living standards: a low Gini at a low income level still leaves most households poor, which the paired GDP story takes up directly.",
+          "Top incomes are also systematically under-captured in household surveys, because the richest households respond at lower rates and capital income is hard to measure. Survey Gini values should therefore be read as lower-bound estimates of inequality in countries where top-end under-coverage is severe, not as exact measurements."
+        ]
+      }
+    ],
+    caveats: [
+      "Survey years differ widely by country, from first readings as early as 1963 to latest readings in 2025.",
+      "Some countries measure income and others measure consumption; consumption-based Gini values tend to come out lower for the same underlying welfare distribution.",
+      "Household surveys under-capture top incomes and capital income, so measured inequality can be understated where top-end response is weak.",
+      "The set holds the 54 countries with a usable Gini series in the underlying notes, not every country, so the median describes this sample only.",
+      "A Gini value is a relative shape measure. It says nothing about the level of income at which the distribution sits.",
+      "Values are rounded to at most three decimals as held in the source series; small differences between neighbouring rows are not meaningful ranks.",
+      "No causal claim is made: this page orders readings, it does not explain why a distribution took its shape."
+    ],
+    definitions: [
+      { term: "Gini index", meaning: "A summary of income or consumption inequality on a scale where lower values mean a more equal distribution. The World Bank publishes it from household survey microdata." },
+      { term: "First and latest reading", meaning: "The earliest and most recent survey observations held for that country. They are not fixed calendar years." },
+      { term: "Survey basis", meaning: "Whether the underlying survey measured income received or consumption spending, which differs by country." }
+    ],
+    cannotAnswer: [
+      "Whether inequality is rising in countries whose latest survey is several years old.",
+      "What the top one percent earns, which household surveys capture poorly.",
+      "Whether a low Gini country has high living standards, which needs an income level beside the shape."
+    ],
+    wouldChange: [
+      "Tax-record based top-income shares beside the survey Gini.",
+      "A harmonised income-versus-consumption basis for every country in the set.",
+      "Newer survey waves for the countries whose latest reading is oldest."
+    ]
+  },
+  {
+    slug: "gini-who-moved-fastest",
+    eyebrow: "Income inequality · 54 countries",
+    title: "Widening and Narrowing: Which Gini Values Moved Fastest",
+    description:
+      "First-to-latest Gini moves across 54 countries. The largest relative rise is in Hungary (+46.41%), and the largest relative fall is in Kenya (-32.34%).",
+    h1: "Which countries' inequality moved fastest between first and latest surveys?",
+    shortAnswer:
+      "Ranked by relative change, Hungary moved most, from 20.9 in 1987 to 30.6 in 2017 (+46.41%). Ranked by relative fall, Kenya moved most, from 56.9 in 1992 to 38.5 in 2022 (-32.34%). In absolute points the largest rise is Hungary at +9.7 points and the largest fall is Kenya at -18.4 points.",
+    tableCaption:
+      "Gini change from first to latest reading, sorted by relative change, highest first. Each row shows its own first and latest survey year.",
+    sortLabel: "Sorted by relative Gini change, highest first.",
+    sections: [
+      {
+        heading: "Relative moves flatter small bases",
+        paragraphs: [
+          "Hungary leads the relative ranking at +46.41%, moving from 20.9 to 30.6 index points. Kenya leads the falls at -32.34%, from 56.9 to 38.5. Percentages of an index that starts in the twenties or thirties magnify modest point moves, which is why the absolute ranking matters beside it: by points, the largest rise is Hungary (+9.7) and the largest fall is Kenya (-18.4).",
+          "Reading only the percentage column would crown small-base movers as the biggest stories. Reading only points would do the opposite. This page keeps both columns in the table so the two rankings can be checked against each other."
+        ]
+      },
+      {
+        heading: "Sparse surveys make fast moves hard to time",
+        paragraphs: [
+          "Country series here hold between 2 and 62 observations, and first readings run from 1963 to 2015. A move computed between two surveys a decade apart cannot be dated within the decade, and a move between surveys that changed methodology may partly measure the methodology.",
+          "That is why this page describes direction and size between observed surveys, and refuses to name a year when inequality turned. The observations do not support that precision."
+        ]
+      },
+      {
+        heading: "What a moving Gini cannot tell you",
+        paragraphs: [
+          "A rising Gini does not say whether top incomes pulled away, bottom incomes fell, or the middle thinned out; all three can produce the same index move. A falling Gini likewise cannot distinguish shared prosperity from levelling down in a recession. The index is a shape summary, and shape summaries need the underlying distribution before any welfare conclusion is drawn.",
+          "Nor does a move between surveys prove a policy caused it. Growth episodes, crises, and survey redesigns all move the same column. This page orders the moves; explaining them needs evidence this dataset does not contain."
+        ]
+      }
+    ],
+    caveats: [
+      "Relative change is computed from the first reading, so small first values produce large percentages for modest point moves.",
+      "Survey years differ by country and are often many years apart; the change cannot be dated within the interval.",
+      "Some countries changed income-versus-consumption basis or survey design between waves, which can move the index without any real distribution change.",
+      "Countries with fewer than two usable observations are excluded, which is why the set holds 54 countries rather than every country with a single Gini reading.",
+      "Absolute point moves and relative percent moves rank countries differently; both are shown in the table.",
+      "No causal claim is made about why any country's distribution moved.",
+      "Values are rounded to at most three decimals as held in the Gini source series."
+    ],
+    definitions: [
+      { term: "Gini index", meaning: "A summary of income or consumption inequality from household surveys, where higher means more unequal." },
+      { term: "Change %", meaning: "The absolute point change divided by the first reading, expressed as a percentage. It is not a share of population." },
+      { term: "First and latest reading", meaning: "The earliest and most recent survey observations held for that country." }
+    ],
+    cannotAnswer: [
+      "Which part of the distribution moved: top, middle, or bottom.",
+      "In which year inequality turned, between surveys spaced years apart.",
+      "Whether a policy caused the move, which this dataset cannot identify."
+    ],
+    wouldChange: [
+      "Annual distributional data from tax and survey sources combined.",
+      "A consistent income basis across all countries and waves.",
+      "Top income shares beside the Gini, to locate where the shape changed."
+    ]
+  },
+  {
+    slug: "gini-and-gdp-per-capita",
+    eyebrow: "Inequality and income · 45 countries",
+    title: "Rich Is Not the Same as Equal: Gini Beside GDP per Capita",
+    description:
+      "Ireland has the highest GDP per capita in this set at 131,592.462 constant 2015 US dollars (2025) with a Gini of 29. The most unequal latest reading belongs to Colombia at 54.4, and the least unequal to India at 23.",
+    h1: "Does higher income per person come with lower inequality?",
+    shortAnswer:
+      "In this set of 45 countries with both series, income level and inequality do not line up in any simple order. Ireland pairs the highest GDP per capita (131,592.462, 2025) with a Gini of 29, while Colombia records the highest Gini at 54.4 (2024) and India the lowest at 23 (2023). Countries at similar income levels appear at both ends of the inequality ranking.",
+    tableCaption:
+      "Latest Gini beside latest GDP per capita (constant 2015 US$). Each row shows its own first and latest year for both series.",
+    sortLabel: "Sorted by latest Gini, highest first.",
+    figure: { src: "/images/data-stories/gini-and-gdp-per-capita.svg", alt: "Scatter of Gini index against GDP per capita on a log scale for 45 countries. Colombia has the highest Gini at 54.4 and India the lowest at 23; labelled points mark the extremes.", caption: "Latest Gini against latest GDP per capita (constant 2015 US$, log scale). Countries with both series only. Sources: World Bank SI.POV.GINI and NY.GDP.PCAP.KD, retrieved December 2026." },
+    sections: [
+      {
+        heading: "Same income level, different shapes",
+        paragraphs: [
+          "The scatter above plots each country once, with GDP per capita on a logarithmic horizontal axis because income levels span more than an order of magnitude in this set, from under 1,206.304 in Uganda to 131,592.462 in Ireland. At any given income level the vertical spread is wide: Colombia reaches 54.4 while India sits at 23, and countries between them in income do not follow a single line between those poles.",
+          "That spread is the finding. If inequality were a mechanical consequence of income level, the dots would collapse toward a curve. They do not, which means distribution is shaped by country-specific institutions, tax and transfer systems, and survey bases on top of whatever income level provides."
+        ]
+      },
+      {
+        heading: "Level is not shape",
+        paragraphs: [
+          "GDP per capita is an average: total output divided by population. The Gini index describes how income is spread around such averages. Two countries can share a similar average and distribute it very differently, and two countries can share a similar Gini at very different averages, as India and Ireland illustrate from opposite ends of this table.",
+          "Neither series validates the other. A high average produced by a narrow enclave sector can coexist with a high Gini, and a low average with compressed incomes still leaves most households poor in absolute terms. Reading the pair together is therefore stricter than reading either alone."
+        ]
+      },
+      {
+        heading: "What this pairing cannot tell you",
+        paragraphs: [
+          "The pairing is cross-sectional at latest readings whose years differ by country and by series, so a dot is not a country in a single year. It also cannot say whether getting richer tends to equalise a country over time; that question needs within-country movement, which the movers story on Gini alone takes up.",
+          "Survey basis differences follow the Gini series into this chart unchanged. A country measuring consumption can sit below a country measuring income at the same true welfare distribution, and the scatter will show that as a vertical gap with no economic meaning."
+        ]
+      }
+    ],
+    caveats: [
+      "Only countries with both a Gini series and a GDP per capita series are plotted; countries missing either are excluded, leaving 45 in the set.",
+      "Latest years differ between the two series and across countries, so a dot mixes readings from different years.",
+      "GDP per capita here is constant 2015 US dollars, which removes domestic price change but not cross-country price-level differences.",
+      "Gini survey bases differ between income and consumption across countries, which shifts vertical positions independently of distribution shape.",
+      "The horizontal axis is logarithmic: equal horizontal distances mean equal ratios, not equal dollar gaps.",
+      "No causal claim is made in either direction between income level and inequality.",
+      "Values are rounded to at most three decimals as held in the Gini source series."
+    ],
+    definitions: [
+      { term: "Gini index", meaning: "A summary of how income or consumption is spread across households, where higher values mean more unequal distributions." },
+      { term: "GDP per capita, constant 2015 US$", meaning: "Total output divided by population, expressed in inflation-adjusted US dollars so years can be compared within a country." },
+      { term: "Paired set", meaning: "The countries that have both series. Countries missing either series are excluded and counted in the pairing note." }
+    ],
+    cannotAnswer: [
+      "Whether becoming richer causes inequality to rise or fall within a country over time.",
+      "What absolute living standards are at the bottom of any distribution shown here.",
+      "How much of a vertical gap is survey basis rather than real distribution difference."
+    ],
+    wouldChange: [
+      "A harmonised income basis for every Gini in the set.",
+      "Within-country time paths plotted beside the cross-section.",
+      "Top income shares from tax data beside survey Gini values."
+    ]
+  },
+  {
+    slug: "internet-users-the-latest-picture",
+    eyebrow: "Connectivity · 58 countries",
+    title: "Who Is Online: The Latest Internet Use Picture",
+    description:
+      "Latest internet-use shares across 58 countries, from 100 percent in Saudi Arabia (2024) to 8.95 percent in Uganda (2024).",
+    h1: "What share of people actually use the internet in the latest readings?",
+    shortAnswer:
+      "Latest readings in this set run from 8.95 percent in Uganda (2024) to 100 percent in Saudi Arabia (2024), with a median of 89.77 percent. The top of the distribution is pressed against the ceiling, where the measure can no longer distinguish countries, while the bottom still has most of the population offline.",
+    tableCaption:
+      "Internet users as a share of population, sorted by latest reading, highest first. Each row shows its own first and latest year.",
+    sortLabel: "Sorted by latest internet use, highest first.",
+    figure: { src: "/images/data-stories/internet-users-the-latest-picture.svg", alt: "Horizontal bars of internet users as percent of population for 58 countries, sorted high to low. Saudi Arabia is at 100 percent in 2024 and Uganda lowest near 9 percent.", caption: "Latest internet-use share by country, sorted high to low. Source: World Bank IT.NET.USER.ZS, retrieved December 2026.", width: 1600, height: 3014 },
+    sections: [
+      {
+        heading: "A ceiling at the top, a long tail at the bottom",
+        paragraphs: [
+          "Saudi Arabia records 100 percent in 2024, at the ceiling of what this indicator can report. Several other countries sit within a few points of that ceiling, where differences of a decimal place reflect estimation choices more than lived connectivity. At the other end, Uganda records 8.95 percent in 2024, so more than nine in ten people there are outside the measured online population. The median country in this set sits at 89.77 percent.",
+          "Near the ceiling, the policy question changes. When almost everyone is counted as a user, the remaining gap is about quality, affordability, and skills, none of which this indicator measures. Near the bottom, the question is still basic access. One ranking therefore contains two different problems."
+        ]
+      },
+      {
+        heading: "Use is not the same as coverage",
+        paragraphs: [
+          "This indicator counts people who used the internet, compiled from national household surveys and operator data published through the World Bank. It does not count network coverage: a person can live under a signal and still not use it, for reasons of cost, skills, language, or relevance. Countries with similar coverage can therefore record very different use shares.",
+          "Definitions also drift. What counts as using the internet, over what recall period, is set by each country's survey practice within international guidance. Small differences between neighbouring rows should not be read as league positions."
+        ]
+      },
+      {
+        heading: "What use share cannot tell you",
+        paragraphs: [
+          "A use share cannot say what people do online, how often, or on what quality of connection. A country can reach a high share through narrowband mobile access that supports messaging but not much else. Speed, reliability, and price per gigabyte need their own indicators, and none of them is in this table.",
+          "It also cannot be read backwards as infrastructure. High use in Saudi Arabia (100 percent, 2024) tells us adoption succeeded there; it does not by itself identify which policy or market structure caused it."
+        ]
+      }
+    ],
+    caveats: [
+      "Latest years differ by country, from 2020 to 2025; low readings from older surveys describe their year, not the present.",
+      "Values at the ceiling cannot show headroom: a reading at the maximum is consistent with anything from full saturation to capped estimation.",
+      "Use is measured by household surveys and operator data compiled internationally; recall periods and question wording differ by country.",
+      "The set holds the 58 countries with a usable series in the underlying notes, not every country.",
+      "Use within the reference period is not the same as regular or broadband use.",
+      "No causal claim is made about why adoption differs between countries.",
+      "Values are rounded to at most three decimals as held in the internet-use source series."
+    ],
+    definitions: [
+      { term: "Internet users", meaning: "Share of the population reported as using the internet in the reference period, compiled from national sources and published through the World Bank." },
+      { term: "Latest reading", meaning: "The most recent observation held for that country, in the year shown in the table." },
+      { term: "Ceiling", meaning: "The top of the percentage scale, where the indicator can no longer distinguish between countries." }
+    ],
+    cannotAnswer: [
+      "Whether non-users lack coverage, money, skills, or relevant content.",
+      "How fast or reliable connections are for the people counted as users.",
+      "Why adoption succeeded in the leading countries."
+    ],
+    wouldChange: [
+      "Quality-of-connection indicators beside use shares.",
+      "Affordability data, such as price of a standard data basket.",
+      "Newer survey waves for countries whose latest reading is oldest."
+    ]
+  },
+  {
+    slug: "internet-users-who-moved-fastest",
+    eyebrow: "Connectivity · 58 countries",
+    title: "The Great Connection Rush: Fastest Internet Adoption on Record",
+    description:
+      "First-to-latest internet-use moves across 58 countries. Belgium records the largest relative change from a near-zero first reading, while in percentage points the largest rise is Saudi Arabia at +100 points.",
+    h1: "Where did internet use grow fastest between first and latest readings?",
+    shortAnswer:
+      "Ranked by relative change, Belgium moved most from a near-zero base, from 0.001 percent in 1990 to 95.776 percent in 2024 (an extreme relative rise from a near-zero base). In percentage points, the largest rise is Saudi Arabia at +100 points, and the largest fall is Uganda at +8.95 points. At the bottom of the latest distribution, Uganda still records only 8.95 percent in 2024.",
+    tableCaption:
+      "Internet-use change from first to latest reading, sorted by relative change, highest first. Each row shows its own first and latest year.",
+    sortLabel: "Sorted by relative change in internet use, highest first.",
+    figure: { src: "/images/data-stories/internet-users-who-moved-fastest.svg", alt: "Slope chart of internet use from 2000 to latest readings for selected countries: Belgium, Spain, Italy, Japan, Korea, Rep., Uganda, Ethiopia, Tanzania.", caption: "Internet-use trajectories since 2000 for the five largest relative gainers and the three lowest latest levels. Source: World Bank IT.NET.USER.ZS, retrieved December 2026." },
+    sections: [
+      {
+        heading: "Two rankings, two different rushes",
+        paragraphs: [
+          "Relative and absolute rankings tell different adoption stories. Belgium leads on relative change (an extreme relative rise from a near-zero base, starting at 0.001 percent in 1990), which a low starting base makes easy to achieve. In percentage points, Saudi Arabia gained most (+100 points to 100 percent in 2024), which requires moving a large share of a whole population. Both statements are true; they answer different questions.",
+          "The chart above follows levels over time for the five largest relative gainers and the three lowest latest levels. It makes the ceiling visible: countries that started high had nowhere to rise, while countries that started low dominate the relative ranking even when their latest level remains low."
+        ]
+      },
+      {
+        heading: "Falling readings are usually measurement events",
+        paragraphs: [
+          "The largest fall in points is Uganda at +8.95 points, from 0 percent in 1990 to 8.95 percent in 2024. A fall of that shape in a diffusion series usually reflects a revised survey, a changed reference period, or a new estimation method rather than a population abandoning the internet at scale. This page reports the fall as recorded and does not choose between those explanations, because the series alone cannot.",
+          "Ceiling countries face the mirror problem: at or near the maximum, the only direction left in the data is sideways or down through revision. Their small changes should not be read as stalls in real adoption."
+        ]
+      },
+      {
+        heading: "What fast adoption cannot tell you",
+        paragraphs: [
+          "A fast rise in use share does not identify its cause. falling device prices, network rollouts, and survey changes can all produce the same column movement, and this dataset contains none of those drivers. It also cannot say whether new users got broadband, mobile-only access, or shared access, which decide what the connection is worth.",
+          "Speed of adoption also hides starting disadvantage. A country can post a huge relative gain and still end below the median of this set, as the lowest latest readings in the table show. Relative records and absolute gaps must be read together."
+        ]
+      }
+    ],
+    caveats: [
+      "Relative change favours countries that started from very low first readings; in percentage points the ranking reverses for several of them.",
+      "First readings span from 1990 onward, so windows differ in length and era between countries.",
+      "Falls between surveys can reflect revised methods or reference periods rather than people disconnecting.",
+      "Values at the ceiling cannot rise further in this indicator, which compresses measured change for early adopters.",
+      "Use is not coverage, speed, or affordability; none of those drivers is in this dataset.",
+      "No causal claim is made about why adoption moved at different speeds.",
+      "Values are rounded to at most three decimals as held in the internet-use source series behind every row."
+    ],
+    definitions: [
+      { term: "Internet users", meaning: "Share of the population reported as using the internet in the reference period." },
+      { term: "Change %", meaning: "The absolute point change divided by the first reading, expressed as a percentage." },
+      { term: "Percentage points", meaning: "The arithmetic difference between two percentages, used here when discussing moves in the share itself." }
+    ],
+    cannotAnswer: [
+      "Whether a fall in the series means people stopped using the internet or the survey changed.",
+      "What quality of connection new users actually received.",
+      "Which policy or price change caused any country's rise."
+    ],
+    wouldChange: [
+      "Household survey microdata with consistent questions across waves.",
+      "Coverage and price series beside use, to separate supply from adoption.",
+      "Mobile-only versus broadband splits for recent adopters."
+    ]
+  },
+  {
+    slug: "internet-users-where-it-stalled",
+    eyebrow: "Connectivity · 58 countries",
+    title: "Where Internet Use Stalled or Fell From Its Peak",
+    description:
+      "Countries ranked by fall from their own peak internet-use reading. The largest fall is Philippines, from a peak of 77.867 in 2023 to 67.263 in 2024.",
+    h1: "Where did internet use fall furthest below its own peak?",
+    shortAnswer:
+      "The largest distance below peak in this set belongs to Philippines: a peak of 77.867 percent in 2023 against a latest reading of 67.263 percent in 2024, a fall of 10.604 points. Most other countries sit at or near their own peak, which is exactly what a diffusion series should do; the exceptions mostly record measurement revisions rather than populations going offline.",
+    tableCaption:
+      "Distance from peak internet-use reading to the latest reading, sorted by fall from peak, highest first. Peak year is shown there as the peak reading's year.",
+    sortLabel: "Sorted by fall from peak, highest first.",
+    sections: [
+      {
+        heading: "A fall from peak is not the same as low use",
+        paragraphs: [
+          "Philippines tops this ranking with a fall of 10.604 points from its peak of 77.867 percent in 2023 to 67.263 percent in 2024. That is a statement about distance from its own history, not about level: the country can still sit in the middle of the latest distribution while topping this ranking. Confusing the two questions, where use is high and where use fell, is the first error this page exists to prevent.",
+          "For most countries in the set the latest reading is the peak itself, so their fall from peak is zero. A diffusion indicator behaves that way when adoption only moves forward; the ranking is therefore dominated by a small number of series breaks."
+        ]
+      },
+      {
+        heading: "Why measured use falls",
+        paragraphs: [
+          "Real populations rarely abandon a general-purpose technology at scale, so a falling series usually means the measuring instrument changed: a new survey vehicle, a shorter recall period, a stricter definition of use, or a revised population denominator. Operator-based estimates can also be rebased when subscriptions are cleaned. Each of those produces a step down in the recorded series with no corresponding step down in lived connectivity.",
+          "That is why this page refuses to name causes for individual falls. The dataset records that the reading fell; it does not record which of those mechanisms produced the fall, and inventing one would be speculation dressed as explanation."
+        ]
+      },
+      {
+        heading: "Stalls at the ceiling are not stalls in access",
+        paragraphs: [
+          "Countries already recording near-universal use cannot rise further in this indicator, so their flat or slightly falling latest readings are arithmetic, not stagnation. The interesting variation is at the low end, where a country can sit far below its own peak and far below the ceiling at once, which points back to measurement breaks in series that began with early, possibly inflated, estimates.",
+          "Reading this ranking together with the latest-level story is the safe way to use it: level tells you where use stands, distance from peak tells you where the series broke or bent. Neither alone is a connectivity verdict."
+        ]
+      }
+    ],
+    caveats: [
+      "Fall from peak is measured against each country's own maximum reading, whose year differs by country.",
+      "A falling recorded share most often reflects a revised survey or estimate, not a population disconnecting at scale.",
+      "Countries at the ceiling cannot record further rises, so small falls there are arithmetic rather than stagnation.",
+      "First readings span from 1990 onward, so peaks are not drawn from a common window.",
+      "The set holds the 58 countries with a usable series in the underlying notes.",
+      "No causal claim is made about why any series fell from its peak.",
+      "Values are rounded to at most three decimals as held in the internet-use source series for every country row."
+    ],
+    definitions: [
+      { term: "Peak reading", meaning: "The highest internet-use share recorded for that country in its held series, with its year shown in the table." },
+      { term: "Fall from peak", meaning: "Peak reading minus the latest reading, in percentage points." },
+      { term: "Ceiling effect", meaning: "Once a share approaches its maximum, further measured growth becomes impossible even if underlying access still improves in quality." }
+    ],
+    cannotAnswer: [
+      "Whether a fall reflects behaviour change or a revised survey method.",
+      "Which countries are genuinely losing connectivity in lived experience.",
+      "How far below potential use any country sits, which needs coverage and price data."
+    ],
+    wouldChange: [
+      "Parallel old- and new-method survey waves that quantify the break.",
+      "Operator subscription series beside household surveys.",
+      "Quality and affordability indicators for ceiling countries."
+    ]
+  },
+  {
+    slug: "co2-emissions-the-latest-picture",
+    eyebrow: "Carbon per person · 58 countries",
+    title: "Carbon per Person: The Latest Emissions Picture",
+    description:
+      "Latest CO2 emissions per capita across 58 countries, from 18.464 metric tons in Saudi Arabia (2025) to 0.137 metric tons in Uganda (2025).",
+    h1: "How much carbon dioxide does each person account for in the latest readings?",
+    shortAnswer:
+      "Latest per-person emissions in this set run from 0.137 metric tons in Uganda (2025) to 18.464 metric tons in Saudi Arabia (2025), with a median of 4.058 metric tons. The top of the ranking is dominated by fossil-fuel producers and sparsely populated high-income economies, while the bottom is dominated by low-income populous countries. Per person and in total tell opposite stories for the largest emitters.",
+    tableCaption:
+      "CO2 emissions per capita in metric tons, sorted by latest reading, highest first. Each row shows its own first and latest year.",
+    sortLabel: "Sorted by latest CO2 per capita, highest first.",
+    sections: [
+      {
+        heading: "Per person reverses the total-emissions ranking",
+        paragraphs: [
+          "Saudi Arabia records the highest latest reading at 18.464 metric tons per person in 2025. Large industrial economies sit lower in this per-person ranking than in total-emissions rankings, because their totals are divided by hundreds of millions of people. Small, energy-intensive economies rise to the top here for the mirror-image reason. Any sentence about responsibility needs to say which denominator it uses.",
+          "The median country in this set records 4.058 metric tons per person. That middle value is a property of this country sample, which over-represents large economies, and should not be quoted as a world average."
+        ]
+      },
+      {
+        heading: "What per-capita emissions include",
+        paragraphs: [
+          "These values count carbon dioxide from fossil fuel combustion and cement production attributable to a country's territory, divided by its population. Emissions embodied in traded goods are counted where production happens, not where consumption happens, so a country that imports manufactures can record lower per-person emissions than its consumption would imply.",
+          "Land-use emissions and non-CO2 greenhouse gases are outside this indicator. A country can therefore look moderate here while carrying large methane or land-use emissions elsewhere in its account, which this page does not measure."
+        ]
+      },
+      {
+        heading: "What the latest year can and cannot support",
+        paragraphs: [
+          "The latest readings in this set run to 2025, and the most recent year for large emitters in this vintage should be treated as an estimate subject to revision when final inventories arrive. Year-to-year wiggles at the end of the series are partly weather, economic cycles, and inventory timing, not structural change.",
+          "Per-capita levels also move mechanically with population. A country can record falling per-person emissions while its total emissions stay flat, if population grows. The paired story with GDP per capita takes up the income side of that identity; this page fixes the level ranking only."
+        ]
+      }
+    ],
+    caveats: [
+      "Latest years differ by country, up to 2025 in this vintage; final-year values for large emitters are estimates subject to revision.",
+      "Territorial accounting counts emissions where production occurs, including emissions embodied in exports, and excludes land-use emissions.",
+      "The set holds the 58 countries with a usable series here, not every country, so the median describes this sample only.",
+      "Per-person values move with population as well as with emissions; a falling per-person value does not by itself mean falling totals.",
+      "Small-island and fossil-producing economies occupy extremes of per-person rankings partly through denominator effects.",
+      "No causal claim is made about why any country's level sits where it does.",
+      "Values are the source series rounded to at most three decimals in the table."
+    ],
+    definitions: [
+      { term: "CO2 emissions per capita", meaning: "Carbon dioxide from fossil fuel combustion and cement production, divided by population, in metric tons per person. Source: Global Carbon Project via Our World in Data." },
+      { term: "Latest reading", meaning: "The most recent year held for that country in this dataset vintage." },
+      { term: "Territorial accounting", meaning: "Counting emissions where fuel is burned or cement is produced, rather than where the resulting goods are consumed." }
+    ],
+    cannotAnswer: [
+      "Which country's consumption causes the most emissions once traded goods are included.",
+      "Whether a falling per-person series means falling national totals.",
+      "How any country compares on total greenhouse gases including methane and land use."
+    ],
+    wouldChange: [
+      "Consumption-based (trade-adjusted) emissions per person beside territorial values.",
+      "Final inventory values replacing the estimated latest year.",
+      "Total emissions beside per-person values in the same table."
+    ]
+  },
+  {
+    slug: "co2-and-gdp-per-capita",
+    eyebrow: "Carbon and income · 47 countries with both series",
+    title: "Decoupling: Growing Richer While Emitting Less per Person",
+    description:
+      "First-to-latest changes in GDP per capita against CO2 per capita for countries with both series. Poland pairs GDP-per-capita growth with falling per-person emissions, while Viet Nam grew on both axes.",
+    h1: "Can income per person rise while emissions per person fall?",
+    shortAnswer:
+      "In this paired set, countries sit in different quadrants rather than along one line. Poland grew GDP per capita from 28,419.578 constant 2015 US dollars latest reading while its CO2 per capita change was -24.77%, placing it in the growth-with-falling-emissions quadrant. Viet Nam grew on both axes, with CO2 per capita change at +1024.36%. The highest latest per-person emitter here is Saudi Arabia at 18.464 metric tons in 2025. Whether the lower-right quadrant is decoupling or offshoring is the question this page refuses to settle from these two series alone.",
+    tableCaption:
+      "CO2 per capita beside GDP per capita (constant 2015 US$), first and latest readings for both series. Each row shows its own years.",
+    sortLabel: "Sorted by latest CO2 per capita, highest first.",
+    figure: { src: "/images/data-stories/co2-and-gdp-per-capita.svg", alt: "Scatter of GDP per capita change against CO2 per capita change for 47 countries. Labelled extremes sit in the corners; the lower-right quadrant combines GDP growth with falling per-person emissions.", caption: "Change in GDP per capita (horizontal) against change in CO2 per capita (vertical), first to latest reading per country. Sources: Global Carbon Project via OWID; World Bank NY.GDP.PCAP.KD. Retrieved December 2026." },
+    sections: [
+      {
+        heading: "Four quadrants, four different stories",
+        paragraphs: [
+          "The scatter plots percentage change in GDP per capita horizontally against percentage change in CO2 per capita vertically, first reading to latest for both series in each country. The lower-right quadrant, income up and emissions per person down, is where decoupling claims live. Its clearest case here by income growth is Poland, whose CO2 per capita change is -24.77% over its window. The upper-right quadrant, both rising, is dominated in this set by economies still industrialising their energy systems, led vertically by Viet Nam at +1024.36%.",
+          "Window length matters as much as direction. A country whose first reading is in the nineteen-nineties accumulated three decades of structural change into one dot, while a country measured over a shorter modern window shows a different kind of move entirely. The table keeps both years visible for exactly that reason."
+        ]
+      },
+      {
+        heading: "Territorial decoupling can hide leakage",
+        paragraphs: [
+          "These emissions are counted where fuel is burned. A rich economy can move manufacturing abroad, record falling territorial CO2 per person, and still consume the same carbon-intensive goods through imports. The scatter cannot distinguish genuine efficiency gains from that relocation, and this page does not try: it plots the territorial account and labels it as such.",
+          "Per-capita framing adds a second subtlety. Emissions per person can fall through population growth alone while national totals stay flat, and GDP per capita can rise through denominator changes as well as output growth. Both axes are ratios, so quadrant membership is a statement about ratios moving, not about absolute tonnages."
+        ]
+      },
+      {
+        heading: "What decoupling would need to be proven",
+        paragraphs: [
+          "A serious decoupling claim needs three things this paired table does not contain: consumption-based emissions to rule out leakage, absolute totals beside per-person values to rule out denominator effects, and a window long and stable enough that endpoint choice does not dictate the quadrant. Endpoint sensitivity is real here: choosing a recession year or a boom year as the latest reading can move a country vertically by several points.",
+          "What the scatter legitimately shows is narrower and still useful: income growth and per-person emissions growth are not mechanically locked together in this sample, and the countries in the lower-right quadrant are where a decoupling investigation should start, not where it ends."
+        ]
+      }
+    ],
+    caveats: [
+      "Only countries with both series are plotted; the paired set holds 47 countries and excludes the rest.",
+      "First and latest years differ by country and by series, so changes span different windows and are not strictly comparable as rates.",
+      "Emissions are territorial. Consumption-driven emissions embodied in imports are not reallocated to the importing country.",
+      "Both axes are per-capita ratios; population change moves them independently of totals.",
+      "Endpoint years can be recession, boom, or weather-distorted years, which moves a country between quadrants without structural change.",
+      "No causal claim is made that growth caused emissions to fall, or the reverse, in any quadrant.",
+      "GDP per capita is in constant 2015 US dollars; CO2 values are the Global Carbon Project series via Our World in Data, retrieved December 2026."
+    ],
+    definitions: [
+      { term: "Decoupling (as plotted here)", meaning: "GDP per capita rising between first and latest readings while CO2 per capita falls over its own window. A descriptive quadrant, not a proven mechanism." },
+      { term: "CO2 emissions per capita", meaning: "Carbon dioxide from fossil fuel combustion and cement production divided by population, metric tons per person." },
+      { term: "GDP per capita, constant 2015 US$", meaning: "Total output divided by population in inflation-adjusted US dollars." }
+    ],
+    cannotAnswer: [
+      "Whether lower-right countries genuinely decoupled or offshored their emissions.",
+      "Whether national totals fell, which per-person ratios alone cannot show.",
+      "Which policies caused any country's quadrant position."
+    ],
+    wouldChange: [
+      "Consumption-based CO2 per person beside territorial values.",
+      "Absolute emissions totals alongside per-person changes.",
+      "Common fixed windows for both series across all countries."
+    ]
+  },
+  {
+    slug: "electricity-access-rural-vs-urban",
+    eyebrow: "Electricity access split · 58 paired countries",
+    title: "City Power, Village Dark: The Rural-Urban Electricity Gap",
+    description:
+      "Urban access reaches 85.5 percent in Nigeria (2024) while rural access is 23.5 percent (2024), the widest gap in this paired set.",
+    h1: "How wide is the electricity gap between city and village now?",
+    shortAnswer:
+      "The widest urban-rural gap in this paired set belongs to Nigeria: urban access of 85.5 percent in 2024 against rural access of 23.5 percent in 2024. At the other end, 38 countries record both series at the ceiling in their latest readings, where the gap has closed to measurement limits. National averages hide this split entirely, which is why this story plots the two series side by side instead of averaging them.",
+    tableCaption:
+      "Rural access (first and latest) beside urban access (first and latest). Each row shows its own years for both series.",
+    sortLabel: "Sorted by latest rural access, highest first.",
+    figure: { src: "/images/data-stories/electricity-access-rural-vs-urban.svg", alt: "Dumbbell chart comparing urban and rural electricity access latest readings for 58 countries, sorted by the urban-rural gap. Nigeria shows the widest gap near the bottom at rural 23.5 percent.", caption: "Urban (blue) vs rural (grey) electricity access, latest reading per country, sorted by gap. Source: World Bank EG.ELC.ACCS.UR.ZS / EG.ELC.ACCS.RU.ZS, retrieved December 2026.", width: 1600, height: 3014 },
+    sections: [
+      {
+        heading: "The widest gaps are rural stories",
+        paragraphs: [
+          "Nigeria carries the widest gap here, with urban access at 85.5 percent (2024) against rural access at 23.5 percent (2024). The bottom of the rural ranking in the table is occupied by countries whose cities are largely electrified while most rural households are not, so a national access figure for such a country describes the urban experience far better than the rural one.",
+          "Sorted by gap rather than by level, the chart makes the ordering of unfinished business visible. Countries near the top of the rural ranking have largely closed the split; countries near the bottom have built urban systems without extending the same reach into villages."
+        ]
+      },
+      {
+        heading: "Why the gap closes last in villages",
+        paragraphs: [
+          "Rural electrification is the expensive last mile: dispersed households, long feeder lines, and low consumption per connection raise the cost per household connected relative to dense urban networks. The series here cannot test that explanation, because they record outcomes only. What they do show is the shape any explanation must fit: urban access saturates first, rural access follows later and slower, and the gap between them is widest in the middle of that sequence.",
+          "Grid extension is also not the only route. Mini-grids and standalone solar systems count toward access in the underlying tracking methodology, which matters most precisely in the rural areas where this gap is widest. A falling gap can therefore reflect off-grid adoption as well as grid extension, and the two have different implications for service quality that this indicator cannot separate."
+        ]
+      },
+      {
+        heading: "What the split cannot tell you",
+        paragraphs: [
+          "Access, urban or rural, records whether a household is counted as having electricity access under the tracking definition. It does not record hours of supply, voltage quality, affordability, or whether the connection survives a billing dispute. Two villages both counted as accessed can live with entirely different electricity realities.",
+          "The split also cannot say why a specific country's gap is wide. Settlement patterns, terrain, income, and utility finances all plausibly contribute. This page orders the gaps; the explanations need evidence the access series does not contain."
+        ]
+      }
+    ],
+    caveats: [
+      "Urban and rural series are taken from their own latest readings, whose years can differ within a country row.",
+      "Access values are modeled tracking estimates published through the World Bank, not meter counts; rural estimation between surveys is especially uncertain.",
+      "Access counts mini-grid and standalone systems under the tracking methodology, not only grid connections.",
+      "Countries missing either the rural or the urban series are excluded from the paired set, leaving 58 countries.",
+      "The gap is the difference between two percentages; it is not itself a row value in the source series.",
+      "No causal claim is made about why any country's gap is wide or narrow.",
+      "Values are rounded to at most three decimals as held in the access-tracking source series."
+    ],
+    definitions: [
+      { term: "Electricity access, urban", meaning: "Share of the urban population with access to electricity in the World Bank tracking series." },
+      { term: "Electricity access, rural", meaning: "Share of the rural population with access to electricity in the same tracking series." },
+      { term: "Gap", meaning: "Urban access minus rural access for the same country, computed from the two latest readings shown in the table row." }
+    ],
+    cannotAnswer: [
+      "How many hours a day rural households actually have power.",
+      "Whether closing gaps came from grid extension or off-grid systems.",
+      "What households pay for the access they are counted as having."
+    ],
+    wouldChange: [
+      "Tier-of-access data covering capacity, duration, and reliability.",
+      "A common latest year for both series in every country.",
+      "Household expenditure data beside the access split."
+    ]
+  },
+  {
+    slug: "undernourishment-the-latest-picture",
+    eyebrow: "Food security · 55 countries",
+    title: "Hunger in the Latest Readings: Prevalence of Undernourishment",
+    description:
+      "Latest undernourishment prevalence across 55 countries, from 34.9 percent in Kenya (2024) down to the published floor of 2.5 percent in United States (2024).",
+    h1: "How prevalent is undernourishment in the latest readings?",
+    shortAnswer:
+      "The highest latest prevalence in this set is 34.9 percent in Kenya (2024), and the median country sits at 2.5 percent. At the bottom of the ranking, values bunch at 2.5 percent, which is the published floor for very low prevalence rather than an exact measurement. The right tail, not the average, is where this indicator carries its information.",
+    tableCaption:
+      "Prevalence of undernourishment, sorted by latest reading, highest first. Each row shows its own first and latest year.",
+    sortLabel: "Sorted by latest undernourishment prevalence, highest first.",
+    figure: { src: "/images/data-stories/undernourishment-the-latest-picture.svg", alt: "Horizontal bars of undernourishment prevalence for 55 countries, sorted high to low. Kenya is highest at 34.9 percent in 2024; many high-income countries sit at the 2.5 percent floor.", caption: "Latest undernourishment prevalence by country, sorted high to low. Values at 2.5 are the published floor for very low prevalence. Source: World Bank SN.ITK.DEFC.ZS, retrieved December 2026.", width: 1600, height: 2870 },
+    sections: [
+      {
+        heading: "A long right tail, a crowded floor",
+        paragraphs: [
+          "Kenya records the highest latest prevalence at 34.9 percent in 2024. Countries cluster at the bottom instead: many record exactly 2.5 percent, the floor below which the source reports very low prevalence. Rankings among floor countries are therefore meaningless, and the honest reading of the bottom half of this table is that undernourishment is low and imprecisely measured there, not that it is ranked.",
+          "The median of this set is 2.5 percent, but the median describes the sample, which over-represents large economies. The policy-relevant information sits in the tail: the handful of countries still recording prevalence in double digits in their latest readings."
+        ]
+      },
+      {
+        heading: "Modelled estimates, not headcounts",
+        paragraphs: [
+          "Prevalence of undernourishment is a modelled estimate from the Food and Agriculture Organization, published through the World Bank. It combines national food supply accounts with assumptions about distribution within the population and minimum dietary energy requirements. It is not a count of hungry individuals identified in a survey, and it moves smoothly by construction rather than jumping with each harvest.",
+          "That modelling is a strength for comparability and a weakness for timeliness. Conflict and disaster shocks that cut food access within a single year can enter the series late or attenuated. A flat recent reading in a crisis country should be read as the estimate catching up, not proof that nothing happened."
+        ]
+      },
+      {
+        heading: "What prevalence cannot tell you",
+        paragraphs: [
+          "A national prevalence share cannot say who is undernourished: children, the elderly, rural households, and urban informal workers can face very different rates inside one average. It also measures calorie insufficiency against a minimum threshold, not diet quality, micronutrient deficiency, or stunting outcomes, which are separate indicators with separate stories.",
+          "Nor can it attribute causes. Drought, conflict, import dependence, and income shocks all surface in the same single percentage. This page orders the latest readings and flags where they rose; explaining any single country's movement needs evidence beyond this series."
+        ]
+      }
+    ],
+    caveats: [
+      "Values at 2.5 percent are the published floor for very low prevalence and should be read as at most that value, not as exact readings.",
+      "Latest years differ by country, from 2024 to 2024.",
+      "The series is modelled by the FAO from food supply and distribution assumptions; it is not a direct headcount from surveys.",
+      "The set holds the 55 countries with a usable series here, so the median describes this sample only.",
+      "National prevalence hides subnational and group differences in who is undernourished.",
+      "No causal claim is made about why any country's prevalence sits where it does.",
+      "Values are rounded to at most three decimals as held in the FAO undernourishment source series."
+    ],
+    definitions: [
+      { term: "Prevalence of undernourishment", meaning: "Share of the population whose dietary energy consumption is below the minimum required for a healthy life, estimated by the FAO and published through the World Bank." },
+      { term: "Published floor", meaning: "The lowest value the source reports for very low prevalence countries; readings at the floor are censored, not exact." },
+      { term: "Latest reading", meaning: "The latest survey-based estimate held for that country, with its year shown in the table row." }
+    ],
+    cannotAnswer: [
+      "Which groups inside a country carry the undernourishment burden.",
+      "Whether diets are nutritionally adequate beyond minimum calories.",
+      "Why prevalence rose or fell in a specific country."
+    ],
+    wouldChange: [
+      "Subnational and child-specific nutrition indicators beside the national share.",
+      "Survey-based consumption data to validate the modelled estimates.",
+      "Newer FAO vintages for countries whose latest reading is oldest."
+    ]
+  },
+  {
+    slug: "undernourishment-where-it-rose",
+    eyebrow: "Food security · 55 countries",
+    title: "Where Hunger Rose: Undernourishment on the Increase",
+    description:
+      "Countries ranked by relative rise in undernourishment prevalence, first to latest reading. The largest relative rise is in South Africa (+211.11%).",
+    h1: "Where has undernourishment risen between first and latest readings?",
+    shortAnswer:
+      "Ranked by relative change, South Africa rose most, from 3.6 percent in 2001 to 11.2 percent in 2024 (+211.11%). In percentage points the largest rise is Nigeria at +13.5 points, reaching 22.2 percent in 2024. Rises from low bases dominate the relative ranking, which is why this page keeps point changes beside percentages throughout.",
+    tableCaption:
+      "Undernourishment change from first to latest reading, sorted by relative change, highest first. Each row shows its own first and latest year.",
+    sortLabel: "Sorted by relative change in undernourishment, highest first.",
+    sections: [
+      {
+        heading: "Rises that mean different things",
+        paragraphs: [
+          "South Africa leads the relative ranking at +211.11%, moving from 3.6 percent to 11.2 percent. In points, Nigeria rose most at +13.5 points to 22.2 percent in 2024. A rise from a very low base and a rise at an already high level are different events with different meanings, and the two rankings separate them: the percentage column rewards the first, the points column rewards the second.",
+          "Countries that appear at the top of both rankings deserve the closest reading, because their rise is large in relative and absolute terms at once. Countries appearing in only one ranking should be read with the base effect in mind before any alarm is attached to their name."
+        ]
+      },
+      {
+        heading: "Modelled rises need corroboration",
+        paragraphs: [
+          "Because this series is modelled from food supply accounts and distribution assumptions, a rise can arrive through revised supply estimates or population denominators as well as through real deterioration. Conflict-affected countries are exactly where supply data are weakest and revisions largest, so their recorded rises carry the widest uncertainty.",
+          "That uncertainty argues for reading direction over magnitude. A recorded rise tells us the modelled estimate moved up between vintages of observation; it does not measure how many additional people went hungry in any single year, which short-run consumption surveys would be needed to establish."
+        ]
+      },
+      {
+        heading: "What a rise cannot tell you",
+        paragraphs: [
+          "Prevalence rising does not identify its channel. Import prices, domestic harvests, conflict displacement, and income collapses all surface in the same modelled percentage, and this dataset contains none of those drivers. Naming a cause for a specific country's rise from this series alone would be invention.",
+          "It also cannot say whether the rise is current. Latest readings in this set run to 2024, so some recorded rises describe windows that have already closed. The table's year columns are part of the finding, not decoration."
+        ]
+      }
+    ],
+    caveats: [
+      "Relative rises from low first readings are magnified by the percentage formula; point changes are shown beside them for that reason.",
+      "The series is modelled by the FAO; rises can reflect revised supply estimates as well as real deterioration.",
+      "First readings span from 2001 onward, so windows differ in length and era between countries.",
+      "Countries at the published floor in early readings can only record rises or stay flat, which biases the top of this ranking.",
+      "No causal claim is made about why prevalence rose in any country.",
+      "Values are rounded to at most three decimals as held in the FAO undernourishment source series behind every row.",
+      "The set holds the 55 countries with a usable series here."
+    ],
+    definitions: [
+      { term: "Prevalence of undernourishment", meaning: "Share of the population below minimum dietary energy requirements, estimated by the FAO and published through the World Bank." },
+      { term: "Change %", meaning: "Latest minus first, divided by the first reading and expressed as a percentage." },
+      { term: "Percentage points", meaning: "The arithmetic difference between two percentages." }
+    ],
+    cannotAnswer: [
+      "Which groups inside a rising country absorbed the deterioration.",
+      "Whether a recorded rise came from real conditions or revised estimates.",
+      "What is happening now in countries whose latest reading is several years old."
+    ],
+    wouldChange: [
+      "Rapid consumption surveys in crisis-affected countries beside the modelled series.",
+      "Subnational prevalence to locate where rises concentrate.",
+      "A newer FAO vintage with revised supply accounts."
+    ]
+  },
+  {
+    slug: "remittances-the-latest-picture",
+    eyebrow: "Migration money · 57 countries",
+    title: "Money Sent Home: Remittances as a Share of GDP",
+    description:
+      "Latest personal remittances received as a share of GDP across 57 countries, from 32.312 percent in Nepal (2025) down to 0.027 percent in Saudi Arabia (2025).",
+    h1: "How large are remittances next to the whole economy?",
+    shortAnswer:
+      "The largest latest share in this set is 32.312 percent of GDP in Nepal (2025), and the median country records 0.914 percent. At the top of this ranking, money sent home by migrants rivals or exceeds whole categories of domestic production in importance. At the bottom, the same flow is a rounding error next to GDP, which says more about economic structure than about migration.",
+    tableCaption:
+      "Personal remittances received as a share of GDP, sorted by latest reading, highest first. Each row shows its own first and latest year.",
+    sortLabel: "Sorted by latest remittances share, highest first.",
+    figure: { src: "/images/data-stories/remittances-the-latest-picture.svg", alt: "Horizontal bars of remittances received as percent of GDP for 57 countries. Nepal is highest at 32.3 percent in 2025 and Saudi Arabia lowest near zero.", caption: "Latest remittances received as a share of GDP, sorted high to low. Source: World Bank BX.TRF.PWKR.DT.GD.ZS, retrieved December 2026.", width: 1600, height: 2966 },
+    sections: [
+      {
+        heading: "Small economies, outsized flows",
+        paragraphs: [
+          "Nepal tops this ranking at 32.312 percent of GDP in 2025. Countries that reach this territory share a structure: a small domestic economy alongside a large diaspora whose earnings abroad are large relative to home output. The share is therefore as much a statement about the size of the home economy as about the volume of transfers.",
+          "That denominator effect cuts both ways. A recession at home can raise the remittance share even if transfers are flat in dollar terms, because GDP falls underneath them. Reading the share as pure migrant generosity misses the arithmetic that produces it."
+        ]
+      },
+      {
+        heading: "Recorded flows, recorded channels",
+        paragraphs: [
+          "These values come from balance-of-payments recording of personal transfers received. Flows through informal channels are captured only partially, through estimation where statistical offices adjust for them and missed where they do not. Two countries with identical true receipts can therefore record different shares if one formalises its transfer channels and the other does not.",
+          "Formalisation itself moves the series. When mobile money or bank transfers replace cash carried by travellers, recorded remittances rise without any change in what migrants actually send. Part of any long rise in this ranking is a recording story, and this page cannot separate the two parts from the share alone."
+        ]
+      },
+      {
+        heading: "What the share cannot tell you",
+        paragraphs: [
+          "A high share does not say how many households receive anything, how the money is spent, or whether it funds consumption, schooling, housing, or investment. Those distributional questions need household data that this macro series does not contain. It also does not say the flow is stable: remittances can fall quickly when destination-country labour markets turn.",
+          "Nor does a low share mean migration is unimportant. Large economies absorb large absolute flows into small percentages of GDP. The ranking here is about macroeconomic weight at home, not about the human scale of migration."
+        ]
+      }
+    ],
+    caveats: [
+      "Latest years differ by country, up to 2025 in this set.",
+      "Informal transfer channels are captured only partially, so recorded shares understate true receipts where informal carriage is common.",
+      "A rising share can reflect a falling GDP denominator as well as rising transfers.",
+      "Formalisation of transfer channels raises recorded values without any change in underlying sending behaviour.",
+      "The set holds the 57 countries with a usable series here, not every recipient country.",
+      "No causal claim is made about why any country's share sits where it does.",
+      "Values are rounded to at most three decimals as held in the remittance source series."
+    ],
+    definitions: [
+      { term: "Personal remittances received", meaning: "Personal transfers received from abroad, recorded in balance-of-payments statistics and expressed here as a share of GDP." },
+      { term: "Share of GDP", meaning: "Remittances divided by gross domestic product, multiplied by one hundred. A denominator-driven measure as well as a flow measure." },
+      { term: "Latest reading", meaning: "The most recent year held for that country in this series." }
+    ],
+    cannotAnswer: [
+      "How many households receive remittances, or how they spend them.",
+      "How much moves through informal channels outside recorded statistics.",
+      "Whether a high share reflects migrant generosity or a small, shocked denominator."
+    ],
+    wouldChange: [
+      "Household-level receipt and spending data beside the macro share.",
+      "Bilateral corridor data showing where transfers originate.",
+      "Formal-versus-informal channel splits for the largest recipients."
+    ]
+  },
+  {
+    slug: "remittances-who-moved-fastest",
+    eyebrow: "Migration money · 57 countries",
+    title: "Rising Lifelines: Where Remittance Shares Grew Fastest",
+    description:
+      "First-to-latest moves in remittances received as a share of GDP across 57 countries. The largest relative rise is in Tanzania, from a near-zero first reading that inflates the percentage.",
+    h1: "Where did remittances grow fastest as a share of the economy?",
+    shortAnswer:
+      "Ranked by relative change, Tanzania moved most, from 0.001 percent of GDP in 1978 to 1.418 percent in 2024 (an extreme relative rise from a near-zero base). In percentage points the largest rise is Nepal at +30.814 points, and the largest fall is Turkiye at -3.979 points. As with every share series, each move mixes what happened to transfers with what happened to GDP underneath them.",
+    tableCaption:
+      "Remittance share change from first to latest reading, sorted by relative change, highest first. Each row shows its own first and latest year.",
+    sortLabel: "Sorted by relative change in remittance share, highest first.",
+    sections: [
+      {
+        heading: "Numerator stories and denominator stories",
+        paragraphs: [
+          "Tanzania leads the relative ranking from a near-zero base, from 0.001 percent of GDP in 1978 to 1.418 percent in 2024. The largest point rise belongs to Nepal at +30.814 points. A share can rise because transfers grew, because GDP shrank, or because both happened at once, and the three cases have opposite welfare meanings that this single column cannot separate.",
+          "Crises make the denominator story common: remittances often hold up or rise in dollar terms when a home economy contracts, so the share spikes precisely when households are under most stress. A rising share in a crisis year is therefore not good news wearing statistical clothing."
+        ]
+      },
+      {
+        heading: "Recording changes masquerade as growth",
+        paragraphs: [
+          "When migrants shift from cash carriage to bank and mobile-money channels, recorded remittances rise even if sent amounts are unchanged. Countries that formalised transfer channels during the window measured here will show recorded growth that is partly a measurement migration. The series cannot split real growth from formalisation growth.",
+          "Exchange-rate and balance-of-payments revisions add a second measurement layer. Large recorded moves between distant surveys should be corroborated with corridor-level or central-bank sources before being quoted as behavioural change."
+        ]
+      },
+      {
+        heading: "What the fastest moves cannot tell you",
+        paragraphs: [
+          "A fast-rising share does not say recipient households became better off in proportion. If the rise is denominator-driven, households receiving the same dollars are poorer in every other respect. If it is formalisation-driven, nothing material changed at the kitchen table at all. Only a numerator-verified rise supports a welfare reading, and verification needs the dollar series beside the share.",
+          "Nor does speed predict persistence. Transfer shares built on temporary labour demand abroad can reverse with destination-country cycles. The latest reading in the table is a position, not a trajectory guarantee."
+        ]
+      }
+    ],
+    caveats: [
+      "Share moves mix transfer changes with GDP denominator changes; the two cannot be separated from this series alone.",
+      "Formalisation of transfer channels raises recorded values without any change in amounts sent.",
+      "First readings span from 1970 onward, so windows differ in length and era.",
+      "Relative change magnifies moves from very small starting shares; point changes are shown beside it.",
+      "Informal flows are captured only partially and unevenly across countries and years.",
+      "No causal claim is made about why any country's share moved.",
+      "Values are rounded to at most three decimals as held in the remittance source series behind every row."
+    ],
+    definitions: [
+      { term: "Personal remittances received", meaning: "Recorded personal transfers from abroad as a share of GDP." },
+      { term: "Change %", meaning: "The point change expressed relative to the first reading, shown as a percentage." },
+      { term: "Denominator effect", meaning: "Movement in a share caused by the denominator (GDP) changing rather than the flow itself." }
+    ],
+    cannotAnswer: [
+      "Whether recipient households received more money, or recorded more of the same money.",
+      "How much of a rise is formalisation rather than growth in sending.",
+      "Whether the new share level will persist."
+    ],
+    wouldChange: [
+      "Remittance levels in US dollars beside shares, to separate numerator from denominator.",
+      "Channel-split data on formal versus informal transfers.",
+      "Destination-country labour indicators for the main corridors."
+    ]
+  },
+  {
+    slug: "forest-area-the-latest-picture",
+    eyebrow: "Land and forests · 57 countries",
+    title: "How Much of the Land Is Forest? The Latest Picture",
+    description:
+      "Latest forest area as a share of land across 57 countries, from 74.155 percent in Finland (2024) to 0.004 percent in Egypt, Arab Rep. (2024).",
+    h1: "How much of each country's land is actually forest?",
+    shortAnswer:
+      "Latest forest shares in this set run from 0.004 percent in Egypt, Arab Rep. (2024) to 74.155 percent in Finland (2024), with a median of 31.819 percent. The ranking is dominated by geography and climate: countries that are mostly desert, tundra, or dense farmland sit at the bottom regardless of policy, which is why the companion story on falls from peak carries the change information.",
+    tableCaption:
+      "Forest area as a share of land area, sorted by latest reading, highest first. Each row shows its own first and latest year.",
+    sortLabel: "Sorted by latest forest share, highest first.",
+    sections: [
+      {
+        heading: "Geography sets the ceiling",
+        paragraphs: [
+          "Finland records the highest latest share at 74.155 percent in 2024. At the other end, Egypt, Arab Rep. records 0.004 percent in 2024, a desert economy where the share measures scarcity of suitable land rather than effort. Between those poles sits the median country at 31.819 percent.",
+          "A share-of-land ranking therefore rewards countries whose climate grows trees easily and penalises those whose does not. It is a description of land cover, not a league table of environmental virtue, and this page does not present it as one."
+        ]
+      },
+      {
+        heading: "Share is not area, and area is not health",
+        paragraphs: [
+          "Because the denominator is total land area, a small country can outrank a large one while holding far fewer hectares of forest. Absolute forest area would rank these countries almost in reverse. Neither ranking is wrong; they answer different questions, and quoting the share ranking as if it were about total forest wealth would be a category error.",
+          "The share also cannot distinguish old-growth from plantation forest, or dense canopy from sparse woodland counted under the same land-use definition. Two countries at the same share can hold forests of very different ecological content, which this single percentage cannot express."
+        ]
+      },
+      {
+        heading: "What the latest share cannot tell you",
+        paragraphs: [
+          "A high latest share does not mean forest is stable or growing; decline is measured in the companion story. A low share does not mean a country is deforesting now; it may have converted its land long ago. Level and change are different questions and this page answers only the first.",
+          "It also cannot tell you about carbon, biodiversity, or timber value. Area share is the bluntest forest statistic there is, useful as a starting map and insufficient as a verdict."
+        ]
+      }
+    ],
+    caveats: [
+      "Latest years differ by country, up to 2024 in this set.",
+      "Interim years in this annual series are estimated between infrequent forest assessments, so smooth paths partly reflect interpolation.",
+      "The share does not distinguish natural forest from plantations, or dense from sparse canopy under the land-use definition.",
+      "Small countries can rank high on share while holding little absolute forest area.",
+      "The set holds the 57 countries with a usable series here, not every country.",
+      "No causal claim is made about why any country's share sits where it does.",
+      "Values are rounded to at most three decimals as held in the forest source series."
+    ],
+    definitions: [
+      { term: "Forest area share", meaning: "Forest land area as a percentage of total land area, from FAO assessments published through the World Bank." },
+      { term: "Latest reading", meaning: "The most recent year held for that country in this series." },
+      { term: "Median of the set", meaning: "The middle latest value among countries in this sample, not a world average." }
+    ],
+    cannotAnswer: [
+      "Whether a country's forest is growing, shrinking, or merely reclassified.",
+      "How much carbon or biodiversity the forest holds.",
+      "How large the forest is in absolute hectares."
+    ],
+    wouldChange: [
+      "Absolute forest area beside the share, for size context.",
+      "Natural forest versus plantation splits.",
+      "Canopy density or biomass measures beside area share."
+    ]
+  },
+  {
+    slug: "forest-area-where-it-fell",
+    eyebrow: "Land and forests · 57 countries",
+    title: "Where Forest Cover Fell Furthest From Its Peak",
+    description:
+      "Countries ranked by fall in forest area share from their own peak reading. The largest fall belongs to Myanmar, from 60.009 percent in 1990 to 41.958 percent in 2024.",
+    h1: "Which countries lost the most forest share from their peak?",
+    shortAnswer:
+      "The largest fall from peak in this set belongs to Myanmar: from 60.009 percent in 1990 to 41.958 percent in 2024, a fall of 18.051 points. By first-to-latest change the largest fall is Myanmar at -18.051 points. Distance from peak and change over the held window disagree wherever a country's peak sits inside its window, which is why both numbers stay in the table.",
+    tableCaption:
+      "Fall from peak forest share to the latest reading, sorted by fall from peak, highest first. Peak year is shown there as the peak reading's year.",
+    sortLabel: "Sorted by fall from peak, highest first.",
+    figure: { src: "/images/data-stories/forest-area-where-it-fell.svg", alt: "Dumbbell chart from peak to latest forest area share for 57 countries, sorted by fall from peak. Myanmar shows the largest fall among the labelled rows.", caption: "Peak (grey) to latest (blue) forest area share, sorted by fall from peak. Source: World Bank AG.LND.FRST.ZS, retrieved December 2026.", width: 1600, height: 2966 },
+    sections: [
+      {
+        heading: "Peak distance is not the same as recent loss",
+        paragraphs: [
+          "Myanmar tops this ranking with a fall of 18.051 points from its peak of 60.009 percent in 1990 to 41.958 percent in 2024. A peak measured decades ago makes a large distance almost automatic for any country that converted forest early: the fall accumulates over the whole modern era, not over recent policy.",
+          "By first-to-latest change, the largest fall is Myanmar at -18.051 points. Where peak and first reading coincide, the two rankings agree. Where they do not, this page is measuring two different histories and says so in the table rather than forcing one ranking to do both jobs."
+        ]
+      },
+      {
+        heading: "Net share hides gross churn",
+        paragraphs: [
+          "Forest area share is a net concept: gains from planting and regrowth offset losses from clearing in the same number. A country can record a modest net fall while clearing large old-growth areas and planting smaller new ones, or record stability while both flows are large. The net share cannot distinguish those worlds, and neither can this page.",
+          "Reclassification adds a second layer. Changes in forest definitions between assessment rounds can move a country's share without a single tree changing. Interpolated interim years smooth those breaks into gradual slopes that look like measured annual change."
+        ]
+      },
+      {
+        heading: "What a fall cannot tell you",
+        paragraphs: [
+          "A fall from peak does not identify its driver. Agricultural expansion, logging, urban growth, fire, and reclassification all land in the same column, and the drivers have opposite policy readings. It also cannot say whether the fall has stopped: the latest reading is a level, and the companion slope into it is held in the note series behind each row.",
+          "Nor does a stable share guarantee stable forest quality. Area can hold while composition degrades, which this area-only metric is blind to by construction."
+        ]
+      }
+    ],
+    caveats: [
+      "Fall from peak depends on when each country's peak occurred; peaks from decades ago inflate distance mechanically.",
+      "Interim annual values are estimated between infrequent forest assessments, so smooth paths partly reflect interpolation.",
+      "Net share change conceals gross losses and gains occurring simultaneously.",
+      "Definition or classification changes between assessments can move the share without physical change on the ground.",
+      "The set holds the 57 countries with a usable series here.",
+      "No causal claim is made about why any country's forest share fell.",
+      "Values are rounded to at most three decimals as held in the forest source series behind every row."
+    ],
+    definitions: [
+      { term: "Peak reading", meaning: "The highest forest area share recorded for that country in its held series, with its year shown in the table." },
+      { term: "Fall from peak", meaning: "Peak share minus latest share, in percentage points." },
+      { term: "Forest area share", meaning: "Forest land as a percentage of total land area, from FAO assessments published through the World Bank." }
+    ],
+    cannotAnswer: [
+      "Whether losses were natural forest or plantations, gross or net of regrowth.",
+      "Whether the fall is continuing, stopped, or reversed after the latest reading.",
+      "What carbon or biodiversity consequences the fall carried."
+    ],
+    wouldChange: [
+      "Gross loss and gross gain reported separately beside net share.",
+      "Natural forest area beside total forest area.",
+      "Annual remote-sensing series to replace interpolated assessments."
+    ]
+  },
+  {
+    slug: "learning-adjusted-years-the-latest-picture",
+    eyebrow: "Human capital · 58 countries",
+    title: "Years in School vs Years of Learning: The Latest Picture",
+    description:
+      "Latest learning-adjusted years of school across 58 countries, from 12.813 years in Singapore (2020) to 4.336 years in Uganda (2020).",
+    h1: "How many years of learning does a child actually get?",
+    shortAnswer:
+      "Latest learning-adjusted years in this set run from 4.336 years in Uganda (2020) to 12.813 years in Singapore (2020), with a median of 9.8 years. The measure already discounts time sat in classrooms by how much students demonstrably learn there, which is why it is usually far below raw years of schooling for the same country.",
+    tableCaption:
+      "Learning-adjusted years of school, sorted by latest benchmark, highest first. Each row shows its own first and latest benchmark year.",
+    sortLabel: "Sorted by latest learning-adjusted years, highest first.",
+    figure: { src: "/images/data-stories/learning-adjusted-years-the-latest-picture.svg", alt: "Dumbbell chart of learning-adjusted years of school from first to latest HCI benchmark for 58 countries. Singapore leads at 12.8 years and Uganda is lowest at 4.3.", caption: "First (grey) to latest (blue) learning-adjusted years by country, sorted by latest value. Benchmark years differ by country; see the table. Source: World Bank HD.HCI.LAYS, retrieved December 2026.", width: 1600, height: 3014 },
+    sections: [
+      {
+        heading: "Seat time is not learning time",
+        paragraphs: [
+          "Singapore records 12.813 learning-adjusted years in 2020, the highest in this set, while Uganda records 4.336 years in 2020. The median country sits at 9.8 years. That spread is far wider than any plausible spread in nominal years of schooling, because the adjustment multiplies years enrolled by a learning-quality factor derived from harmonised test scores.",
+          "A country can therefore expand schooling for years while its learning-adjusted measure barely moves, if test performance does not follow enrolment. This series is built to expose exactly that gap between attendance and learning."
+        ]
+      },
+      {
+        heading: "Benchmarks, not annual readings",
+        paragraphs: [
+          "Learning-adjusted years are published for benchmark rounds rather than every year, and latest benchmarks in this set run from 2020 to 2020. A country whose latest benchmark is older describes the learning conditions of that round, not the present classroom.",
+          "Harmonisation across different international assessments is also a modelling step. Scores from different testing programmes are placed on a common scale by the Human Capital Project before the adjustment is computed, so small differences between neighbouring rows partly reflect linking choices, not only classroom reality."
+        ]
+      },
+      {
+        heading: "What adjusted years cannot tell you",
+        paragraphs: [
+          "The measure averages learning quality over a whole cohort's expected schooling. It cannot say which subjects, regions, or income groups drive a country's value, and it cannot detect a sharp recent deterioration between benchmarks. Pandemic-era learning losses that postdate a country's latest benchmark are simply absent from its row.",
+          "It also cannot rank teaching quality on its own. Socioeconomic composition of the tested cohort moves harmonised scores for reasons outside school control, which this single adjusted number folds in without separation."
+        ]
+      }
+    ],
+    caveats: [
+      "Benchmark years differ by country; latest readings run from 2020 to 2020 in this set.",
+      "Harmonised test scores link different international assessments onto one scale; linking choices affect small differences between countries.",
+      "The measure adjusts expected schooling by learning outcomes and is not a count of years attended.",
+      "Countries missing a usable benchmark series are excluded, leaving 58 in the set.",
+      "Post-benchmark shocks such as pandemic school closures are not reflected in rows whose latest benchmark predates them.",
+      "No causal claim is made about why any country's adjusted years sit where they do.",
+      "Values are rounded to at most three decimals as held in the human-capital source series."
+    ],
+    definitions: [
+      { term: "Learning-adjusted years of school", meaning: "Expected years of schooling discounted by harmonised learning outcomes, published by the World Bank Human Capital Project." },
+      { term: "Benchmark", meaning: "A Human Capital Project round (2010, 2017, 2018, or 2020) at which the measure is computed for a country." },
+      { term: "Latest reading", meaning: "The most recent benchmark held for that country, in the year shown in the table." }
+    ],
+    cannotAnswer: [
+      "How learning changed since a country's latest benchmark round.",
+      "Which subjects or regions drive a country's adjusted value.",
+      "How much of a gap is school quality versus student background composition."
+    ],
+    wouldChange: [
+      "A post-pandemic benchmark round for every country in the set.",
+      "Subject-specific adjusted years, such as reading-only measures.",
+      "Distributional splits of learning outcomes within countries."
+    ]
+  },
+  {
+    slug: "learning-adjusted-years-and-gdp-per-capita",
+    eyebrow: "Human capital and income · 47 countries with both series",
+    title: "Learning, Not Just Schooling: Adjusted Years Beside GDP per Capita",
+    description:
+      "Latest learning-adjusted years against GDP per capita for 47 countries. Singapore leads learning at 12.813 years (2020), while Ireland leads income at 131,592.462 constant 2015 US dollars (2025).",
+    h1: "Does richer mean more learning per year of schooling?",
+    shortAnswer:
+      "In this paired set, Singapore records the most learning-adjusted years at 12.813 in 2020, and Uganda the fewest at 4.336 in 2020. The highest GDP per capita belongs to Ireland at 131,592.462 constant 2015 US dollars in 2025, with learning-adjusted years of 11.595. Income level and adjusted learning rise together broadly, but the countries that turn schooling into learning most efficiently are not simply the richest ones in the table.",
+    tableCaption:
+      "Learning-adjusted years beside GDP per capita (constant 2015 US$), first and latest benchmarks for both series where held.",
+    sortLabel: "Sorted by latest learning-adjusted years, highest first.",
+    figure: { src: "/images/data-stories/learning-adjusted-years-and-gdp-per-capita.svg", alt: "Scatter of learning-adjusted years of school against GDP per capita on a log scale. Singapore leads learning at 12.8 years; labelled extremes mark the highest GDP and lowest learning values.", caption: "Latest learning-adjusted years against GDP per capita (constant 2015 US$, log scale) for countries with both series. Sources: World Bank HD.HCI.LAYS and NY.GDP.PCAP.KD, retrieved December 2026." },
+    sections: [
+      {
+        heading: "Income buys schooling more easily than learning",
+        paragraphs: [
+          "The scatter above places each country once, GDP per capita on a logarithmic horizontal axis against learning-adjusted years vertically. Singapore leads the learning axis at 12.813 years in 2020, while the income axis is led by Ireland at 131,592.462 constant 2015 US dollars in 2025, whose own learning-adjusted value is 11.595 years. Upper-income countries cluster high on both axes, yet several sit well below the learning leaders at similar incomes, which is the efficiency variation this pairing exists to show.",
+          "At the bottom, Uganda combines the fewest adjusted years at 4.336 in 2020 with low income per capita, so schooling quantity and learning quality constrain each other there. No single axis describes that position; the pair is required."
+        ]
+      },
+      {
+        heading: "Why the pair is stricter than either series",
+        paragraphs: [
+          "GDP per capita measures output per person without asking how it was produced or distributed. Learning-adjusted years measure the human capital stock schooling actually delivers. A resource-rich economy can post very high income per capita with middling learning conversion, while an economy investing heavily in school quality can post learning values above its income peers. Reading either series alone would miss one half of that sentence.",
+          "The pairing also disciplines causal language. Rich countries can afford more schooling, so part of the association runs from income to learning inputs. Better learning can also raise future income. This cross-section at latest benchmarks cannot separate those directions, and this page does not pretend otherwise."
+        ]
+      },
+      {
+        heading: "What the pairing cannot tell you",
+        paragraphs: [
+          "Benchmark years for learning and the latest GDP year rarely coincide, so each dot mixes periods. A country whose learning benchmark predates a schooling reform will be plotted with the old learning value against newer income, understating current conversion in whichever direction the reform moved it.",
+          "Harmonisation choices behind learning-adjusted years also travel into the scatter unchanged. Linking different international assessments onto one scale is modelling, and countries tested by different programmes at different times carry linking uncertainty that the point positions do not show."
+        ]
+      }
+    ],
+    caveats: [
+      "Only countries with both series are plotted; the paired set holds 47 countries.",
+      "Learning benchmarks and GDP years differ within each row, so a dot mixes readings from different periods.",
+      "GDP per capita is in constant 2015 US dollars; the horizontal axis is logarithmic.",
+      "Harmonised test-score linking across assessment programmes affects small vertical differences between countries.",
+      "Post-benchmark learning shocks are absent from rows whose latest benchmark predates them.",
+      "No causal claim is made in either direction between income and learning.",
+      "Values are rounded to at most three decimals as held in the human-capital source series behind every row."
+    ],
+    definitions: [
+      { term: "Learning-adjusted years of school", meaning: "Expected years of schooling discounted by harmonised learning outcomes, from the World Bank Human Capital Project." },
+      { term: "GDP per capita, constant 2015 US$", meaning: "Total output divided by population in inflation-adjusted US dollars." },
+      { term: "Paired set", meaning: "Countries holding both series. Countries missing either are excluded and counted in the pairing note." }
+    ],
+    cannotAnswer: [
+      "Whether income growth causes learning gains, or the reverse, in any country here.",
+      "How learning changed after each country's latest benchmark.",
+      "Which subjects drive a country's adjusted value."
+    ],
+    wouldChange: [
+      "A common benchmark year for learning and income across the set.",
+      "Subject-specific learning measures beside the headline adjusted years.",
+      "Within-country paths over successive benchmarks beside the cross-section."
     ]
   }
 ];
