@@ -233,6 +233,19 @@ export const analyticsWork: AnalyticsWork[] = [
     sourceUrl: "https://api.bls.gov/publicAPI/v1/timeseries/data/CUUR0000SA0",
   },
   {
+    slug: "bls-data-scientists-pay-employment-may2025",
+    name: "Data Scientist Pay and Jobs, May 2025: Median $120,230 Across the Distribution",
+    kind: "Data note",
+    domain: "Labour",
+    summary:
+      "BLS May 2025 percentiles and mean wages for data scientists, same-file comparisons with close occupations, and projections growth to 2035 separated from survey employment.",
+    tags: ["Data note", "Labour", "Primary source"],
+    href: "/data-analytics/notes/bls-data-scientists-pay-employment-may2025",
+    year: "2026",
+    dataset: "Data scientists annual wage percentiles and employment, May 2025 (BLS OEWS)",
+    sourceUrl: "https://www.bls.gov/oes/special-requests/oesm25nat.zip",
+  },
+  {
     slug: "fred-10-year-yield",
     name: "US 10-Year Treasury Yield, Latest Four Observations",
     kind: "Data note",
