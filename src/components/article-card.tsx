@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import type { Article } from "@/lib/articles";
 
@@ -8,6 +9,18 @@ export function ArticleCard({ article }: { article: Article }) {
       transitionTypes={["nav-forward"]}
       className="editorial-card group flex h-full flex-col rounded-2xl border border-border bg-surface p-6 transition-all duration-300 hover:-translate-y-0.5 hover:border-accent/30 hover:bg-tint focus-visible:outline-2 focus-visible:outline-accent"
     >
+      {article.image && (
+        <div className="mb-4 overflow-hidden rounded-lg">
+          <Image
+            src={article.image}
+            alt={article.imageAlt ?? ""}
+            width={800}
+            height={450}
+            sizes="(max-width: 768px) 100vw, 400px"
+            className="aspect-[16/9] w-full object-cover"
+          />
+        </div>
+      )}
       <div className="flex flex-wrap gap-1.5">
         {article.tags.slice(0, 3).map((tag) => (
           <span
