@@ -63,12 +63,17 @@ async function buildLlmsFullText(): Promise<string> {
           w.kind === "Data note"
       )
       .map(async (w) => {
-        const path =
-          w.kind === "Data note"
-            ? "notes/" + w.slug
-            : w.href.startsWith("/data-analytics/portfolio/")
-              ? "portfolio/" + w.slug
-              : w.slug;
+        // Data notes are indexed by title, URL, and summary instead of
+        // embedding every full note body: with 900+ notes the file passed
+        // the 20 MB limit for a prerendered ISR page. Each note keeps its
+        // own page and its index line in llms.txt; articles, case studies,
+        // answers, and portfolio demos below stay complete.
+        if (w.kind === "Data note") {
+          return `## ${w.name}\n\n- URL: ${site.url}${w.href}\n- Dataset: ${w.dataset ?? "see page"}\n- Summary: ${w.summary}\n`;
+        }
+        const path = w.href.startsWith("/data-analytics/portfolio/")
+          ? "portfolio/" + w.slug
+          : w.slug;
         const raw = await readBody("data-analytics", path);
         return `## ${w.name}\n\n- URL: ${site.url}${w.href}\n- Dataset: ${w.dataset ?? "see page"}\n\n${raw.trim()}\n`;
       })
@@ -99,7 +104,7 @@ ${sample}
 
 > ${site.description}
 
-Below is the complete content of the ${sortedArticles.length} curated articles, the published project case studies, and the public-data analytics demos and open datasets on the site, in markdown. The canonical page URLs are listed under each heading. The wider archive of templated drafts is not included.
+Below is the complete content of the ${sortedArticles.length} curated articles, the published project case studies, the buyer-question answers, the portfolio demos, and the open datasets on the site, in markdown. Data notes are indexed by title and URL only, so this file stays servable as one document; open a note page for its full sourced text. The canonical page URLs are listed under each heading. The wider archive of templated drafts is not included.
 
 ## Data story categories
 
