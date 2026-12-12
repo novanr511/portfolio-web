@@ -272,6 +272,19 @@ export const analyticsWork: AnalyticsWork[] = [
     sourceUrl: "https://nces.ed.gov/ipeds/datacenter/data-files.aspx",
   },
   {
+    slug: "google-trends-by-region-index-explained",
+    name: "Google Trends by Region, Explained: Why Singapore Is 100 and the US Is 41",
+    kind: "Data note",
+    domain: "Technology",
+    summary:
+      "How Google Trends by-region indexes are normalized, why Singapore scores 100 while the US scores 41, and why rising percentages from tiny bases mislead, from eight archived exports.",
+    tags: ["Data note", "Technology", "Primary source"],
+    href: "/data-analytics/notes/google-trends-by-region-index-explained",
+    year: "2026",
+    dataset: "Google Trends search interest indexes, top and rising related queries plus by-region data science",
+    sourceUrl: "https://trends.google.com/trends/explore",
+  },
+  {
     slug: "fred-10-year-yield",
     name: "US 10-Year Treasury Yield, Latest Four Observations",
     kind: "Data note",
