@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import matter from "gray-matter";
+import { cacheLife } from "next/cache";
 import { analyticsWork } from "@/lib/data-analytics";
 import { answers } from "@/lib/answers";
 import { dataStoryCategories } from "@/lib/data-story-archive";
@@ -18,7 +19,9 @@ import { getDatasets, readDatasetRows } from "@/lib/data-library";
  * route is prerendered at build time; no `dynamic` segment config is needed
  * (and `force-static` is incompatible with cacheComponents).
  */
-export async function GET() {
+async function buildLlmsFullText(): Promise<string> {
+  'use cache';
+  cacheLife('days');
   const sortedArticles = await getSortedArticles();
   const studies = await getProjectStudies();
   const dataStoryCategoryLines = dataStoryCategories()
@@ -109,6 +112,11 @@ ${dataStoryCategoryLines}
 ${[...sections, ...studySections, ...answerSections, ...demoSections, ...datasetSections].join("\n---\n\n")}
 `;
 
+  return body;
+}
+
+export async function GET() {
+  const body = await buildLlmsFullText();
   return new Response(body, {
     headers: {
       "Content-Type": "text/plain; charset=utf-8",

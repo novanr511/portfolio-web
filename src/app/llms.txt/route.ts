@@ -1,3 +1,4 @@
+import { cacheLife } from "next/cache";
 import { analyticsWork } from "@/lib/data-analytics";
 import { answers } from "@/lib/answers";
 import { dataStoryCategories } from "@/lib/data-story-archive";
@@ -14,7 +15,9 @@ import { getDatasets } from "@/lib/data-library";
  * returns only the curated allowlist, so this index lists the pieces that are
  * actually published rather than every file in the archive.
  */
-export async function GET() {
+async function buildLlmsText(): Promise<string> {
+  'use cache';
+  cacheLife('days');
   const sortedArticles = await getSortedArticles();
   const studies = await getProjectStudies();
   const articleLines = sortedArticles
@@ -144,8 +147,17 @@ ${projectsSection}${analyticsSection}${answerSection}${portfolioSection}${dataSt
 - GitHub: ${site.social.github}
 `;
 
+  return body;
+}
+
+export async function GET() {
+  const body = await buildLlmsText();
   return new Response(body, {
-    headers: { "Content-Type": "text/plain; charset=utf-8" },
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control":
+        "public, max-age=0, s-maxage=86400, stale-while-revalidate=604800",
+    },
   });
 }
 
