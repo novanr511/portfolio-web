@@ -259,6 +259,19 @@ export const analyticsWork: AnalyticsWork[] = [
     sourceUrl: "https://www.census.gov/hfp/btos/data_downloads",
   },
   {
+    slug: "nces-data-science-completions-2020-2025",
+    name: "Data Science Degrees Conferred, 2019-20 to 2024-25: Master's Awards Are the Majority in Every Year Shown",
+    kind: "Data note",
+    domain: "Labour",
+    summary:
+      "IPEDS first-major awards under CIP 30.7001 by award level from 2019-20 to 2024-25, with master shares and institution counts, basis stated.",
+    tags: ["Data note", "Labour", "Primary source"],
+    href: "/data-analytics/notes/nces-data-science-completions-2020-2025",
+    year: "2026",
+    dataset: "IPEDS completions under CIP 30.7001 by award level, first major",
+    sourceUrl: "https://nces.ed.gov/ipeds/datacenter/data-files.aspx",
+  },
+  {
     slug: "fred-10-year-yield",
     name: "US 10-Year Treasury Yield, Latest Four Observations",
     kind: "Data note",
