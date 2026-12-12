@@ -246,6 +246,19 @@ export const analyticsWork: AnalyticsWork[] = [
     sourceUrl: "https://www.bls.gov/oes/special-requests/oesm25nat.zip",
   },
   {
+    slug: "census-btos-business-ai-use-2025-2026",
+    name: "Businesses Using AI in the Last Two Weeks, 2025 to 2026: Census BTOS",
+    kind: "Data note",
+    domain: "Business",
+    summary:
+      "Census BTOS biweekly series on businesses using AI in any function in the last two weeks, national trend plus sector and firm size breakdowns with standard errors.",
+    tags: ["Data note", "Business", "Primary source"],
+    href: "/data-analytics/notes/census-btos-business-ai-use-2025-2026",
+    year: "2026",
+    dataset: "Percent of businesses using AI (SI) in last two weeks, BTOS core questions",
+    sourceUrl: "https://www.census.gov/hfp/btos/data_downloads",
+  },
+  {
     slug: "fred-10-year-yield",
     name: "US 10-Year Treasury Yield, Latest Four Observations",
     kind: "Data note",
