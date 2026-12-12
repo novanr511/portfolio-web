@@ -30,6 +30,13 @@ const nextConfig: NextConfig = {
   },
   cacheComponents: true,
   partialPrefetching: true,
+  // All site imagery is self-hosted and pre-sized (webp thumbnails, note
+  // graphics, diagrams). Serving files directly avoids the Vercel Image
+  // Optimization quota, which returns HTTP 402 once exhausted and breaks
+  // every optimized image on the site.
+  images: {
+    unoptimized: true,
+  },
 
   /**
    * The curated archive stays on disk but is no longer published. Send every
