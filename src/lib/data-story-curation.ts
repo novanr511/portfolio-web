@@ -1,4 +1,5 @@
 import type { Story } from "./data-stories";
+import { storyThumbs } from "./story-thumbs";
 
 /**
  * A small front door for the 100 story archive. Each featured story shows a
@@ -80,6 +81,8 @@ export type StoryItem = {
   description: string;
   topic: string;
   lens: StoryLens;
+  thumbSrc?: string;
+  thumbAlt?: string;
 };
 
 export function storyItems(stories: Story[]): StoryItem[] {
@@ -89,7 +92,9 @@ export function storyItems(stories: Story[]): StoryItem[] {
     title: story.title,
     description: story.description,
     topic: storyTopic(story),
-    lens: storyLens(story)
+    lens: storyLens(story),
+    thumbSrc: storyThumbs[story.slug]?.src,
+    thumbAlt: storyThumbs[story.slug]?.alt
   }));
 }
 

@@ -3,7 +3,9 @@ import Link from "next/link";
 import { ViewTransition } from "react";
 import { allStories } from "@/lib/data-stories";
 import { featuredStories, storyItems } from "@/lib/data-story-curation";
+import Image from "next/image";
 import { StoryExplorer } from "@/components/story-explorer";
+import { storyThumbs } from "@/lib/story-thumbs";
 
 export const metadata: Metadata = {
   title: "All Data Stories",
@@ -70,6 +72,9 @@ export default function AllStoriesPage() {
                 href={"/data-analytics/data-story/" + story.slug}
                 className="editorial-card group flex h-full flex-col rounded-2xl border border-border bg-background/70 p-5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
               >
+                {storyThumbs[story.slug] && (
+                  <Image src={storyThumbs[story.slug].src} alt={storyThumbs[story.slug].alt} width={800} height={450} className="mb-4 aspect-[16/9] w-full rounded-lg object-cover" />
+                )}
                 <p className="page-eyebrow">{method}</p>
                 <h3 className="mt-2 text-[15px] font-semibold leading-snug tracking-tight text-foreground group-hover:text-accent">
                   {story.title}
