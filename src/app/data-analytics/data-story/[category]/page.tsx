@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ViewTransition } from "react";
-import { DataStoryCard } from "@/components/data-story-card";
 import {
   dataStoryCategories,
   findDataStoryCategory,
@@ -77,13 +76,48 @@ export default async function DataStoryCategoryPage({ params }: Props) {
 
   const featured = items[0];
   const second = items[1];
-  const rest = items.slice(2);
+  const third = items[2];
+  const listRows = items.slice(3, 13);
+  const archiveRest = items.slice(13);
 
   const tagCounts = new Map<string, number>();
   for (const item of items) {
     for (const tag of item.tags) tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
   }
-  const topTags = [...tagCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([tag]) => tag);
+  const topTags = [...tagCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+
+  const bucketDefs: { label: string; keywords: string[] }[] = [
+    { label: "Banking", keywords: ["bank"] },
+    { label: "Credit", keywords: ["credit"] },
+    { label: "Lending", keywords: ["lending"] },
+    { label: "Interest", keywords: ["interest"] },
+    { label: "Reserves", keywords: ["reserves"] },
+    { label: "Money", keywords: ["money"] },
+    { label: "GDP", keywords: ["gdp"] },
+    { label: "Trade", keywords: ["trade"] },
+    { label: "Debt", keywords: ["debt"] },
+    { label: "Tax and revenue", keywords: ["tax", "revenue"] },
+    { label: "Prices", keywords: ["price", "inflation"] },
+    { label: "Poverty", keywords: ["poverty"] },
+    { label: "Health", keywords: ["health", "mortality"] },
+    { label: "Education", keywords: ["education", "schooling", "learning"] },
+    { label: "Work", keywords: ["employment", "labour", "labor"] },
+    { label: "Energy", keywords: ["energy", "electricity"] },
+    { label: "Climate", keywords: ["climate"] },
+    { label: "Population", keywords: ["population", "fertility", "urban"] },
+    { label: "Digital", keywords: ["internet", "digital", "mobile"] },
+  ];
+  const buckets = bucketDefs
+    .map((def) => ({
+      ...def,
+      count: items.filter((item) => {
+        const hay = (item.name + " " + item.summary + " " + (item.dataset ?? "") + " " + item.tags.join(" ")).toLowerCase();
+        return def.keywords.some((k) => hay.includes(k));
+      }).length,
+    }))
+    .filter((b) => b.count >= 3)
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 8);
 
   const domainIntros: Record<string, string> = {
     Finance: "Notes on money, banking, prices, and public finance, built from official releases and datasets with the period and unit stated on each page.",
@@ -101,6 +135,14 @@ export default async function DataStoryCategoryPage({ params }: Props) {
     domainIntros[entry.domain] ??
     "Data notes about " + entry.domain.toLowerCase() + ", each built from a named primary source with reported values, derived calculations, and stated limits.";
 
+  const otherTopics = categories
+    .filter((c) => c.slug !== entry.slug)
+    .sort((a, b) => b.items.length - a.items.length)
+    .slice(0, 4);
+
+  const eyebrowFor = (work: (typeof items)[number]) =>
+    "Data note | " + (work.domain ?? entry.domain) + " | " + work.year;
+
   return (
     <ViewTransition
       enter={{ "nav-forward": "nav-forward", "nav-back": "nav-back", default: "none" }}
@@ -112,8 +154,8 @@ export default async function DataStoryCategoryPage({ params }: Props) {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
       />
 
-      <section className="bg-neutral-950 text-neutral-50" aria-labelledby="topic-heading">
-        <div className="mx-auto max-w-6xl px-6 pb-12 pt-10">
+      <div className="bg-neutral-950 text-neutral-100">
+        <section className="mx-auto max-w-6xl px-6 pb-12 pt-10" aria-labelledby="topic-heading">
           <nav aria-label="Breadcrumb">
             <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
               <li><Link href="/" className="text-sky-300 hover:underline">Home</Link></li>
@@ -124,113 +166,237 @@ export default async function DataStoryCategoryPage({ params }: Props) {
             </ol>
           </nav>
 
-          <p className="mt-8 text-[11px] font-semibold uppercase tracking-[0.18em] text-sky-300">Data notes topic</p>
-          <h1 id="topic-heading" className="mt-3 text-[42px] font-bold leading-none tracking-tight sm:text-[56px]">{entry.domain}</h1>
-          <p className="mt-5 max-w-2xl text-[16px] leading-relaxed text-neutral-300">{domainIntro}</p>
-          <p className="mt-3 text-[13px] text-neutral-400">
-            {items.length} data notes in this topic, each with reported values, derived calculations, and a primary source. Order is randomized from this same relevant set and stays stable between builds. No pagination.
-          </p>
+          <div className="mt-9 grid gap-8 lg:grid-cols-[1.5fr_1fr] lg:items-end">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-sky-300">Data notes topic</p>
+              <h1 id="topic-heading" className="mt-3 text-[44px] font-bold leading-none tracking-tight text-white sm:text-[60px]">{entry.domain}</h1>
+              <p className="mt-5 max-w-2xl text-[16px] leading-relaxed text-neutral-300">{domainIntro}</p>
+              <p className="mt-3 text-[13.5px] text-neutral-400">
+                Showing all {items.length} notes in this topic, each with reported values, derived calculations, and a primary source.
+              </p>
+            </div>
+            <form action="/search" method="get" role="search" className="lg:justify-self-end">
+              <label className="text-[11px] font-semibold uppercase tracking-[0.16em] text-neutral-400" htmlFor="topic-search">Search within this topic</label>
+              <div className="mt-2 flex items-center gap-2">
+                <input
+                  id="topic-search"
+                  name="q"
+                  type="search"
+                  placeholder={"Search " + entry.domain.toLowerCase() + " notes..."}
+                  className="h-11 min-w-0 flex-1 rounded-md border border-white/25 bg-white px-4 text-[14px] text-neutral-900 placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-sky-300 lg:w-64 lg:flex-none"
+                />
+                <button type="submit" className="inline-flex h-11 items-center rounded-md bg-sky-300 px-4 text-[14px] font-semibold text-neutral-950 transition-opacity hover:opacity-90">
+                  Search
+                </button>
+              </div>
+              <p className="mt-2 text-[12px] text-neutral-500">Try a measure, a country, or a source name.</p>
+            </form>
+          </div>
 
-          {topTags.length > 0 && (
-            <nav className="mt-8 flex flex-wrap gap-2" aria-label={"Common tags in " + entry.domain}>
-              {topTags.map((tag) => (
+          {buckets.length > 0 && (
+            <nav className="mt-9 flex flex-wrap gap-2 border-y border-white/15 py-5" aria-label={"Subtopics within " + entry.domain}>
+              {buckets.map((bucket) => (
                 <Link
-                  key={tag}
-                  href={"/search?q=" + encodeURIComponent(tag)}
-                  className="inline-flex min-h-11 items-center rounded-full border border-white/30 px-4 py-2 text-[13px] font-medium text-neutral-100 transition-colors hover:border-sky-300 hover:text-sky-200"
+                  key={bucket.label}
+                  href={"/search?q=" + encodeURIComponent(bucket.keywords[0])}
+                  className="inline-flex min-h-11 items-baseline gap-1.5 rounded-full border border-white/30 px-4 py-2 text-[13px] font-medium text-neutral-100 transition-colors hover:border-sky-300 hover:text-sky-200"
                 >
-                  {tag}
+                  {bucket.label}
+                  <span className="text-[11.5px] text-neutral-400">{bucket.count}</span>
                 </Link>
               ))}
             </nav>
           )}
-        </div>
-      </section>
 
-      <div className="mx-auto max-w-6xl px-6 pb-24">
-        {featured && (
-          <section className="mt-12 grid gap-10 lg:grid-cols-3" aria-label={"Featured " + entry.domain + " note"}>
-            <Link
-              href={featured.href}
-              className="group block border-t-2 border-foreground pt-5 focus-visible:outline-2 focus-visible:outline-accent lg:col-span-2"
-            >
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">
-                Data note | {featured.domain ?? entry.domain} | {featured.year}
-              </p>
-              <h2 className="mt-3 font-serif text-[32px] leading-tight group-hover:text-accent sm:text-[40px]">{featured.name}</h2>
-              <p className="mt-4 max-w-2xl text-[16px] leading-relaxed text-muted">{featured.summary}</p>
-              {featured.dataset && <p className="mt-3 text-[13px] text-muted">{featured.dataset}</p>}
-              <span className="mt-5 inline-flex items-center gap-1 text-[14px] font-medium text-accent">
-                Read the note <span aria-hidden>→</span>
-              </span>
-            </Link>
+          <dl className="mt-6 grid grid-cols-3 gap-6">
+            {[
+              { value: items.length, label: "Notes in this topic" },
+              { value: buckets.length, label: "Subtopics indexed" },
+              { value: tagCounts.size, label: "Tags indexed" },
+            ].map((stat) => (
+              <div key={stat.label}>
+                <dt className="order-2 mt-1 block text-[11px] font-medium uppercase tracking-[0.14em] text-neutral-400">{stat.label}</dt>
+                <dd className="font-serif text-[30px] leading-none text-white">{stat.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
 
-            {second && (
-              <Link
-                href={second.href}
-                className="group block border-t-2 border-border pt-5 focus-visible:outline-2 focus-visible:outline-accent"
-              >
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">
-                  Data note | {second.domain ?? entry.domain} | {second.year}
-                </p>
-                <h2 className="mt-3 font-serif text-[24px] leading-snug group-hover:text-accent">{second.name}</h2>
-                <p className="mt-3 line-clamp-5 text-[14px] leading-relaxed text-muted">{second.summary}</p>
-                <span className="mt-4 inline-flex items-center gap-1 text-[13.5px] font-medium text-accent">
+        <div className="mx-auto max-w-6xl px-6 pb-24">
+          {featured && (
+            <section className="grid gap-10 border-t border-white/15 pt-10 lg:grid-cols-3" aria-label={"Featured " + entry.domain + " notes"}>
+              <Link href={featured.href} className="group block focus-visible:outline-2 focus-visible:outline-sky-300 lg:col-span-2">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-sky-300">{eyebrowFor(featured)}</p>
+                <h2 className="mt-3 font-serif text-[34px] leading-tight text-white group-hover:text-sky-200 sm:text-[44px]">{featured.name}</h2>
+                <p className="mt-4 max-w-2xl text-[16px] leading-relaxed text-neutral-300">{featured.summary}</p>
+                {featured.dataset && <p className="mt-3 text-[13px] text-neutral-400">{featured.dataset}</p>}
+                <div className="mt-5 flex flex-wrap gap-1.5">
+                  {featured.tags.slice(0, 4).map((tag) => (
+                    <span key={tag} className="rounded-full border border-white/20 px-2.5 py-0.5 text-[11px] font-medium text-neutral-300">{tag}</span>
+                  ))}
+                </div>
+                <span className="mt-6 inline-flex items-center gap-1 text-[14px] font-medium text-sky-300">
                   Read the note <span aria-hidden>→</span>
                 </span>
               </Link>
-            )}
+
+              <div className="flex flex-col">
+                {[second, third].filter(Boolean).map((work) => (
+                  <Link key={work.slug} href={work.href} className="group block border-t border-white/15 py-6 first:border-t-0 first:pt-0 focus-visible:outline-2 focus-visible:outline-sky-300">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-sky-300">{eyebrowFor(work)}</p>
+                    <h3 className="mt-2 font-serif text-[24px] leading-snug text-white group-hover:text-sky-200">{work.name}</h3>
+                    <p className="mt-3 line-clamp-4 text-[14px] leading-relaxed text-neutral-400">{work.summary}</p>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <section className="mt-12 grid gap-6 border border-white/15 bg-white/[0.04] p-6 sm:p-7 lg:grid-cols-[1.3fr_1fr] lg:items-center" aria-label={"Follow new " + entry.domain + " notes"}>
+            <div>
+              <h2 className="font-serif text-[24px] text-white">Follow new {entry.domain} findings</h2>
+              <p className="mt-2 max-w-xl text-[14px] leading-relaxed text-neutral-400">
+                New notes are added to the RSS feed when published. Search covers titles, summaries,
+                and tags across the archive when you need one specific measure.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 lg:justify-end">
+              <a href="/feed.xml" className="inline-flex min-h-11 items-center rounded-md bg-sky-300 px-5 py-2.5 text-[14px] font-semibold text-neutral-950 transition-opacity hover:opacity-90">RSS feed</a>
+              <Link href="/methodology" className="inline-flex min-h-11 items-center px-1 text-[14px] font-medium text-sky-300 hover:underline">How notes are checked</Link>
+            </div>
           </section>
-        )}
 
-        <section className="mt-14 rounded-2xl border border-border bg-surface/60 p-6" aria-label={"Follow new " + entry.domain + " notes"}>
-          <h2 className="font-serif text-[22px]">Follow new {entry.domain} notes</h2>
-          <p className="mt-2 max-w-2xl text-[14px] leading-relaxed text-muted">
-            New notes in this topic are added to the RSS feed when published. Search covers titles,
-            summaries, and tags across the archive if you are looking for a specific measure.
-          </p>
-          <div className="mt-5 flex flex-wrap gap-3">
-            <a href="/feed.xml" className="inline-flex min-h-11 items-center rounded-full bg-accent px-5 py-2.5 text-[14px] font-medium text-accent-contrast transition-opacity hover:opacity-90">RSS feed</a>
-            <Link href={"/search?q=" + encodeURIComponent(entry.domain)} className="inline-flex min-h-11 items-center rounded-full border border-border bg-background px-5 py-2.5 text-[14px] font-medium transition-colors hover:border-accent/40">Search this topic</Link>
-            <Link href="/methodology" className="inline-flex min-h-11 items-center px-2 text-[14px] font-medium text-accent hover:underline">How notes are checked</Link>
-          </div>
-        </section>
+          <div className="mt-14 grid gap-10 lg:grid-cols-[1fr_320px]">
+            <section aria-label={"All " + entry.domain + " notes"}>
+              <h2 className="text-[26px] font-bold tracking-tight text-white">All {entry.domain} notes</h2>
+              <p className="mt-2 text-[13.5px] text-neutral-400">
+                Showing all {items.length} notes. Ordered by a stable seeded shuffle, the same order on every visit.
+              </p>
 
-        <section className="mt-14" aria-label={entry.domain + " data notes"}>
-          <h2 className="font-serif text-[28px]">More {entry.domain} notes</h2>
-          <p className="mt-2 text-[13px] text-muted">
-            All remaining notes in this category, ordered by a stable seeded shuffle.
-          </p>
-          <div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {rest.map((work, i) => <DataStoryCard key={work.slug} work={work} index={i} />)}
-          </div>
-        </section>
+              <div className="mt-4">
+                {listRows.map((work, i) => (
+                  <Link key={work.slug} href={work.href} className="group flex items-start gap-5 border-t border-white/15 py-6 focus-visible:outline-2 focus-visible:outline-sky-300">
+                    <span aria-hidden className="hidden w-10 shrink-0 pt-1 font-serif text-[20px] text-neutral-500 sm:block">{String(i + 4).padStart(2, "0")}</span>
+                    <span className="min-w-0">
+                      <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-sky-300">{eyebrowFor(work)}</span>
+                      <span className="mt-2 block font-serif text-[25px] leading-snug text-white group-hover:text-sky-200">{work.name}</span>
+                      <span className="mt-2 line-clamp-2 block max-w-3xl text-[14.5px] leading-relaxed text-neutral-400">{work.summary}</span>
+                      <span className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-neutral-500">
+                        {work.dataset && <span>{work.dataset}</span>}
+                        {work.tags.slice(0, 3).map((tag) => <span key={tag}>{tag}</span>)}
+                      </span>
+                    </span>
+                  </Link>
+                ))}
+              </div>
 
-        <nav className="mt-16 border-t border-border pt-8" aria-label="Other categories">
-          <p className="page-eyebrow">Refine your selection</p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            {categories.map((other) => (
-              <Link
-                key={other.slug}
-                href={other.slug === entry.slug ? "#" : "/data-analytics/data-story/" + other.slug}
-                className={
-                  "inline-flex min-h-11 items-center rounded-full border px-4 text-[13px] font-medium " +
-                  (other.slug === entry.slug
-                    ? "border-accent bg-accent text-accent-contrast"
-                    : "border-border text-foreground hover:text-accent")
-                }
-                aria-current={other.slug === entry.slug ? "page" : undefined}
-              >
-                {other.domain} ({other.items.length})
-              </Link>
-            ))}
+              {archiveRest.length > 0 && (
+                <>
+                  <h3 className="mt-12 font-serif text-[22px] text-white">The full {entry.domain} archive</h3>
+                  <p className="mt-2 text-[13px] text-neutral-400">Every remaining note in this topic, in the same stable order.</p>
+                  <div className="mt-6 grid gap-4 sm:grid-cols-2">
+                    {archiveRest.map((work) => (
+                      <Link key={work.slug} href={work.href} className="group block h-full border border-white/15 bg-white/[0.03] p-5 transition-colors hover:border-sky-300/50 focus-visible:outline-2 focus-visible:outline-sky-300">
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-sky-300">{eyebrowFor(work)}</p>
+                        <h4 className="mt-2 font-serif text-[19px] leading-snug text-white group-hover:text-sky-200">{work.name}</h4>
+                        <p className="mt-2 line-clamp-3 text-[13px] leading-relaxed text-neutral-400">{work.summary}</p>
+                        <div className="mt-4 flex flex-wrap gap-1.5">
+                          {work.tags.slice(0, 3).map((tag) => (
+                            <span key={tag} className="rounded-full border border-white/20 px-2 py-0.5 text-[10.5px] font-medium text-neutral-300">{tag}</span>
+                          ))}
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                </>
+              )}
+            </section>
+
+            <aside aria-label={"Refine " + entry.domain} className="lg:sticky lg:top-24 lg:self-start">
+              <div className="border border-white/15 bg-white/[0.03] p-5">
+                <h2 className="bg-white/[0.06] px-3 py-2 text-[12px] font-semibold uppercase tracking-[0.16em] text-white">Refine your selection</h2>
+
+                {buckets.length > 0 && (
+                  <div className="mt-5">
+                    <h3 className="text-[12px] font-semibold uppercase tracking-[0.14em] text-neutral-300">Subtopics</h3>
+                    <ul className="mt-3 space-y-1">
+                      {buckets.map((bucket) => (
+                        <li key={bucket.label}>
+                          <Link href={"/search?q=" + encodeURIComponent(bucket.keywords[0])} className="flex min-h-11 items-center justify-between gap-3 py-1 text-[14px] text-neutral-200 hover:text-sky-200 hover:underline">
+                            <span>{bucket.label}</span>
+                            <span className="text-[12px] text-neutral-500">({bucket.count})</span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {topTags.length > 0 && (
+                  <div className="mt-6 border-t border-white/15 pt-5">
+                    <h3 className="text-[12px] font-semibold uppercase tracking-[0.14em] text-neutral-300">Sources and tags</h3>
+                    <ul className="mt-3 space-y-1">
+                      {topTags.map(([tag, count]) => (
+                        <li key={tag}>
+                          <Link href={"/search?q=" + encodeURIComponent(tag)} className="flex min-h-11 items-center justify-between gap-3 py-1 text-[14px] text-neutral-200 hover:text-sky-200 hover:underline">
+                            <span>{tag}</span>
+                            <span className="text-[12px] text-neutral-500">({count})</span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                <div className="mt-6 border-t border-white/15 pt-5">
+                  <h3 className="text-[12px] font-semibold uppercase tracking-[0.14em] text-neutral-300">Other topics</h3>
+                  <ul className="mt-3 space-y-1">
+                    {categories.map((other) => (
+                      <li key={other.slug}>
+                        <Link
+                          href={other.slug === entry.slug ? "#" : "/data-analytics/data-story/" + other.slug}
+                          aria-current={other.slug === entry.slug ? "page" : undefined}
+                          className={
+                            "flex min-h-11 items-center justify-between gap-3 py-1 text-[14px] hover:underline " +
+                            (other.slug === entry.slug ? "font-semibold text-sky-300" : "text-neutral-200 hover:text-sky-200")
+                          }
+                        >
+                          <span>{other.domain}</span>
+                          <span className="text-[12px] text-neutral-500">({other.items.length})</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+
+              <p className="mt-4 px-1 text-[12.5px] leading-relaxed text-neutral-500">
+                Subtopic and source counts are computed from the titles, summaries, and tags of the
+                notes in this topic. Selecting one opens the site search with that term.
+              </p>
+            </aside>
           </div>
-          <p className="mt-8 text-[13px] text-muted">
-            <Link href="/data-analytics/data-story" className="text-accent hover:underline">
-              Back to the full data story archive
-            </Link>
-          </p>
-        </nav>
+
+          {otherTopics.length > 0 && (
+            <section className="mt-16 border-t border-white/15 pt-10" aria-label="Other topics in the archive">
+              <div className="flex flex-wrap items-baseline justify-between gap-3">
+                <h2 className="font-serif text-[28px] text-white">Keep exploring</h2>
+                <Link href="/data-analytics/data-story" className="inline-flex min-h-11 items-center text-[13.5px] font-medium text-sky-300 hover:underline">
+                  Full data story archive
+                </Link>
+              </div>
+              <div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {otherTopics.map((other) => (
+                  <Link key={other.slug} href={"/data-analytics/data-story/" + other.slug} className="group block h-full border-t-2 border-white/20 pt-4 focus-visible:outline-2 focus-visible:outline-sky-300">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-sky-300">Data notes topic</p>
+                    <h3 className="mt-2 font-serif text-[22px] text-white group-hover:text-sky-200">{other.domain}</h3>
+                    <p className="mt-2 text-[13px] text-neutral-400">{other.items.length} notes with named primary sources.</p>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
       </div>
     </ViewTransition>
   );
