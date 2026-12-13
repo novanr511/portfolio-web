@@ -31,7 +31,14 @@ export type DatasetEntry = {
 
 const registryDir = path.join(process.cwd(), "data", "registry");
 
+let datasetsCache: Promise<DatasetEntry[]> | null = null;
+
 export async function getDatasets(): Promise<DatasetEntry[]> {
+  datasetsCache ??= loadDatasets();
+  return datasetsCache;
+}
+
+async function loadDatasets(): Promise<DatasetEntry[]> {
   const files = (await readdir(registryDir)).filter((file) => file.endsWith(".json")).sort();
   const entries = await Promise.all(
     files.map(async (file) => JSON.parse(await readFile(path.join(registryDir, file), "utf8")) as DatasetEntry)
@@ -41,11 +48,8 @@ export async function getDatasets(): Promise<DatasetEntry[]> {
 
 export async function getDataset(id: string): Promise<DatasetEntry | null> {
   if (!/^[a-z0-9-]+$/.test(id)) return null;
-  try {
-    return JSON.parse(await readFile(path.join(registryDir, id + ".json"), "utf8")) as DatasetEntry;
-  } catch {
-    return null;
-  }
+  const entries = await getDatasets();
+  return entries.find((entry) => entry.id === id) ?? null;
 }
 
 export async function readDatasetRows(entry: DatasetEntry, limit?: number): Promise<string[][]> {

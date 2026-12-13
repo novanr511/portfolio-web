@@ -67,7 +67,14 @@ export type FaqEntry = { question: string; answer: string };
  * in simply by writing `## A natural question?` followed by a short answer
  * paragraph — no extra frontmatter or CMS field is needed.
  */
+const faqCache = new Map<string, Promise<FaqEntry[]>>();
+
 export async function getArticleFaq(slug: string): Promise<FaqEntry[]> {
+  if (!faqCache.has(slug)) faqCache.set(slug, loadArticleFaq(slug));
+  return faqCache.get(slug)!;
+}
+
+async function loadArticleFaq(slug: string): Promise<FaqEntry[]> {
   const raw = await readFile(path.join(articlesDir, `${slug}.mdx`), "utf8");
   const body = matter(raw).content;
 

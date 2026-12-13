@@ -61,7 +61,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function DataStoryCategoryPage({ params }: Props) {
   const { category } = await params;
   const story = getStory(category);
-  if (story) return <StoryArticle story={story} />;
+  if (story) return <StoryContent slug={category} />;
   const entry = findDataStoryCategory(category);
   if (!entry) notFound();
   return <ArchiveContent slug={entry.slug} />;
@@ -445,4 +445,13 @@ async function ArchiveContent({ slug }: { slug: string }) {
       </div>
     </ViewTransition>
   );
+}
+
+async function StoryContent({ slug }: { slug: string }) {
+  'use cache';
+  cacheLife('hours');
+
+  const story = getStory(slug);
+  if (!story) return null;
+  return <StoryArticle story={story} />;
 }

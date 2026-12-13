@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ViewTransition } from "react";
+import { cacheLife } from "next/cache";
 import { Reveal } from "@/components/reveal";
 import { analyticsWork } from "@/lib/data-analytics";
 
@@ -102,24 +103,30 @@ function Pagination({ page, totalPages }: { page: number; totalPages: number }) 
   );
 }
 
-export default async function DataAnalyticsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ page?: string | string[] }>;
-}) {
+async function getAnalyticsPage(requested: number) {
+  'use cache';
+  cacheLife('hours');
+
   const applied = analyticsWork.filter((w) => w.kind === "Applied project");
   const caseStudies = analyticsWork.filter((w) => w.kind === "Case study");
   const publicData = analyticsWork.filter(
     (w) => w.kind === "Public-data demo" || w.kind === "Data note"
   );
+  const totalPages = Math.max(1, Math.ceil(publicData.length / PAGE_SIZE));
+  const page = Math.min(Math.max(Math.trunc(requested), 1), totalPages);
+  const pageItems = publicData.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  return { applied, caseStudies, pageItems, page, totalPages };
+}
 
+export default async function DataAnalyticsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string | string[] }>;
+}) {
   const rawPage = (await searchParams).page;
   const requested = Array.isArray(rawPage) ? Number(rawPage[0]) : Number(rawPage);
-  const totalPages = Math.max(1, Math.ceil(publicData.length / PAGE_SIZE));
-  const page = Number.isFinite(requested)
-    ? Math.min(Math.max(Math.trunc(requested), 1), totalPages)
-    : 1;
-  const pageItems = publicData.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const safeRequested = Number.isFinite(requested) ? Math.max(Math.trunc(requested), 1) : 1;
+  const { applied, caseStudies, pageItems, page, totalPages } = await getAnalyticsPage(safeRequested);
 
   return (
     <ViewTransition
