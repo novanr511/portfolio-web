@@ -151,7 +151,12 @@ export function StoryArticle({ story }: { story: Story }) {
           </p>
 
           {story.figure && (
-            <Figure src={story.figure.src} alt={story.figure.alt} caption={story.figure.caption} width={story.figure.width} height={story.figure.height} />
+            <>
+              <Figure src={story.figure.src} alt={story.figure.alt} caption={story.figure.caption} width={story.figure.width} height={story.figure.height} />
+              <p>
+                <a href={story.figure.src} download>Download chart image</a>
+              </p>
+            </>
           )}
           <table>
             <caption>
@@ -257,6 +262,18 @@ export function StoryArticle({ story }: { story: Story }) {
                 (one linked series shown as an example; every country row above links to its own note)
               </li>
             ))}
+          </ul>
+          <h2>Data file</h2>
+          <ul>
+            <li>
+              <a href={`/data/story/${story.slug}/download`}>Download story data as CSV</a> (every country row in the table above, with note links)
+            </li>
+            <li>
+              <Link href="/methodology">How this site works with data</Link> (sources, formulas, limits, and corrections)
+            </li>
+            <li>
+              <Link href="/data-analytics/data-story/stories">How the story sets were built</Link> (selection rule for countries and windows)
+            </li>
           </ul>
           </div>
         </article>

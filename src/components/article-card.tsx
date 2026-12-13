@@ -21,7 +21,11 @@ export function ArticleCard({ article }: { article: Article }) {
           />
         </div>
       )}
-      <div className="flex flex-wrap gap-1.5">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-accent">
+        Article |{" "}
+        {new Date(article.date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+      </p>
+      <div className="mt-3 flex flex-wrap gap-1.5">
         {article.tags.slice(0, 3).map((tag) => (
           <span
             key={tag}
@@ -37,19 +41,7 @@ export function ArticleCard({ article }: { article: Article }) {
       <p className="mt-2 line-clamp-3 text-[13.5px] leading-relaxed text-muted">
         {article.description}
       </p>
-      <div className="mt-auto pt-5 text-[12px] text-muted">
-        <time dateTime={article.date}>
-          {new Date(article.date).toLocaleDateString("en-US", {
-            year: "numeric",
-            month: "long",
-            day: "numeric",
-          })}
-        </time>
-        <span className="mx-1.5 text-border" aria-hidden>
-          ·
-        </span>
-        {article.readingTime}
-      </div>
+      <div className="mt-auto pt-5 text-[12px] text-muted">{article.readingTime}</div>
       <span className="mt-3 inline-flex items-center gap-1 text-[13px] font-medium text-accent">
         Read article
         <span

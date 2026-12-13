@@ -182,6 +182,18 @@ export default async function DataNotePage({
     ],
   };
 
+  let datasetId: string | null = null;
+  try {
+    const registryFiles = (await readdir(path.join(process.cwd(), "data", "registry"))).filter((f) => f.endsWith(".json"));
+    for (const file of registryFiles) {
+      const reg = JSON.parse(await readFile(path.join(process.cwd(), "data", "registry", file), "utf8"));
+      if (Array.isArray(reg.stories) && reg.stories.includes(slug)) {
+        datasetId = reg.id;
+        break;
+      }
+    }
+  } catch {}
+
   return (
     <ViewTransition
       enter={{ "nav-forward": "nav-forward", "nav-back": "nav-back", default: "none" }}
@@ -252,6 +264,25 @@ export default async function DataNotePage({
         <div className="prose prose-lg prose-article prose-data-note mt-10 max-w-none">
           <Content />
           </div>
+
+        <section className="mt-12 rounded-2xl border border-border bg-surface/60 p-6" aria-label="Materials for this note">
+          <h2 className="text-[12px] font-semibold uppercase tracking-[0.18em] text-accent">Data file and method</h2>
+          <ul className="mt-4 space-y-2 text-[14px] leading-relaxed">
+            <li>
+              <Link href="/methodology" className="font-medium text-accent hover:underline">How this site works with data</Link>
+              {" "}(sources, formulas, limits, and corrections)
+            </li>
+            <li>
+              Source: <a href={sourceUrl} rel="nofollow" className="font-medium text-accent hover:underline">{entry.source_label}</a>
+              {entry.retrieved_at ? `, retrieved ${entry.retrieved_at}` : ""}
+            </li>
+            {datasetId && (
+              <li>
+                <a href={`/data/download/${datasetId}`} className="font-medium text-accent hover:underline">Download the registered dataset (CSV)</a>
+              </li>
+            )}
+          </ul>
+        </section>
         </article>
 
         <div aria-hidden className="hidden xl:block" />

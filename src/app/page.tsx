@@ -8,6 +8,8 @@ import { ProjectCard } from "@/components/project-card";
 import { categorySlug, getSortedArticles } from "@/lib/articles";
 import { projects } from "@/lib/projects";
 import { site } from "@/lib/site";
+import { allStories } from "@/lib/data-stories";
+import { storyThumbs } from "@/lib/story-thumbs";
 
 /** Article inventory is read from the filesystem at render time */
 export const instant = false;
@@ -38,6 +40,8 @@ function homeJsonLd() {
 export default async function Home() {
   const articles = await getSortedArticles();
   const latest = articles.slice(0, 3);
+  const featuredStory = allStories().find((s) => s.slug === "extreme-poverty-who-cut-it-fastest");
+  const featuredStoryThumb = featuredStory ? storyThumbs[featuredStory.slug] : undefined;
   const featured = projects.filter((p) => p.featured);
 
   const topicCounts = new Map<string, number>();
@@ -107,6 +111,98 @@ export default async function Home() {
             <Link href="/data-analytics/portfolio" transitionTypes={["nav-forward"]}>
               Analyst portfolio
             </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* Latest findings: research front page mosaic */}
+      <section className="border-b border-border" aria-labelledby="latest-findings-heading">
+        <div className="mx-auto max-w-6xl px-6 py-16 sm:py-20">
+          <Reveal>
+            <p className="text-[12px] font-semibold uppercase tracking-[0.18em] text-accent">
+              Research front page
+            </p>
+            <h2 id="latest-findings-heading" className="mt-4 text-[30px] sm:text-[40px]">
+              Latest findings
+            </h2>
+          </Reveal>
+          <div className="mt-10 grid gap-5 md:grid-cols-3">
+            {latest[0] && (
+              <Reveal>
+                <Link href={`/articles/${latest[0].slug}`} className="group block h-full rounded-2xl border border-border bg-surface p-5 transition-colors hover:border-accent/40 focus-visible:outline-2 focus-visible:outline-accent">
+                  {latest[0].image && (
+                    <Image src={latest[0].image} alt={latest[0].imageAlt ?? ""} width={800} height={450} sizes="(max-width: 768px) 100vw, 400px" className="aspect-[16/9] w-full rounded-lg object-cover" />
+                  )}
+                  <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">
+                    Article | {new Date(latest[0].date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                  </p>
+                  <h3 className="mt-2 text-[21px] font-semibold leading-snug group-hover:text-accent">{latest[0].title}</h3>
+                  <p className="mt-2 line-clamp-3 text-[14px] leading-relaxed text-muted">{latest[0].description}</p>
+                </Link>
+              </Reveal>
+            )}
+            {featuredStory && featuredStoryThumb && (
+              <Reveal delay={90}>
+                <Link href={`/data-analytics/data-story/${featuredStory.slug}`} className="group block h-full rounded-2xl border border-border bg-surface p-5 transition-colors hover:border-accent/40 focus-visible:outline-2 focus-visible:outline-accent">
+                  <Image src={featuredStoryThumb.src} alt={featuredStoryThumb.alt} width={800} height={450} sizes="(max-width: 768px) 100vw, 400px" className="aspect-[16/9] w-full rounded-lg object-cover" />
+                  <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">
+                    Data story | {featuredStory.eyebrow}
+                  </p>
+                  <h3 className="mt-2 text-[21px] font-semibold leading-snug group-hover:text-accent">{featuredStory.title}</h3>
+                  <p className="mt-2 line-clamp-3 text-[14px] leading-relaxed text-muted">{featuredStory.description}</p>
+                </Link>
+              </Reveal>
+            )}
+            <Reveal delay={180}>
+              <Link href="/data-analytics/notes/bls-data-scientists-pay-employment-may2025" className="group block h-full rounded-2xl border border-border bg-surface p-5 transition-colors hover:border-accent/40 focus-visible:outline-2 focus-visible:outline-accent">
+                <Image src="/images/data-notes/bls-data-scientists-pay-employment-may2025-thumb.webp" alt="Illustration of a data scientist at an office desk with a laptop showing abstract bar shapes, colleagues collaborating around a table with plain document shapes." width={800} height={450} sizes="(max-width: 768px) 100vw, 400px" className="aspect-[16/9] w-full rounded-lg object-cover" />
+                <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">
+                  Data note | Dec 13, 2026
+                </p>
+                <h3 className="mt-2 text-[21px] font-semibold leading-snug group-hover:text-accent">Data Scientist Pay and Jobs, May 2025</h3>
+                <p className="mt-2 line-clamp-3 text-[14px] leading-relaxed text-muted">BLS median pay of $120,230 across the full wage distribution, with same-source occupation comparisons and separately sourced growth projections.</p>
+              </Link>
+            </Reveal>
+          </div>
+
+          <div className="mt-12">
+            <Reveal>
+              <h3 className="text-[20px] font-semibold">Latest data notes</h3>
+            </Reveal>
+            <div className="mt-5 grid gap-5 md:grid-cols-3">
+              {[
+                {
+                  href: "/data-analytics/notes/census-btos-business-ai-use-2025-2026",
+                  thumb: "/images/data-notes/census-btos-business-ai-use-2025-2026-thumb.webp",
+                  alt: "Illustration of small business owners working with friendly robot assistants at bakery, repair shop and clinic counters along a street.",
+                  title: "Businesses Using AI in the Last Two Weeks, 2025 to 2026",
+                  text: "Census BTOS biweekly series from 17.3 percent to 24.6 percent, with sector and firm size breakdowns.",
+                },
+                {
+                  href: "/data-analytics/notes/nces-data-science-completions-2020-2025",
+                  thumb: "/images/data-notes/nces-data-science-completions-2020-2025-thumb.webp",
+                  alt: "Illustration of graduates in gowns holding blank diploma scrolls walking down university steps outside a classical university building with abstract chart shapes in the windows.",
+                  title: "Data Science Degrees Conferred, 2019-20 to 2024-25",
+                  text: "IPEDS first-major awards under CIP 30.7001 by level, where master degrees are the majority in every year shown.",
+                },
+                {
+                  href: "/data-analytics/notes/google-trends-by-region-index-explained",
+                  thumb: "/images/data-notes/google-trends-by-region-index-explained-thumb.webp",
+                  alt: "Illustration of a stylized globe with glowing search magnifier pins of many sizes across continents and people looking up at them.",
+                  title: "Singapore 100, US 41: What Google Trends Country Scores Really Mean",
+                  text: "Why region scores are normalized indexes rather than search counts, from eight archived exports.",
+                },
+              ].map((note, i) => (
+                <Reveal key={note.href} delay={i * 90}>
+                  <Link href={note.href} className="group block h-full rounded-2xl border border-border bg-surface p-5 transition-colors hover:border-accent/40 focus-visible:outline-2 focus-visible:outline-accent">
+                    <Image src={note.thumb} alt={note.alt} width={800} height={450} sizes="(max-width: 768px) 100vw, 400px" className="aspect-[16/9] w-full rounded-lg object-cover" />
+                    <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">Data note | Dec 13, 2026</p>
+                    <h4 className="mt-2 text-[17px] font-semibold leading-snug group-hover:text-accent">{note.title}</h4>
+                    <p className="mt-2 line-clamp-3 text-[13.5px] leading-relaxed text-muted">{note.text}</p>
+                  </Link>
+                </Reveal>
+              ))}
+            </div>
           </div>
         </div>
       </section>

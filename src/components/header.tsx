@@ -9,6 +9,8 @@ import { site } from "@/lib/site";
 const nav = [
   { href: "/", label: "Home" },
   { href: "/articles", label: "Articles" },
+  { href: "/topics", label: "Topics" },
+  { href: "/methodology", label: "Methods" },
   { href: "/about", label: "About" },
 ];
 
@@ -34,7 +36,7 @@ export function Header() {
       style={{ viewTransitionName: "site-header" }}
       className="sticky top-0 z-50 border-b border-border bg-background/75 backdrop-blur-xl"
     >
-      <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-6">
+      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-6">
         <Link
           href="/"
           transitionTypes={["nav-back"]}
@@ -125,6 +127,13 @@ export function Header() {
               {item.label}
             </Link>
           ))}
+          <form action="/search" method="get" className="ml-2 hidden items-center lg:flex" role="search">
+            <label className="sr-only" htmlFor="site-search-desktop">Search this site</label>
+            <input id="site-search-desktop" name="q" type="search" placeholder="Search..." className="h-9 w-40 rounded-full border border-border bg-background px-3.5 text-[13px] text-foreground placeholder:text-muted focus:border-accent/50 focus:outline-none" />
+            <button type="submit" aria-label="Search" className="ml-1 inline-flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface hover:text-foreground">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+            </button>
+          </form>
           <div className="ml-1.5 h-5 w-px bg-border" aria-hidden />
           <ThemeToggle />
         </nav>
@@ -165,6 +174,11 @@ export function Header() {
         }`}
       >
         <nav className="flex flex-col gap-1 px-4 py-3" aria-label="Mobile">
+          <form action="/search" method="get" className="mb-2 flex items-center gap-2" role="search">
+            <label className="sr-only" htmlFor="site-search-mobile">Search this site</label>
+            <input id="site-search-mobile" name="q" type="search" placeholder="Search articles, stories, notes..." className="h-11 min-w-0 flex-1 rounded-xl border border-border bg-background px-4 text-[15px] text-foreground placeholder:text-muted focus:border-accent/50 focus:outline-none" />
+            <button type="submit" className="inline-flex h-11 items-center rounded-xl bg-tint px-4 text-[14px] font-medium text-accent">Search</button>
+          </form>
           {nav.slice(0, 2).map((item) => (
             <Link
               key={item.href}
