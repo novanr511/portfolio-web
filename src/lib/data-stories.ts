@@ -7103,14 +7103,22 @@ export const storyNarratives: StoryNarrative[] = [
 
 export type Story = StoryNarrative & { data: GeneratedStory };
 
+const storyCache = new Map<string, Story | undefined>();
+
 export function getStory(slug: string): Story | undefined {
-  const narrative = storyNarratives.find((story) => story.slug === slug);
-  const data = generatedStories[slug];
-  return narrative && data ? { ...narrative, data } : undefined;
+  if (!storyCache.has(slug)) {
+    const narrative = storyNarratives.find((story) => story.slug === slug);
+    const data = generatedStories[slug];
+    storyCache.set(slug, narrative && data ? { ...narrative, data } : undefined);
+  }
+  return storyCache.get(slug);
 }
 
+let allStoriesCache: Story[] | null = null;
+
 export function allStories(): Story[] {
-  return storyNarratives
+  allStoriesCache ??= storyNarratives
     .map((narrative) => getStory(narrative.slug))
     .filter((story): story is Story => story !== undefined);
+  return allStoriesCache;
 }

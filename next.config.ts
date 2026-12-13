@@ -19,6 +19,7 @@ const nextConfig: NextConfig = {
   // llms-full.txt reads MDX at request time — make sure both article and
   // project case-study sources ship in the serverless bundle.
   outputFileTracingIncludes: {
+    "/search-index.json": ["./src/content/articles/**/*.mdx"],
     "/llms-full.txt": [
       "./src/content/articles/**/*.mdx",
       "./src/content/projects/**/*.mdx",

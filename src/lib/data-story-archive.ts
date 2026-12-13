@@ -17,15 +17,20 @@ export function workDomains(work: ArchiveWork): string[] {
   return [work.domain ?? "Other"];
 }
 
+let categoriesCache: DataStoryCategory[] | null = null;
+
 /** Categories come only from data notes in the data-story archive. */
 export function dataStoryCategories(): DataStoryCategory[] {
-  const notes = analyticsWork.filter((work) => work.kind === "Data note");
-  const domains = Array.from(new Set(notes.flatMap(workDomains))).sort();
-  return domains.map((domain) => ({
-    domain,
-    slug: archiveSlug(domain),
-    items: notes.filter((work) => workDomains(work).includes(domain)),
-  }));
+  categoriesCache ??= (() => {
+    const notes = analyticsWork.filter((work) => work.kind === "Data note");
+    const domains = Array.from(new Set(notes.flatMap(workDomains))).sort();
+    return domains.map((domain) => ({
+      domain,
+      slug: archiveSlug(domain),
+      items: notes.filter((work) => workDomains(work).includes(domain)),
+    }));
+  })();
+  return categoriesCache;
 }
 
 export function findDataStoryCategory(slug: string): DataStoryCategory | undefined {
