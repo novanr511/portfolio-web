@@ -9,8 +9,8 @@ export function DataStoryCard({ work, index }: { work: ArchiveWork; index: numbe
         href={work.href}
         className="editorial-card group flex h-full flex-col rounded-2xl border border-border bg-background/70 p-5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
       >
-        <p className="page-eyebrow">{work.kind}</p>
-        <h3 className="mt-2 text-[15px] font-semibold leading-snug tracking-tight text-foreground group-hover:text-accent">
+        <p className="page-eyebrow">{work.kind} | {work.domain ?? "Archive"}</p>
+        <h3 className="mt-2 font-serif text-[17px] font-semibold leading-snug text-foreground group-hover:text-accent">
           {work.name}
         </h3>
         <p className="mt-2 text-[13px] leading-relaxed text-muted">{work.summary}</p>
