@@ -43,7 +43,7 @@ export type SearchIndex = {
  */
 async function buildSearchIndex(): Promise<SearchIndex> {
   "use cache";
-  cacheLife("days");
+  cacheLife('hours');
 
   const articles = await getSortedArticles();
   return {

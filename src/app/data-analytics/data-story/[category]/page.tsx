@@ -4,6 +4,7 @@ import Image from "next/image";
 import { existsSync } from "fs";
 import { join } from "path";
 import { notFound } from "next/navigation";
+import { cacheLife } from "next/cache";
 import { ViewTransition } from "react";
 import {
   dataStoryCategories,
@@ -63,6 +64,15 @@ export default async function DataStoryCategoryPage({ params }: Props) {
   if (story) return <StoryArticle story={story} />;
   const entry = findDataStoryCategory(category);
   if (!entry) notFound();
+  return <ArchiveContent slug={entry.slug} />;
+}
+
+async function ArchiveContent({ slug }: { slug: string }) {
+  'use cache';
+  cacheLife('hours');
+
+  const entry = findDataStoryCategory(slug);
+  if (!entry) return null;
 
   const items = shuffledBySeed(entry.items);
   const categories = dataStoryCategories();

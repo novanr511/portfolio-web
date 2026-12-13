@@ -6,9 +6,11 @@ import { ArticleSearch } from "@/components/article-search";
 import { CategoryScroller } from "@/components/category-scroller";
 import { getSortedArticles, categorySlug } from "@/lib/articles";
 import { site } from "@/lib/site";
+import { cacheLife } from "next/cache";
 
 /** Article inventory is read from the filesystem at build time; the list is stable for crawlers. */
-export const instant = false;
+// Fully static: the cached content component prerenders at build time
+// and is served from the CDN, so repeat visits cost no function CPU.
 
 const startHereSlugs = [
   "http-priority-header-what-priority-signals-actually-do",
@@ -93,7 +95,10 @@ function shortDate(value: string) {
   return new Date(value).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
 }
 
-export default async function ArticlesPage() {
+async function ArticlesContent() {
+  'use cache';
+  cacheLife('hours');
+
   const sortedArticles = await getSortedArticles();
   const bySlug = new Map(sortedArticles.map((a) => [a.slug, a]));
   const startHere = startHereSlugs.map((slug) => bySlug.get(slug)).filter((a): a is NonNullable<typeof a> => Boolean(a));
@@ -210,4 +215,8 @@ export default async function ArticlesPage() {
       </div>
     </ViewTransition>
   );
+}
+
+export default function ArticlesPage() {
+  return <ArticlesContent />;
 }

@@ -31,7 +31,35 @@ type Entry = {
   question?: string;
 };
 
+let entriesCache: Promise<Entry[]> | null = null;
+
 async function getEntries(): Promise<Entry[]> {
+  entriesCache ??= loadEntries();
+  return entriesCache;
+}
+
+let datasetIndexCache: Promise<Map<string, string>> | null = null;
+
+async function getDatasetId(slug: string): Promise<string | null> {
+  datasetIndexCache ??= (async () => {
+    const map = new Map<string, string>();
+    try {
+      const registryFiles = (await readdir(path.join(process.cwd(), "data", "registry"))).filter((f) => f.endsWith(".json"));
+      for (const file of registryFiles) {
+        const reg = JSON.parse(await readFile(path.join(process.cwd(), "data", "registry", file), "utf8"));
+        if (Array.isArray(reg.stories)) {
+          for (const s of reg.stories as string[]) {
+            if (!map.has(s)) map.set(s, reg.id);
+          }
+        }
+      }
+    } catch {}
+    return map;
+  })();
+  return (await datasetIndexCache).get(slug) ?? null;
+}
+
+async function loadEntries(): Promise<Entry[]> {
   const docsDir = path.join(process.cwd(), "docs");
   const files = (await readdir(docsDir))
     .filter((name) => /^data-note-batch-.*\.json$/.test(name))
@@ -182,17 +210,7 @@ export default async function DataNotePage({
     ],
   };
 
-  let datasetId: string | null = null;
-  try {
-    const registryFiles = (await readdir(path.join(process.cwd(), "data", "registry"))).filter((f) => f.endsWith(".json"));
-    for (const file of registryFiles) {
-      const reg = JSON.parse(await readFile(path.join(process.cwd(), "data", "registry", file), "utf8"));
-      if (Array.isArray(reg.stories) && reg.stories.includes(slug)) {
-        datasetId = reg.id;
-        break;
-      }
-    }
-  } catch {}
+  const datasetId = await getDatasetId(slug);
 
   return (
     <ViewTransition

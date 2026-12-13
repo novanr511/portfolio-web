@@ -8,11 +8,13 @@ import { allStories } from "@/lib/data-stories";
 import { storyThumbs } from "@/lib/story-thumbs";
 import { storyTopic } from "@/lib/data-story-curation";
 import { analyticsWork } from "@/lib/data-analytics";
+import { cacheLife } from "next/cache";
 import { existsSync } from "fs";
 import { join } from "path";
 
 /** Article inventory is read from the filesystem at render time */
-export const instant = false;
+// Fully static: the cached content component prerenders at build time
+// and is served from the CDN, so repeat visits cost no function CPU.
 
 /** Home page JSON-LD: Person, WebSite identity lives in the root layout */
 function homeJsonLd() {
@@ -45,7 +47,10 @@ function formatDate(value: string) {
   });
 }
 
-export default async function Home() {
+async function HomeContent() {
+  'use cache';
+  cacheLife('hours');
+
   const articles = await getSortedArticles();
   const heroArticle = articles[0];
   const latestArticles = articles.slice(1, 6);
@@ -397,4 +402,8 @@ export default async function Home() {
       </section>
     </ViewTransition>
   );
+}
+
+export default function Home() {
+  return <HomeContent />;
 }

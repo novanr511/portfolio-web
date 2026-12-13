@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cacheLife } from "next/cache";
 import Image from "next/image";
 import { categorySlug, getArticleCategories, getSortedArticles } from "@/lib/articles";
 import { categoryIntros, categoryTitle, fallbackCategoryIntro } from "@/lib/article-category-intros";
@@ -79,6 +80,12 @@ export default async function ArticleCategoryPage({ params }: Props) {
   const { category: slug } = await params;
   const category = await getCategory(slug);
   if (!category) notFound();
+  return <CategoryContent category={category} />;
+}
+
+async function CategoryContent({ category }: { category: string }) {
+  'use cache';
+  cacheLife('hours');
 
   const allArticles = await getSortedArticles();
   const articles = allArticles.filter((article) => article.tags.includes(category));
