@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import Image from "next/image";
+import { existsSync } from "fs";
+import { join } from "path";
 import { notFound } from "next/navigation";
 import { ViewTransition } from "react";
 import {
@@ -140,6 +143,31 @@ export default async function DataStoryCategoryPage({ params }: Props) {
     .sort((a, b) => b.items.length - a.items.length)
     .slice(0, 4);
 
+  // Card thumbnail: the scene illustration when the note has one, otherwise
+  // the note's own chart, shown whole so its labels and source line stay readable.
+  const thumbFor = (work: (typeof items)[number]) =>
+    existsSync(join(process.cwd(), "public", "images", "data-notes", `${work.slug}-thumb.webp`))
+      ? { src: `/images/data-notes/${work.slug}-thumb.webp`, framed: false }
+      : { src: `/images/data-notes/${work.slug}-1.webp`, framed: true };
+
+  const Thumb = ({ work, sizes, eager }: { work: (typeof items)[number]; sizes: string; eager?: boolean }) => {
+    const thumb = thumbFor(work);
+    return (
+      <span className={thumb.framed ? "block overflow-hidden rounded-md bg-white p-2.5" : "block overflow-hidden rounded-md"}>
+        <Image
+          src={thumb.src}
+          alt={"Chart from the data note: " + work.name}
+          width={800}
+          height={450}
+          sizes={sizes}
+          loading={eager ? "eager" : "lazy"}
+          fetchPriority={eager ? "high" : undefined}
+          className={thumb.framed ? "aspect-[16/9] w-full object-contain" : "aspect-[16/9] w-full object-cover"}
+        />
+      </span>
+    );
+  };
+
   const eyebrowFor = (work: (typeof items)[number]) =>
     "Data note | " + (work.domain ?? entry.domain) + " | " + work.year;
 
@@ -226,6 +254,7 @@ export default async function DataStoryCategoryPage({ params }: Props) {
           {featured && (
             <section className="grid gap-10 border-t border-border pt-10 lg:grid-cols-3" aria-label={"Featured " + entry.domain + " notes"}>
               <Link href={featured.href} className="group block focus-visible:outline-2 focus-visible:outline-accent lg:col-span-2">
+                <div className="mb-6"><Thumb work={featured} eager sizes="(max-width: 1024px) 100vw, 760px" /></div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">{eyebrowFor(featured)}</p>
                 <h2 className="mt-3 font-serif text-[34px] leading-tight text-foreground group-hover:text-accent sm:text-[44px]">{featured.name}</h2>
                 <p className="mt-4 max-w-2xl text-[16px] leading-relaxed text-muted">{featured.summary}</p>
@@ -242,10 +271,13 @@ export default async function DataStoryCategoryPage({ params }: Props) {
 
               <div className="flex flex-col">
                 {[second, third].filter(Boolean).map((work) => (
-                  <Link key={work.slug} href={work.href} className="group block border-t border-border py-6 first:border-t-0 first:pt-0 focus-visible:outline-2 focus-visible:outline-accent">
+                  <Link key={work.slug} href={work.href} className="group flex items-start gap-4 border-t border-border py-6 first:border-t-0 first:pt-0 focus-visible:outline-2 focus-visible:outline-accent">
+                    <span className="hidden w-36 shrink-0 sm:block"><Thumb work={work} sizes="160px" /></span>
+                    <span className="min-w-0">
                     <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">{eyebrowFor(work)}</p>
                     <h3 className="mt-2 font-serif text-[24px] leading-snug text-foreground group-hover:text-accent">{work.name}</h3>
                     <p className="mt-3 line-clamp-4 text-[14px] leading-relaxed text-muted">{work.summary}</p>
+                    </span>
                   </Link>
                 ))}
               </div>
@@ -276,7 +308,7 @@ export default async function DataStoryCategoryPage({ params }: Props) {
               <div className="mt-4">
                 {listRows.map((work, i) => (
                   <Link key={work.slug} href={work.href} className="group flex items-start gap-5 border-t border-border py-6 focus-visible:outline-2 focus-visible:outline-accent">
-                    <span aria-hidden className="hidden w-10 shrink-0 pt-1 font-serif text-[20px] text-muted sm:block">{String(i + 4).padStart(2, "0")}</span>
+                    <span className="hidden w-40 shrink-0 sm:block"><Thumb work={work} sizes="160px" /></span>
                     <span className="min-w-0">
                       <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">{eyebrowFor(work)}</span>
                       <span className="mt-2 block font-serif text-[25px] leading-snug text-foreground group-hover:text-accent">{work.name}</span>
@@ -296,7 +328,9 @@ export default async function DataStoryCategoryPage({ params }: Props) {
                   <p className="mt-2 text-[13px] text-muted">Every remaining note in this topic, in the same stable order.</p>
                   <div className="mt-6 grid gap-4 sm:grid-cols-2">
                     {archiveRest.map((work) => (
-                      <Link key={work.slug} href={work.href} className="group block h-full border border-border bg-surface p-5 transition-colors hover:border-accent/50 focus-visible:outline-2 focus-visible:outline-accent">
+                      <Link key={work.slug} href={work.href} className="group block h-full overflow-hidden border border-border bg-surface transition-colors hover:border-accent/50 focus-visible:outline-2 focus-visible:outline-accent">
+                        <Thumb work={work} sizes="(max-width: 640px) 100vw, 400px" />
+                        <span className="block p-5">
                         <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">{eyebrowFor(work)}</p>
                         <h4 className="mt-2 font-serif text-[19px] leading-snug text-foreground group-hover:text-accent">{work.name}</h4>
                         <p className="mt-2 line-clamp-3 text-[13px] leading-relaxed text-muted">{work.summary}</p>
@@ -305,6 +339,7 @@ export default async function DataStoryCategoryPage({ params }: Props) {
                             <span key={tag} className="rounded-full border border-border px-2 py-0.5 text-[10.5px] font-medium text-muted">{tag}</span>
                           ))}
                         </div>
+                        </span>
                       </Link>
                     ))}
                   </div>
