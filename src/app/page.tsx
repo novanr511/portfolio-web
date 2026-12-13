@@ -106,13 +106,13 @@ export default async function Home() {
       />
 
       {/* Masthead hero: institutional front page, one featured finding flanked by two latest items */}
-      <section className="bg-neutral-950 text-neutral-50" aria-labelledby="home-heading">
+      <section className="bg-surface text-foreground" aria-labelledby="home-heading">
         <div className="mx-auto max-w-6xl px-6 pb-16 pt-10 sm:pb-20 sm:pt-12">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 border-b border-white/15 pb-5">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-sky-300">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 border-b border-border pb-5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent">
               Independent data publication
             </p>
-            <p className="text-[12px] text-neutral-400">
+            <p className="text-[12px] text-muted">
               By {site.author.name}, Jakarta
               {heroArticle ? ` · Latest update ${formatDate(heroArticle.date)}` : ""}
             </p>
@@ -122,7 +122,7 @@ export default async function Home() {
             <h1 id="home-heading" className="font-serif text-[42px] leading-[1.05] sm:text-[60px]">
               Findings first. Sources attached.
             </h1>
-            <p className="mt-5 max-w-2xl text-[16px] leading-relaxed text-neutral-300 sm:text-[18px]">
+            <p className="mt-5 max-w-2xl text-[16px] leading-relaxed text-muted sm:text-[18px]">
               Articles, data notes, and data stories built from named primary sources, with the
               period, unit, formula, and limits stated on the page so every number can be checked.
             </p>
@@ -134,13 +134,13 @@ export default async function Home() {
                   name="q"
                   type="search"
                   placeholder="Search this publication..."
-                  className="h-11 min-w-0 flex-1 rounded-full border border-white/20 bg-white px-4 text-[14px] text-neutral-900 placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-sky-300"
+                  className="h-11 min-w-0 flex-1 rounded-full border border-border bg-background px-4 text-[14px] text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent"
                 />
-                <button type="submit" className="inline-flex h-11 items-center rounded-full bg-sky-300 px-5 text-[14px] font-semibold text-neutral-950 transition-opacity hover:opacity-90">
+                <button type="submit" className="inline-flex h-11 items-center rounded-full bg-accent px-5 text-[14px] font-semibold text-accent-contrast transition-opacity hover:opacity-90">
                   Search
                 </button>
               </form>
-              <Link href="/methodology" transitionTypes={["nav-forward"]} className="inline-flex min-h-11 items-center text-[14px] font-medium text-neutral-200 underline-offset-4 hover:text-white hover:underline">
+              <Link href="/methodology" transitionTypes={["nav-forward"]} className="inline-flex min-h-11 items-center text-[14px] font-medium text-foreground underline-offset-4 hover:text-foreground hover:underline">
                 How the numbers are checked
               </Link>
             </div>
@@ -149,41 +149,41 @@ export default async function Home() {
           <div className="mt-12 grid gap-5 lg:grid-cols-3">
             {heroNote && (
               <Reveal>
-                <Link href={heroNote.href} transitionTypes={["nav-forward"]} className="group block h-full rounded-none border-t-2 border-white/25 bg-white/[0.04] p-5 transition-colors hover:bg-white/[0.08] focus-visible:outline-2 focus-visible:outline-sky-300">
+                <Link href={heroNote.href} transitionTypes={["nav-forward"]} className="group block h-full rounded-none border-t-2 border-border bg-surface p-5 transition-colors hover:bg-tint focus-visible:outline-2 focus-visible:outline-accent">
                   <Image src={`/images/data-notes/${heroNote.slug}-thumb.webp`} alt="Illustration of graduates in gowns holding blank diploma scrolls walking down university steps outside a classical university building with abstract chart shapes in the windows." width={800} height={450} sizes="(max-width: 1024px) 100vw, 360px" className="aspect-[16/9] w-full object-cover" />
-                  <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-sky-300">
+                  <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">
                     Data note | {heroNote.domain ?? heroNote.year}
                   </p>
-                  <h2 className="mt-2 font-serif text-[22px] leading-snug group-hover:text-sky-200">{heroNote.name}</h2>
-                  <p className="mt-2 line-clamp-3 text-[13.5px] leading-relaxed text-neutral-300">{heroNote.summary}</p>
+                  <h2 className="mt-2 font-serif text-[22px] leading-snug group-hover:text-accent">{heroNote.name}</h2>
+                  <p className="mt-2 line-clamp-3 text-[13.5px] leading-relaxed text-muted">{heroNote.summary}</p>
                 </Link>
               </Reveal>
             )}
 
             {featuredStory && featuredStoryThumb && (
               <Reveal delay={90}>
-                <Link href={`/data-analytics/data-story/${featuredStory.slug}`} transitionTypes={["nav-forward"]} className="group block h-full border-t-2 border-sky-300 bg-white/[0.06] p-5 transition-colors hover:bg-white/[0.1] focus-visible:outline-2 focus-visible:outline-sky-300">
+                <Link href={`/data-analytics/data-story/${featuredStory.slug}`} transitionTypes={["nav-forward"]} className="group block h-full border-t-2 border-accent bg-surface p-5 transition-colors hover:bg-tint focus-visible:outline-2 focus-visible:outline-accent">
                   <Image src={featuredStoryThumb.src} alt={featuredStoryThumb.alt} width={800} height={450} sizes="(max-width: 1024px) 100vw, 360px" className="aspect-[16/9] w-full object-cover" fetchPriority="high" />
-                  <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-sky-300">
+                  <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">
                     Data story | {featuredStory.eyebrow}
                   </p>
-                  <h2 className="mt-2 font-serif text-[27px] leading-tight group-hover:text-sky-200">{featuredStory.h1}</h2>
-                  <p className="mt-2 line-clamp-3 text-[14px] leading-relaxed text-neutral-300">{featuredStory.description}</p>
+                  <h2 className="mt-2 font-serif text-[27px] leading-tight group-hover:text-accent">{featuredStory.h1}</h2>
+                  <p className="mt-2 line-clamp-3 text-[14px] leading-relaxed text-muted">{featuredStory.description}</p>
                 </Link>
               </Reveal>
             )}
 
             {heroArticle && (
               <Reveal delay={180}>
-                <Link href={`/articles/${heroArticle.slug}`} transitionTypes={["nav-forward"]} className="group block h-full rounded-none border-t-2 border-white/25 bg-white/[0.04] p-5 transition-colors hover:bg-white/[0.08] focus-visible:outline-2 focus-visible:outline-sky-300">
+                <Link href={`/articles/${heroArticle.slug}`} transitionTypes={["nav-forward"]} className="group block h-full rounded-none border-t-2 border-border bg-surface p-5 transition-colors hover:bg-tint focus-visible:outline-2 focus-visible:outline-accent">
                   {heroArticle.image && (
                     <Image src={heroArticle.image} alt={heroArticle.imageAlt ?? ""} width={800} height={450} sizes="(max-width: 1024px) 100vw, 360px" className="aspect-[16/9] w-full object-cover" />
                   )}
-                  <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-sky-300">
+                  <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">
                     Article | {formatDate(heroArticle.date)}
                   </p>
-                  <h2 className="mt-2 font-serif text-[22px] leading-snug group-hover:text-sky-200">{heroArticle.title}</h2>
-                  <p className="mt-2 line-clamp-3 text-[13.5px] leading-relaxed text-neutral-300">{heroArticle.description}</p>
+                  <h2 className="mt-2 font-serif text-[22px] leading-snug group-hover:text-accent">{heroArticle.title}</h2>
+                  <p className="mt-2 line-clamp-3 text-[13.5px] leading-relaxed text-muted">{heroArticle.description}</p>
                 </Link>
               </Reveal>
             )}

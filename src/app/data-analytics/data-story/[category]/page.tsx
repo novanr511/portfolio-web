@@ -154,55 +154,55 @@ export default async function DataStoryCategoryPage({ params }: Props) {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
       />
 
-      <div className="bg-neutral-950 text-neutral-100">
+      <div className="bg-background text-foreground">
         <section className="mx-auto max-w-6xl px-6 pb-12 pt-10" aria-labelledby="topic-heading">
           <nav aria-label="Breadcrumb">
             <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
-              <li><Link href="/" className="text-sky-300 hover:underline">Home</Link></li>
-              <li aria-hidden className="text-neutral-500">›</li>
-              <li><Link href="/data-analytics/data-story" className="text-sky-300 hover:underline">Data story archive</Link></li>
-              <li aria-hidden className="text-neutral-500">›</li>
-              <li aria-current="page" className="text-neutral-200">{entry.domain}</li>
+              <li><Link href="/" className="text-accent hover:underline">Home</Link></li>
+              <li aria-hidden className="text-muted">›</li>
+              <li><Link href="/data-analytics/data-story" className="text-accent hover:underline">Data story archive</Link></li>
+              <li aria-hidden className="text-muted">›</li>
+              <li aria-current="page" className="text-foreground">{entry.domain}</li>
             </ol>
           </nav>
 
           <div className="mt-9 grid gap-8 lg:grid-cols-[1.5fr_1fr] lg:items-end">
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-sky-300">Data notes topic</p>
-              <h1 id="topic-heading" className="mt-3 text-[44px] font-bold leading-none tracking-tight text-white sm:text-[60px]">{entry.domain}</h1>
-              <p className="mt-5 max-w-2xl text-[16px] leading-relaxed text-neutral-300">{domainIntro}</p>
-              <p className="mt-3 text-[13.5px] text-neutral-400">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent">Data notes topic</p>
+              <h1 id="topic-heading" className="mt-3 text-[44px] font-bold leading-none tracking-tight text-foreground sm:text-[60px]">{entry.domain}</h1>
+              <p className="mt-5 max-w-2xl text-[16px] leading-relaxed text-muted">{domainIntro}</p>
+              <p className="mt-3 text-[13.5px] text-muted">
                 Showing all {items.length} notes in this topic, each with reported values, derived calculations, and a primary source.
               </p>
             </div>
             <form action="/search" method="get" role="search" className="lg:justify-self-end">
-              <label className="text-[11px] font-semibold uppercase tracking-[0.16em] text-neutral-400" htmlFor="topic-search">Search within this topic</label>
+              <label className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted" htmlFor="topic-search">Search within this topic</label>
               <div className="mt-2 flex items-center gap-2">
                 <input
                   id="topic-search"
                   name="q"
                   type="search"
                   placeholder={"Search " + entry.domain.toLowerCase() + " notes..."}
-                  className="h-11 min-w-0 flex-1 rounded-md border border-white/25 bg-white px-4 text-[14px] text-neutral-900 placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-sky-300 lg:w-64 lg:flex-none"
+                  className="h-11 min-w-0 flex-1 rounded-md border border-border bg-background px-4 text-[14px] text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent lg:w-64 lg:flex-none"
                 />
-                <button type="submit" className="inline-flex h-11 items-center rounded-md bg-sky-300 px-4 text-[14px] font-semibold text-neutral-950 transition-opacity hover:opacity-90">
+                <button type="submit" className="inline-flex h-11 items-center rounded-md bg-accent px-4 text-[14px] font-semibold text-accent-contrast transition-opacity hover:opacity-90">
                   Search
                 </button>
               </div>
-              <p className="mt-2 text-[12px] text-neutral-500">Try a measure, a country, or a source name.</p>
+              <p className="mt-2 text-[12px] text-muted">Try a measure, a country, or a source name.</p>
             </form>
           </div>
 
           {buckets.length > 0 && (
-            <nav className="mt-9 flex flex-wrap gap-2 border-y border-white/15 py-5" aria-label={"Subtopics within " + entry.domain}>
+            <nav className="mt-9 flex flex-wrap gap-2 border-y border-border py-5" aria-label={"Subtopics within " + entry.domain}>
               {buckets.map((bucket) => (
                 <Link
                   key={bucket.label}
                   href={"/search?q=" + encodeURIComponent(bucket.keywords[0])}
-                  className="inline-flex min-h-11 items-baseline gap-1.5 rounded-full border border-white/30 px-4 py-2 text-[13px] font-medium text-neutral-100 transition-colors hover:border-sky-300 hover:text-sky-200"
+                  className="inline-flex min-h-11 items-baseline gap-1.5 rounded-full border border-border px-4 py-2 text-[13px] font-medium text-foreground transition-colors hover:border-accent hover:text-accent"
                 >
                   {bucket.label}
-                  <span className="text-[11.5px] text-neutral-400">{bucket.count}</span>
+                  <span className="text-[11.5px] text-muted">{bucket.count}</span>
                 </Link>
               ))}
             </nav>
@@ -215,8 +215,8 @@ export default async function DataStoryCategoryPage({ params }: Props) {
               { value: tagCounts.size, label: "Tags indexed" },
             ].map((stat) => (
               <div key={stat.label}>
-                <dt className="order-2 mt-1 block text-[11px] font-medium uppercase tracking-[0.14em] text-neutral-400">{stat.label}</dt>
-                <dd className="font-serif text-[30px] leading-none text-white">{stat.value}</dd>
+                <dt className="order-2 mt-1 block text-[11px] font-medium uppercase tracking-[0.14em] text-muted">{stat.label}</dt>
+                <dd className="font-serif text-[30px] leading-none text-foreground">{stat.value}</dd>
               </div>
             ))}
           </dl>
@@ -224,64 +224,64 @@ export default async function DataStoryCategoryPage({ params }: Props) {
 
         <div className="mx-auto max-w-6xl px-6 pb-24">
           {featured && (
-            <section className="grid gap-10 border-t border-white/15 pt-10 lg:grid-cols-3" aria-label={"Featured " + entry.domain + " notes"}>
-              <Link href={featured.href} className="group block focus-visible:outline-2 focus-visible:outline-sky-300 lg:col-span-2">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-sky-300">{eyebrowFor(featured)}</p>
-                <h2 className="mt-3 font-serif text-[34px] leading-tight text-white group-hover:text-sky-200 sm:text-[44px]">{featured.name}</h2>
-                <p className="mt-4 max-w-2xl text-[16px] leading-relaxed text-neutral-300">{featured.summary}</p>
-                {featured.dataset && <p className="mt-3 text-[13px] text-neutral-400">{featured.dataset}</p>}
+            <section className="grid gap-10 border-t border-border pt-10 lg:grid-cols-3" aria-label={"Featured " + entry.domain + " notes"}>
+              <Link href={featured.href} className="group block focus-visible:outline-2 focus-visible:outline-accent lg:col-span-2">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">{eyebrowFor(featured)}</p>
+                <h2 className="mt-3 font-serif text-[34px] leading-tight text-foreground group-hover:text-accent sm:text-[44px]">{featured.name}</h2>
+                <p className="mt-4 max-w-2xl text-[16px] leading-relaxed text-muted">{featured.summary}</p>
+                {featured.dataset && <p className="mt-3 text-[13px] text-muted">{featured.dataset}</p>}
                 <div className="mt-5 flex flex-wrap gap-1.5">
                   {featured.tags.slice(0, 4).map((tag) => (
-                    <span key={tag} className="rounded-full border border-white/20 px-2.5 py-0.5 text-[11px] font-medium text-neutral-300">{tag}</span>
+                    <span key={tag} className="rounded-full border border-border px-2.5 py-0.5 text-[11px] font-medium text-muted">{tag}</span>
                   ))}
                 </div>
-                <span className="mt-6 inline-flex items-center gap-1 text-[14px] font-medium text-sky-300">
+                <span className="mt-6 inline-flex items-center gap-1 text-[14px] font-medium text-accent">
                   Read the note <span aria-hidden>→</span>
                 </span>
               </Link>
 
               <div className="flex flex-col">
                 {[second, third].filter(Boolean).map((work) => (
-                  <Link key={work.slug} href={work.href} className="group block border-t border-white/15 py-6 first:border-t-0 first:pt-0 focus-visible:outline-2 focus-visible:outline-sky-300">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-sky-300">{eyebrowFor(work)}</p>
-                    <h3 className="mt-2 font-serif text-[24px] leading-snug text-white group-hover:text-sky-200">{work.name}</h3>
-                    <p className="mt-3 line-clamp-4 text-[14px] leading-relaxed text-neutral-400">{work.summary}</p>
+                  <Link key={work.slug} href={work.href} className="group block border-t border-border py-6 first:border-t-0 first:pt-0 focus-visible:outline-2 focus-visible:outline-accent">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">{eyebrowFor(work)}</p>
+                    <h3 className="mt-2 font-serif text-[24px] leading-snug text-foreground group-hover:text-accent">{work.name}</h3>
+                    <p className="mt-3 line-clamp-4 text-[14px] leading-relaxed text-muted">{work.summary}</p>
                   </Link>
                 ))}
               </div>
             </section>
           )}
 
-          <section className="mt-12 grid gap-6 border border-white/15 bg-white/[0.04] p-6 sm:p-7 lg:grid-cols-[1.3fr_1fr] lg:items-center" aria-label={"Follow new " + entry.domain + " notes"}>
+          <section className="mt-12 grid gap-6 border border-border bg-surface p-6 sm:p-7 lg:grid-cols-[1.3fr_1fr] lg:items-center" aria-label={"Follow new " + entry.domain + " notes"}>
             <div>
-              <h2 className="font-serif text-[24px] text-white">Follow new {entry.domain} findings</h2>
-              <p className="mt-2 max-w-xl text-[14px] leading-relaxed text-neutral-400">
+              <h2 className="font-serif text-[24px] text-foreground">Follow new {entry.domain} findings</h2>
+              <p className="mt-2 max-w-xl text-[14px] leading-relaxed text-muted">
                 New notes are added to the RSS feed when published. Search covers titles, summaries,
                 and tags across the archive when you need one specific measure.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3 lg:justify-end">
-              <a href="/feed.xml" className="inline-flex min-h-11 items-center rounded-md bg-sky-300 px-5 py-2.5 text-[14px] font-semibold text-neutral-950 transition-opacity hover:opacity-90">RSS feed</a>
-              <Link href="/methodology" className="inline-flex min-h-11 items-center px-1 text-[14px] font-medium text-sky-300 hover:underline">How notes are checked</Link>
+              <a href="/feed.xml" className="inline-flex min-h-11 items-center rounded-md bg-accent px-5 py-2.5 text-[14px] font-semibold text-accent-contrast transition-opacity hover:opacity-90">RSS feed</a>
+              <Link href="/methodology" className="inline-flex min-h-11 items-center px-1 text-[14px] font-medium text-accent hover:underline">How notes are checked</Link>
             </div>
           </section>
 
           <div className="mt-14 grid gap-10 lg:grid-cols-[1fr_320px]">
             <section aria-label={"All " + entry.domain + " notes"}>
-              <h2 className="text-[26px] font-bold tracking-tight text-white">All {entry.domain} notes</h2>
-              <p className="mt-2 text-[13.5px] text-neutral-400">
+              <h2 className="text-[26px] font-bold tracking-tight text-foreground">All {entry.domain} notes</h2>
+              <p className="mt-2 text-[13.5px] text-muted">
                 Showing all {items.length} notes. Ordered by a stable seeded shuffle, the same order on every visit.
               </p>
 
               <div className="mt-4">
                 {listRows.map((work, i) => (
-                  <Link key={work.slug} href={work.href} className="group flex items-start gap-5 border-t border-white/15 py-6 focus-visible:outline-2 focus-visible:outline-sky-300">
-                    <span aria-hidden className="hidden w-10 shrink-0 pt-1 font-serif text-[20px] text-neutral-500 sm:block">{String(i + 4).padStart(2, "0")}</span>
+                  <Link key={work.slug} href={work.href} className="group flex items-start gap-5 border-t border-border py-6 focus-visible:outline-2 focus-visible:outline-accent">
+                    <span aria-hidden className="hidden w-10 shrink-0 pt-1 font-serif text-[20px] text-muted sm:block">{String(i + 4).padStart(2, "0")}</span>
                     <span className="min-w-0">
-                      <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-sky-300">{eyebrowFor(work)}</span>
-                      <span className="mt-2 block font-serif text-[25px] leading-snug text-white group-hover:text-sky-200">{work.name}</span>
-                      <span className="mt-2 line-clamp-2 block max-w-3xl text-[14.5px] leading-relaxed text-neutral-400">{work.summary}</span>
-                      <span className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-neutral-500">
+                      <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">{eyebrowFor(work)}</span>
+                      <span className="mt-2 block font-serif text-[25px] leading-snug text-foreground group-hover:text-accent">{work.name}</span>
+                      <span className="mt-2 line-clamp-2 block max-w-3xl text-[14.5px] leading-relaxed text-muted">{work.summary}</span>
+                      <span className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-muted">
                         {work.dataset && <span>{work.dataset}</span>}
                         {work.tags.slice(0, 3).map((tag) => <span key={tag}>{tag}</span>)}
                       </span>
@@ -292,17 +292,17 @@ export default async function DataStoryCategoryPage({ params }: Props) {
 
               {archiveRest.length > 0 && (
                 <>
-                  <h3 className="mt-12 font-serif text-[22px] text-white">The full {entry.domain} archive</h3>
-                  <p className="mt-2 text-[13px] text-neutral-400">Every remaining note in this topic, in the same stable order.</p>
+                  <h3 className="mt-12 font-serif text-[22px] text-foreground">The full {entry.domain} archive</h3>
+                  <p className="mt-2 text-[13px] text-muted">Every remaining note in this topic, in the same stable order.</p>
                   <div className="mt-6 grid gap-4 sm:grid-cols-2">
                     {archiveRest.map((work) => (
-                      <Link key={work.slug} href={work.href} className="group block h-full border border-white/15 bg-white/[0.03] p-5 transition-colors hover:border-sky-300/50 focus-visible:outline-2 focus-visible:outline-sky-300">
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-sky-300">{eyebrowFor(work)}</p>
-                        <h4 className="mt-2 font-serif text-[19px] leading-snug text-white group-hover:text-sky-200">{work.name}</h4>
-                        <p className="mt-2 line-clamp-3 text-[13px] leading-relaxed text-neutral-400">{work.summary}</p>
+                      <Link key={work.slug} href={work.href} className="group block h-full border border-border bg-surface p-5 transition-colors hover:border-accent/50 focus-visible:outline-2 focus-visible:outline-accent">
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">{eyebrowFor(work)}</p>
+                        <h4 className="mt-2 font-serif text-[19px] leading-snug text-foreground group-hover:text-accent">{work.name}</h4>
+                        <p className="mt-2 line-clamp-3 text-[13px] leading-relaxed text-muted">{work.summary}</p>
                         <div className="mt-4 flex flex-wrap gap-1.5">
                           {work.tags.slice(0, 3).map((tag) => (
-                            <span key={tag} className="rounded-full border border-white/20 px-2 py-0.5 text-[10.5px] font-medium text-neutral-300">{tag}</span>
+                            <span key={tag} className="rounded-full border border-border px-2 py-0.5 text-[10.5px] font-medium text-muted">{tag}</span>
                           ))}
                         </div>
                       </Link>
@@ -313,18 +313,18 @@ export default async function DataStoryCategoryPage({ params }: Props) {
             </section>
 
             <aside aria-label={"Refine " + entry.domain} className="lg:sticky lg:top-24 lg:self-start">
-              <div className="border border-white/15 bg-white/[0.03] p-5">
-                <h2 className="bg-white/[0.06] px-3 py-2 text-[12px] font-semibold uppercase tracking-[0.16em] text-white">Refine your selection</h2>
+              <div className="border border-border bg-surface p-5">
+                <h2 className="bg-surface px-3 py-2 text-[12px] font-semibold uppercase tracking-[0.16em] text-foreground">Refine your selection</h2>
 
                 {buckets.length > 0 && (
                   <div className="mt-5">
-                    <h3 className="text-[12px] font-semibold uppercase tracking-[0.14em] text-neutral-300">Subtopics</h3>
+                    <h3 className="text-[12px] font-semibold uppercase tracking-[0.14em] text-muted">Subtopics</h3>
                     <ul className="mt-3 space-y-1">
                       {buckets.map((bucket) => (
                         <li key={bucket.label}>
-                          <Link href={"/search?q=" + encodeURIComponent(bucket.keywords[0])} className="flex min-h-11 items-center justify-between gap-3 py-1 text-[14px] text-neutral-200 hover:text-sky-200 hover:underline">
+                          <Link href={"/search?q=" + encodeURIComponent(bucket.keywords[0])} className="flex min-h-11 items-center justify-between gap-3 py-1 text-[14px] text-foreground hover:text-accent hover:underline">
                             <span>{bucket.label}</span>
-                            <span className="text-[12px] text-neutral-500">({bucket.count})</span>
+                            <span className="text-[12px] text-muted">({bucket.count})</span>
                           </Link>
                         </li>
                       ))}
@@ -333,14 +333,14 @@ export default async function DataStoryCategoryPage({ params }: Props) {
                 )}
 
                 {topTags.length > 0 && (
-                  <div className="mt-6 border-t border-white/15 pt-5">
-                    <h3 className="text-[12px] font-semibold uppercase tracking-[0.14em] text-neutral-300">Sources and tags</h3>
+                  <div className="mt-6 border-t border-border pt-5">
+                    <h3 className="text-[12px] font-semibold uppercase tracking-[0.14em] text-muted">Sources and tags</h3>
                     <ul className="mt-3 space-y-1">
                       {topTags.map(([tag, count]) => (
                         <li key={tag}>
-                          <Link href={"/search?q=" + encodeURIComponent(tag)} className="flex min-h-11 items-center justify-between gap-3 py-1 text-[14px] text-neutral-200 hover:text-sky-200 hover:underline">
+                          <Link href={"/search?q=" + encodeURIComponent(tag)} className="flex min-h-11 items-center justify-between gap-3 py-1 text-[14px] text-foreground hover:text-accent hover:underline">
                             <span>{tag}</span>
-                            <span className="text-[12px] text-neutral-500">({count})</span>
+                            <span className="text-[12px] text-muted">({count})</span>
                           </Link>
                         </li>
                       ))}
@@ -348,8 +348,8 @@ export default async function DataStoryCategoryPage({ params }: Props) {
                   </div>
                 )}
 
-                <div className="mt-6 border-t border-white/15 pt-5">
-                  <h3 className="text-[12px] font-semibold uppercase tracking-[0.14em] text-neutral-300">Other topics</h3>
+                <div className="mt-6 border-t border-border pt-5">
+                  <h3 className="text-[12px] font-semibold uppercase tracking-[0.14em] text-muted">Other topics</h3>
                   <ul className="mt-3 space-y-1">
                     {categories.map((other) => (
                       <li key={other.slug}>
@@ -358,11 +358,11 @@ export default async function DataStoryCategoryPage({ params }: Props) {
                           aria-current={other.slug === entry.slug ? "page" : undefined}
                           className={
                             "flex min-h-11 items-center justify-between gap-3 py-1 text-[14px] hover:underline " +
-                            (other.slug === entry.slug ? "font-semibold text-sky-300" : "text-neutral-200 hover:text-sky-200")
+                            (other.slug === entry.slug ? "font-semibold text-accent" : "text-foreground hover:text-accent")
                           }
                         >
                           <span>{other.domain}</span>
-                          <span className="text-[12px] text-neutral-500">({other.items.length})</span>
+                          <span className="text-[12px] text-muted">({other.items.length})</span>
                         </Link>
                       </li>
                     ))}
@@ -370,7 +370,7 @@ export default async function DataStoryCategoryPage({ params }: Props) {
                 </div>
               </div>
 
-              <p className="mt-4 px-1 text-[12.5px] leading-relaxed text-neutral-500">
+              <p className="mt-4 px-1 text-[12.5px] leading-relaxed text-muted">
                 Subtopic and source counts are computed from the titles, summaries, and tags of the
                 notes in this topic. Selecting one opens the site search with that term.
               </p>
@@ -378,19 +378,19 @@ export default async function DataStoryCategoryPage({ params }: Props) {
           </div>
 
           {otherTopics.length > 0 && (
-            <section className="mt-16 border-t border-white/15 pt-10" aria-label="Other topics in the archive">
+            <section className="mt-16 border-t border-border pt-10" aria-label="Other topics in the archive">
               <div className="flex flex-wrap items-baseline justify-between gap-3">
-                <h2 className="font-serif text-[28px] text-white">Keep exploring</h2>
-                <Link href="/data-analytics/data-story" className="inline-flex min-h-11 items-center text-[13.5px] font-medium text-sky-300 hover:underline">
+                <h2 className="font-serif text-[28px] text-foreground">Keep exploring</h2>
+                <Link href="/data-analytics/data-story" className="inline-flex min-h-11 items-center text-[13.5px] font-medium text-accent hover:underline">
                   Full data story archive
                 </Link>
               </div>
               <div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {otherTopics.map((other) => (
-                  <Link key={other.slug} href={"/data-analytics/data-story/" + other.slug} className="group block h-full border-t-2 border-white/20 pt-4 focus-visible:outline-2 focus-visible:outline-sky-300">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-sky-300">Data notes topic</p>
-                    <h3 className="mt-2 font-serif text-[22px] text-white group-hover:text-sky-200">{other.domain}</h3>
-                    <p className="mt-2 text-[13px] text-neutral-400">{other.items.length} notes with named primary sources.</p>
+                  <Link key={other.slug} href={"/data-analytics/data-story/" + other.slug} className="group block h-full border-t-2 border-border pt-4 focus-visible:outline-2 focus-visible:outline-accent">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">Data notes topic</p>
+                    <h3 className="mt-2 font-serif text-[22px] text-foreground group-hover:text-accent">{other.domain}</h3>
+                    <p className="mt-2 text-[13px] text-muted">{other.items.length} notes with named primary sources.</p>
                   </Link>
                 ))}
               </div>
