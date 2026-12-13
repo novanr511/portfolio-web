@@ -1,15 +1,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ViewTransition } from "react";
-import { HomeMarquee } from "@/components/home-marquee";
 import { Reveal } from "@/components/reveal";
-import { ArticleCard } from "@/components/article-card";
-import { ProjectCard } from "@/components/project-card";
 import { categorySlug, getSortedArticles } from "@/lib/articles";
-import { projects } from "@/lib/projects";
 import { site } from "@/lib/site";
 import { allStories } from "@/lib/data-stories";
 import { storyThumbs } from "@/lib/story-thumbs";
+import { storyTopic } from "@/lib/data-story-curation";
+import { analyticsWork } from "@/lib/data-analytics";
 
 /** Article inventory is read from the filesystem at render time */
 export const instant = false;
@@ -37,12 +35,33 @@ function homeJsonLd() {
   };
 }
 
+function formatDate(value: string) {
+  return new Date(value).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+const latestNoteSlugs = [
+  "bls-data-scientists-pay-employment-may2025",
+  "census-btos-business-ai-use-2025-2026",
+  "nces-data-science-completions-2020-2025",
+  "google-trends-by-region-index-explained",
+];
+
 export default async function Home() {
   const articles = await getSortedArticles();
-  const latest = articles.slice(0, 3);
-  const featuredStory = allStories().find((s) => s.slug === "extreme-poverty-who-cut-it-fastest");
+  const heroArticle = articles[0];
+  const latestArticles = articles.slice(1, 6);
+  const stories = allStories();
+  const featuredStory = stories.find((s) => s.slug === "extreme-poverty-who-cut-it-fastest");
   const featuredStoryThumb = featuredStory ? storyThumbs[featuredStory.slug] : undefined;
-  const featured = projects.filter((p) => p.featured);
+  const latestNotes = latestNoteSlugs.flatMap((slug) => {
+    const work = analyticsWork.find((w) => w.slug === slug);
+    return work ? [work] : [];
+  });
+  const heroNote = analyticsWork.find((w) => w.slug === "nces-data-science-completions-2020-2025");
 
   const topicCounts = new Map<string, number>();
   for (const article of articles) {
@@ -55,7 +74,22 @@ export default async function Home() {
   const topics = [...topicCounts.entries()]
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .slice(0, 8)
-    .map(([tag]) => tag);
+    .map(([tag, count]) => ({ tag, count }));
+
+  const noteCount = analyticsWork.filter((w) => w.kind === "Data note").length;
+  const desks = ["Economy", "Health", "Energy", "Demography"]
+    .map((desk) => ({
+      desk,
+      items: stories.filter((s) => storyTopic(s) === desk).slice(0, 3),
+    }))
+    .filter((group) => group.items.length > 0);
+
+  const stats = [
+    { value: articles.length, label: "Articles", href: "/articles" },
+    { value: stories.length, label: "Data stories", href: "/data-analytics/data-story/stories" },
+    { value: noteCount, label: "Data notes", href: "/data-analytics/data-story" },
+    { value: topicCounts.size, label: "Article topics", href: "/topics" },
+  ];
 
   return (
     <ViewTransition
@@ -70,135 +104,221 @@ export default async function Home() {
         }}
       />
 
-      {/* Hero: identity statement, with a decorative marquee and a real portrait */}
-      <section className="home-hero" aria-labelledby="home-heading">
-        <div className="home-hero-stage">
-          <HomeMarquee name="Novandri" />
-
-          <div className="home-portrait">
-            <Image
-              src="/novandri-portrait.jpg"
-              alt="Portrait of Novandri"
-              width={500}
-              height={667}
-              fetchPriority="high"
-              loading="eager"
-              sizes="(max-width: 640px) 150px, 250px"
-            />
-          </div>
-
-          <div className="home-hero-copy">
-            <h1 id="home-heading">
-              Web developer. SEO specialist. Learning AI in public.
-            </h1>
-            <p>
-              {site.author.name}, based in {site.location}. Building with Next.js
-              and WordPress, going deep on data science and applied AI.
+      {/* Masthead hero: institutional front page, one featured finding flanked by two latest items */}
+      <section className="bg-neutral-950 text-neutral-50" aria-labelledby="home-heading">
+        <div className="mx-auto max-w-6xl px-6 pb-16 pt-10 sm:pb-20 sm:pt-12">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 border-b border-white/15 pb-5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-sky-300">
+              Independent data publication
+            </p>
+            <p className="text-[12px] text-neutral-400">
+              By {site.author.name}, Jakarta
+              {heroArticle ? ` · Latest update ${formatDate(heroArticle.date)}` : ""}
             </p>
           </div>
 
-          <div className="home-hero-bar">
-            <Link
-              href="/articles"
-              transitionTypes={["nav-forward"]}
-              className="primary"
-            >
-              Read the writing
-            </Link>
-            <Link href="/projects" transitionTypes={["nav-forward"]}>
-              See the work
-            </Link>
-            <Link href="/data-analytics/portfolio" transitionTypes={["nav-forward"]}>
-              Analyst portfolio
-            </Link>
+          <div className="mt-10 max-w-3xl">
+            <h1 id="home-heading" className="font-serif text-[42px] leading-[1.05] sm:text-[60px]">
+              Findings first. Sources attached.
+            </h1>
+            <p className="mt-5 max-w-2xl text-[16px] leading-relaxed text-neutral-300 sm:text-[18px]">
+              Articles, data notes, and data stories built from named primary sources, with the
+              period, unit, formula, and limits stated on the page so every number can be checked.
+            </p>
+            <div className="mt-7 flex flex-wrap items-center gap-3">
+              <form action="/search" method="get" className="flex min-w-0 flex-1 items-center gap-2 sm:max-w-sm" role="search">
+                <label className="sr-only" htmlFor="home-search">Search articles, stories, and notes</label>
+                <input
+                  id="home-search"
+                  name="q"
+                  type="search"
+                  placeholder="Search this publication..."
+                  className="h-11 min-w-0 flex-1 rounded-full border border-white/20 bg-white px-4 text-[14px] text-neutral-900 placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-sky-300"
+                />
+                <button type="submit" className="inline-flex h-11 items-center rounded-full bg-sky-300 px-5 text-[14px] font-semibold text-neutral-950 transition-opacity hover:opacity-90">
+                  Search
+                </button>
+              </form>
+              <Link href="/methodology" transitionTypes={["nav-forward"]} className="inline-flex min-h-11 items-center text-[14px] font-medium text-neutral-200 underline-offset-4 hover:text-white hover:underline">
+                How the numbers are checked
+              </Link>
+            </div>
+          </div>
+
+          <div className="mt-12 grid gap-5 lg:grid-cols-3">
+            {heroNote && (
+              <Reveal>
+                <Link href={heroNote.href} transitionTypes={["nav-forward"]} className="group block h-full rounded-none border-t-2 border-white/25 bg-white/[0.04] p-5 transition-colors hover:bg-white/[0.08] focus-visible:outline-2 focus-visible:outline-sky-300">
+                  <Image src={`/images/data-notes/${heroNote.slug}-thumb.webp`} alt="Illustration of graduates in gowns holding blank diploma scrolls walking down university steps outside a classical university building with abstract chart shapes in the windows." width={800} height={450} sizes="(max-width: 1024px) 100vw, 360px" className="aspect-[16/9] w-full object-cover" />
+                  <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-sky-300">
+                    Data note | {heroNote.domain ?? heroNote.year}
+                  </p>
+                  <h2 className="mt-2 font-serif text-[22px] leading-snug group-hover:text-sky-200">{heroNote.name}</h2>
+                  <p className="mt-2 line-clamp-3 text-[13.5px] leading-relaxed text-neutral-300">{heroNote.summary}</p>
+                </Link>
+              </Reveal>
+            )}
+
+            {featuredStory && featuredStoryThumb && (
+              <Reveal delay={90}>
+                <Link href={`/data-analytics/data-story/${featuredStory.slug}`} transitionTypes={["nav-forward"]} className="group block h-full border-t-2 border-sky-300 bg-white/[0.06] p-5 transition-colors hover:bg-white/[0.1] focus-visible:outline-2 focus-visible:outline-sky-300">
+                  <Image src={featuredStoryThumb.src} alt={featuredStoryThumb.alt} width={800} height={450} sizes="(max-width: 1024px) 100vw, 360px" className="aspect-[16/9] w-full object-cover" fetchPriority="high" />
+                  <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-sky-300">
+                    Data story | {featuredStory.eyebrow}
+                  </p>
+                  <h2 className="mt-2 font-serif text-[27px] leading-tight group-hover:text-sky-200">{featuredStory.h1}</h2>
+                  <p className="mt-2 line-clamp-3 text-[14px] leading-relaxed text-neutral-300">{featuredStory.description}</p>
+                </Link>
+              </Reveal>
+            )}
+
+            {heroArticle && (
+              <Reveal delay={180}>
+                <Link href={`/articles/${heroArticle.slug}`} transitionTypes={["nav-forward"]} className="group block h-full rounded-none border-t-2 border-white/25 bg-white/[0.04] p-5 transition-colors hover:bg-white/[0.08] focus-visible:outline-2 focus-visible:outline-sky-300">
+                  {heroArticle.image && (
+                    <Image src={heroArticle.image} alt={heroArticle.imageAlt ?? ""} width={800} height={450} sizes="(max-width: 1024px) 100vw, 360px" className="aspect-[16/9] w-full object-cover" />
+                  )}
+                  <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-sky-300">
+                    Article | {formatDate(heroArticle.date)}
+                  </p>
+                  <h2 className="mt-2 font-serif text-[22px] leading-snug group-hover:text-sky-200">{heroArticle.title}</h2>
+                  <p className="mt-2 line-clamp-3 text-[13.5px] leading-relaxed text-neutral-300">{heroArticle.description}</p>
+                </Link>
+              </Reveal>
+            )}
           </div>
         </div>
       </section>
 
-      {/* Latest findings: research front page mosaic */}
-      <section className="border-b border-border" aria-labelledby="latest-findings-heading">
-        <div className="mx-auto max-w-6xl px-6 py-16 sm:py-20">
-          <Reveal>
-            <p className="text-[12px] font-semibold uppercase tracking-[0.18em] text-accent">
-              Research front page
-            </p>
-            <h2 id="latest-findings-heading" className="mt-4 text-[30px] sm:text-[40px]">
-              Latest findings
-            </h2>
-          </Reveal>
-          <div className="mt-10 grid gap-5 md:grid-cols-3">
-            {latest[0] && (
-              <Reveal>
-                <Link href={`/articles/${latest[0].slug}`} className="group block h-full rounded-2xl border border-border bg-surface p-5 transition-colors hover:border-accent/40 focus-visible:outline-2 focus-visible:outline-accent">
-                  {latest[0].image && (
-                    <Image src={latest[0].image} alt={latest[0].imageAlt ?? ""} width={800} height={450} sizes="(max-width: 768px) 100vw, 400px" className="aspect-[16/9] w-full rounded-lg object-cover" />
-                  )}
-                  <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">
-                    Article | {new Date(latest[0].date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
-                  </p>
-                  <h3 className="mt-2 text-[21px] font-semibold leading-snug group-hover:text-accent">{latest[0].title}</h3>
-                  <p className="mt-2 line-clamp-3 text-[14px] leading-relaxed text-muted">{latest[0].description}</p>
-                </Link>
-              </Reveal>
-            )}
-            {featuredStory && featuredStoryThumb && (
-              <Reveal delay={90}>
-                <Link href={`/data-analytics/data-story/${featuredStory.slug}`} className="group block h-full rounded-2xl border border-border bg-surface p-5 transition-colors hover:border-accent/40 focus-visible:outline-2 focus-visible:outline-accent">
-                  <Image src={featuredStoryThumb.src} alt={featuredStoryThumb.alt} width={800} height={450} sizes="(max-width: 768px) 100vw, 400px" className="aspect-[16/9] w-full rounded-lg object-cover" />
-                  <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">
-                    Data story | {featuredStory.eyebrow}
-                  </p>
-                  <h3 className="mt-2 text-[21px] font-semibold leading-snug group-hover:text-accent">{featuredStory.title}</h3>
-                  <p className="mt-2 line-clamp-3 text-[14px] leading-relaxed text-muted">{featuredStory.description}</p>
-                </Link>
-              </Reveal>
-            )}
-            <Reveal delay={180}>
-              <Link href="/data-analytics/notes/bls-data-scientists-pay-employment-may2025" className="group block h-full rounded-2xl border border-border bg-surface p-5 transition-colors hover:border-accent/40 focus-visible:outline-2 focus-visible:outline-accent">
-                <Image src="/images/data-notes/bls-data-scientists-pay-employment-may2025-thumb.webp" alt="Illustration of a data scientist at an office desk with a laptop showing abstract bar shapes, colleagues collaborating around a table with plain document shapes." width={800} height={450} sizes="(max-width: 768px) 100vw, 400px" className="aspect-[16/9] w-full rounded-lg object-cover" />
-                <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">
-                  Data note | Dec 13, 2026
-                </p>
-                <h3 className="mt-2 text-[21px] font-semibold leading-snug group-hover:text-accent">Data Scientist Pay and Jobs, May 2025</h3>
-                <p className="mt-2 line-clamp-3 text-[14px] leading-relaxed text-muted">BLS median pay of $120,230 across the full wage distribution, with same-source occupation comparisons and separately sourced growth projections.</p>
+      {/* Topic strip: most covered article topics, counted live from the archive */}
+      {topics.length > 0 && (
+        <section className="border-b border-border" aria-label="Explore by topic">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-baseline gap-x-3 gap-y-2 px-6 py-5">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Explore by topic</span>
+            {topics.map(({ tag, count }) => (
+              <Link key={tag} href={`/articles/category/${categorySlug(tag)}`} transitionTypes={["nav-forward"]} className="inline-flex min-h-11 items-baseline gap-1.5 py-1 text-[14px] font-medium text-foreground hover:text-accent hover:underline">
+                {tag}
+                <span className="text-[12px] font-normal text-muted">{count}</span>
               </Link>
-            </Reveal>
+            ))}
+            <Link href="/topics" transitionTypes={["nav-forward"]} className="ml-auto inline-flex min-h-11 items-center py-1 text-[13px] font-medium text-accent hover:underline">
+              All topics A to Z
+            </Link>
           </div>
+        </section>
+      )}
 
-          <div className="mt-12">
+      {/* Latest findings: newest articles as a news rail */}
+      <section className="border-b border-border" aria-labelledby="latest-heading">
+        <div className="mx-auto max-w-6xl px-6 py-14 sm:py-16">
+          <Reveal>
+            <div className="flex flex-wrap items-baseline justify-between gap-3">
+              <h2 id="latest-heading" className="font-serif text-[30px] sm:text-[36px]">Latest findings</h2>
+              <Link href="/articles" transitionTypes={["nav-forward"]} className="inline-flex min-h-11 items-center text-[13.5px] font-medium text-accent hover:underline">
+                All articles
+              </Link>
+            </div>
+          </Reveal>
+          <div className="mt-8 divide-y divide-border border-y border-border">
+            {latestArticles.map((article, i) => (
+              <Reveal key={article.slug} delay={i * 50}>
+                <Link href={`/articles/${article.slug}`} transitionTypes={["nav-forward"]} className="group flex items-start gap-5 py-5 focus-visible:outline-2 focus-visible:outline-accent">
+                  {article.image && (
+                    <span className="hidden shrink-0 sm:block">
+                      <Image src={article.image} alt={article.imageAlt ?? ""} width={320} height={180} sizes="160px" className="aspect-[16/9] w-40 object-cover" />
+                    </span>
+                  )}
+                  <span className="min-w-0">
+                    <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">
+                      Article | {formatDate(article.date)}
+                    </span>
+                    <span className="mt-1.5 block font-serif text-[21px] leading-snug group-hover:text-accent">{article.title}</span>
+                    <span className="mt-1.5 line-clamp-2 block max-w-3xl text-[14px] leading-relaxed text-muted">{article.description}</span>
+                    <span className="mt-2 block text-[12px] text-muted">{article.readingTime}</span>
+                  </span>
+                </Link>
+              </Reveal>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Data stories by desk */}
+      {desks.map(({ desk, items }) => (
+        <section key={desk} className="border-b border-border" aria-labelledby={`desk-${desk.toLowerCase()}-heading`}>
+          <div className="mx-auto max-w-6xl px-6 py-12">
             <Reveal>
-              <h3 className="text-[20px] font-semibold">Latest data notes</h3>
+              <div className="flex flex-wrap items-baseline justify-between gap-3">
+                <h2 id={`desk-${desk.toLowerCase()}-heading`} className="font-serif text-[26px] sm:text-[30px]">{desk}</h2>
+                <Link href="/data-analytics/data-story/stories" transitionTypes={["nav-forward"]} className="inline-flex min-h-11 items-center text-[13.5px] font-medium text-accent hover:underline">
+                  All data stories
+                </Link>
+              </div>
             </Reveal>
-            <div className="mt-5 grid gap-5 md:grid-cols-3">
-              {[
-                {
-                  href: "/data-analytics/notes/census-btos-business-ai-use-2025-2026",
-                  thumb: "/images/data-notes/census-btos-business-ai-use-2025-2026-thumb.webp",
-                  alt: "Illustration of small business owners working with friendly robot assistants at bakery, repair shop and clinic counters along a street.",
-                  title: "Businesses Using AI in the Last Two Weeks, 2025 to 2026",
-                  text: "Census BTOS biweekly series from 17.3 percent to 24.6 percent, with sector and firm size breakdowns.",
-                },
-                {
-                  href: "/data-analytics/notes/nces-data-science-completions-2020-2025",
-                  thumb: "/images/data-notes/nces-data-science-completions-2020-2025-thumb.webp",
-                  alt: "Illustration of graduates in gowns holding blank diploma scrolls walking down university steps outside a classical university building with abstract chart shapes in the windows.",
-                  title: "Data Science Degrees Conferred, 2019-20 to 2024-25",
-                  text: "IPEDS first-major awards under CIP 30.7001 by level, where master degrees are the majority in every year shown.",
-                },
-                {
-                  href: "/data-analytics/notes/google-trends-by-region-index-explained",
-                  thumb: "/images/data-notes/google-trends-by-region-index-explained-thumb.webp",
-                  alt: "Illustration of a stylized globe with glowing search magnifier pins of many sizes across continents and people looking up at them.",
-                  title: "Singapore 100, US 41: What Google Trends Country Scores Really Mean",
-                  text: "Why region scores are normalized indexes rather than search counts, from eight archived exports.",
-                },
-              ].map((note, i) => (
-                <Reveal key={note.href} delay={i * 90}>
-                  <Link href={note.href} className="group block h-full rounded-2xl border border-border bg-surface p-5 transition-colors hover:border-accent/40 focus-visible:outline-2 focus-visible:outline-accent">
-                    <Image src={note.thumb} alt={note.alt} width={800} height={450} sizes="(max-width: 768px) 100vw, 400px" className="aspect-[16/9] w-full rounded-lg object-cover" />
-                    <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">Data note | Dec 13, 2026</p>
-                    <h4 className="mt-2 text-[17px] font-semibold leading-snug group-hover:text-accent">{note.title}</h4>
-                    <p className="mt-2 line-clamp-3 text-[13.5px] leading-relaxed text-muted">{note.text}</p>
+            <div className="mt-7 grid gap-5 md:grid-cols-3">
+              {items.map((story, i) => {
+                const thumb = storyThumbs[story.slug];
+                return (
+                  <Reveal key={story.slug} delay={i * 80}>
+                    <Link href={`/data-analytics/data-story/${story.slug}`} transitionTypes={["nav-forward"]} className="group block h-full border-t-2 border-border bg-surface p-4 transition-colors hover:border-accent/50 focus-visible:outline-2 focus-visible:outline-accent">
+                      {thumb && <Image src={thumb.src} alt={thumb.alt} width={800} height={450} sizes="(max-width: 768px) 100vw, 360px" className="aspect-[16/9] w-full object-cover" loading="lazy" />}
+                      <p className="mt-3.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">Data story | {desk}</p>
+                      <h3 className="mt-1.5 font-serif text-[19px] leading-snug group-hover:text-accent">{story.title}</h3>
+                      <p className="mt-1.5 line-clamp-2 text-[13.5px] leading-relaxed text-muted">{story.description}</p>
+                    </Link>
+                  </Reveal>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      ))}
+
+      {/* Latest data notes */}
+      <section className="border-b border-border" aria-labelledby="notes-heading">
+        <div className="mx-auto max-w-6xl px-6 py-14 sm:py-16">
+          <Reveal>
+            <div className="flex flex-wrap items-baseline justify-between gap-3">
+              <h2 id="notes-heading" className="font-serif text-[30px] sm:text-[36px]">Latest data notes</h2>
+              <Link href="/data-analytics/data-story" transitionTypes={["nav-forward"]} className="inline-flex min-h-11 items-center text-[13.5px] font-medium text-accent hover:underline">
+                Data note archive
+              </Link>
+            </div>
+          </Reveal>
+          <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {latestNotes.map((note, i) => (
+              <Reveal key={note.slug} delay={i * 70}>
+                <Link href={note.href} transitionTypes={["nav-forward"]} className="group block h-full border-t-2 border-border bg-surface p-4 transition-colors hover:border-accent/50 focus-visible:outline-2 focus-visible:outline-accent">
+                  <Image src={`/images/data-notes/${note.slug}-thumb.webp`} alt="" width={800} height={450} sizes="(max-width: 1024px) 50vw, 280px" className="aspect-[16/9] w-full object-cover" loading="lazy" />
+                  <p className="mt-3.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">Data note | {note.domain ?? note.year}</p>
+                  <h3 className="mt-1.5 font-serif text-[18px] leading-snug group-hover:text-accent">{note.name}</h3>
+                  <p className="mt-1.5 line-clamp-3 text-[13px] leading-relaxed text-muted">{note.summary}</p>
+                </Link>
+              </Reveal>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Data library: live archive counts and utility links */}
+      <section className="border-b border-border bg-surface/60" aria-labelledby="library-heading">
+        <div className="mx-auto max-w-6xl px-6 py-14 sm:py-16">
+          <div className="grid gap-10 lg:grid-cols-[1fr_1.4fr] lg:items-start">
+            <Reveal>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent">Data library</p>
+              <h2 id="library-heading" className="mt-3 font-serif text-[30px] leading-tight sm:text-[36px]">One archive, counted live</h2>
+              <p className="mt-4 max-w-md text-[14.5px] leading-relaxed text-muted">
+                Counts below are computed from the published archive at render time. Registered
+                datasets can be downloaded from the <Link href="/data" transitionTypes={["nav-forward"]} className="font-medium text-accent hover:underline">data library</Link> so
+                derived values in the notes can be recomputed.
+              </p>
+            </Reveal>
+            <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-4">
+              {stats.map((stat, i) => (
+                <Reveal key={stat.label} delay={i * 60}>
+                  <Link href={stat.href} transitionTypes={["nav-forward"]} className="block h-full bg-background p-5 transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent">
+                    <span className="block font-serif text-[34px] leading-none">{stat.value}</span>
+                    <span className="mt-2 block text-[12px] font-medium uppercase tracking-[0.12em] text-muted">{stat.label}</span>
                   </Link>
                 </Reveal>
               ))}
@@ -207,159 +327,69 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* Statement: only facts already in site config */}
-      <section className="home-statement border-b border-border">
-        <div className="mx-auto max-w-5xl px-6 py-20 sm:py-24">
+      {/* Method band: how every number can be checked */}
+      <section className="border-b border-border" aria-labelledby="method-heading">
+        <div className="mx-auto max-w-6xl px-6 py-14 sm:py-16">
           <Reveal>
-            <p className="text-[12px] font-semibold uppercase tracking-[0.18em] text-accent">
-              01 / Position
-            </p>
-          </Reveal>
-          <Reveal delay={80}>
-            <h2 className="mt-6 max-w-3xl text-[32px] sm:text-[44px]">
-              Practical web work, now with machine learning underneath.
-            </h2>
-          </Reveal>
-          <Reveal delay={140}>
-            <p className="mt-6 max-w-2xl text-[16px] leading-relaxed text-muted sm:text-[18px]">
-              {site.description}
-            </p>
-          </Reveal>
-          <Reveal delay={200}>
-            <Link
-              href="/data-analytics"
-              transitionTypes={["nav-forward"]}
-              className="mt-7 inline-flex min-h-11 items-center text-[14px] font-medium text-accent transition-opacity hover:opacity-70"
-            >
-              See the data analytics work
-            </Link>
-          </Reveal>
-        </div>
-      </section>
-
-      {/* Work: real featured projects */}
-      {featured.length > 0 && (
-        <section className="home-work border-b border-border">
-          <div className="mx-auto max-w-5xl px-6 py-20 sm:py-24">
-            <Reveal>
-              <p className="text-[12px] font-semibold uppercase tracking-[0.18em] text-accent">
-                02 / Work
-              </p>
-              <h2 className="mt-6 text-[32px] sm:text-[44px]">Selected project</h2>
-            </Reveal>
-            <div className="mt-10 grid gap-5 sm:grid-cols-2">
-              {featured.map((project, i) => (
-                <Reveal key={project.slug} delay={i * 90}>
-                  <ProjectCard project={project} />
-                </Reveal>
-              ))}
-            </div>
-            <Reveal>
-              <Link
-                href="/projects"
-                transitionTypes={["nav-forward"]}
-                className="mt-8 inline-flex min-h-11 items-center text-[14px] font-medium text-accent transition-opacity hover:opacity-70"
-              >
-                All projects
+            <div className="flex flex-wrap items-baseline justify-between gap-3">
+              <h2 id="method-heading" className="font-serif text-[30px] sm:text-[36px]">How every number can be checked</h2>
+              <Link href="/methodology" transitionTypes={["nav-forward"]} className="inline-flex min-h-11 items-center text-[13.5px] font-medium text-accent hover:underline">
+                Read the full method
               </Link>
-            </Reveal>
-          </div>
-        </section>
-      )}
-
-      {/* Focus band: real tags counted from the article bank, shown without numbers */}
-      {topics.length > 0 && (
-        <section className="home-focus py-20 sm:py-24">
-          <div className="mx-auto max-w-5xl px-6">
-            <Reveal>
-              <p className="text-[12px] font-semibold uppercase tracking-[0.18em]" style={{ color: "var(--band-acc)" }}>
-                03 / Focus
-              </p>
-              <h2 className="mt-6 text-[32px] sm:text-[44px]">
-                Topics I keep returning to.
-              </h2>
-              <p className="mt-4 max-w-2xl text-[15px] leading-relaxed opacity-80">
-                Drawn from the tags on the writing, not from a list of claimed skills.
-              </p>
-            </Reveal>
-            <Reveal delay={80}>
-              <ul className="mt-10 flex flex-wrap gap-2.5">
-                {topics.map((topic) => (
-                  <li key={topic}>
-                    <Link
-                      href={`/articles/category/${categorySlug(topic)}`}
-                      transitionTypes={["nav-forward"]}
-                      className="home-topic"
-                    >
-                      {topic}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </Reveal>
-          </div>
-        </section>
-      )}
-
-      {/* Writing: latest real articles */}
-      <section className="home-writing border-b border-border">
-        <div className="mx-auto max-w-5xl px-6 py-20 sm:py-24">
-          <Reveal>
-            <p className="text-[12px] font-semibold uppercase tracking-[0.18em] text-accent">
-              04 / Writing
-            </p>
-            <h2 className="mt-6 text-[32px] sm:text-[44px]">Latest writing</h2>
-            <p className="mt-4 text-[15px] text-muted">
-              Deep dives on AI, RAG, and agent engineering.
-            </p>
+            </div>
           </Reveal>
-          <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {latest.map((article, i) => (
-              <Reveal key={article.slug} delay={i * 90}>
-                <ArticleCard article={article} />
+          <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              { title: "Named source", text: "Each note and story names the primary file or API behind its numbers, with the retrieval date on the page." },
+              { title: "Period and unit", text: "Values keep the period and unit as published, so a rate is never quietly presented as a price level." },
+              { title: "Formula shown", text: "Derived values show the calculation next to the result, and registered datasets can be downloaded and recomputed." },
+              { title: "Limits stated", text: "Caveats, definitions, and questions the data cannot answer are part of the page, not footnotes after the claim." },
+            ].map((item, i) => (
+              <Reveal key={item.title} delay={i * 70}>
+                <div className="h-full border-t-2 border-border pt-4">
+                  <h3 className="text-[15px] font-semibold">{item.title}</h3>
+                  <p className="mt-2 text-[13.5px] leading-relaxed text-muted">{item.text}</p>
+                </div>
               </Reveal>
             ))}
           </div>
-          <Reveal>
-            <Link
-              href="/articles"
-              transitionTypes={["nav-forward"]}
-              className="mt-8 inline-flex min-h-11 items-center text-[14px] font-medium text-accent transition-opacity hover:opacity-70"
-            >
-              All articles
-            </Link>
-          </Reveal>
         </div>
       </section>
 
-      {/* Contact: real destinations only */}
-      <section className="home-contact">
-        <div className="mx-auto max-w-5xl px-6 py-20 sm:py-24">
+      {/* Follow: RSS is the honest subscription channel on this site */}
+      <section aria-labelledby="follow-heading">
+        <div className="mx-auto grid max-w-6xl gap-10 px-6 py-14 sm:py-16 lg:grid-cols-[1.3fr_1fr] lg:items-start">
           <Reveal>
-            <p className="text-[12px] font-semibold uppercase tracking-[0.18em] text-accent">
-              05 / Contact
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent">Stay current</p>
+            <h2 id="follow-heading" className="mt-3 font-serif text-[30px] leading-tight sm:text-[36px]">New findings, as they are published</h2>
+            <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-muted">
+              Articles, data notes, and data stories are added to the RSS feed when they are
+              published. There is no newsletter list on this site, so the feed is the direct way
+              to follow new work without an account.
             </p>
-            <h2 className="mt-6 text-[32px] sm:text-[52px]">Let&apos;s connect.</h2>
-            <p className="mt-5 max-w-xl text-[16px] leading-relaxed text-muted">
-              Good conversations about the web, SEO, or applied AI are welcome.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <a
-                href={site.social.linkedin}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-11 items-center rounded-full bg-accent px-6 py-3 text-[14px] font-medium text-accent-contrast transition-opacity hover:opacity-90"
-              >
-                LinkedIn
+            <div className="mt-6 flex flex-wrap gap-3">
+              <a href="/feed.xml" className="inline-flex min-h-11 items-center rounded-full bg-accent px-6 py-3 text-[14px] font-medium text-accent-contrast transition-opacity hover:opacity-90">
+                RSS feed
               </a>
-              <a
-                href={site.social.github}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-11 items-center rounded-full border border-border px-6 py-3 text-[14px] font-medium text-foreground transition-colors hover:border-accent/40"
-              >
-                GitHub
-              </a>
+              <Link href="/topics" transitionTypes={["nav-forward"]} className="inline-flex min-h-11 items-center rounded-full border border-border px-6 py-3 text-[14px] font-medium transition-colors hover:border-accent/40">
+                Browse topics A to Z
+              </Link>
+            </div>
+          </Reveal>
+          <Reveal delay={100}>
+            <div className="rounded-2xl border border-border bg-surface/60 p-6">
+              <h3 className="font-serif text-[20px]">About this publication</h3>
+              <p className="mt-3 text-[14px] leading-relaxed text-muted">
+                Written and built by {site.author.name} in {site.location}. The analyst portfolio
+                cases and web projects live under Projects; this front page collects the published
+                findings first.
+              </p>
+              <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-[13.5px]">
+                <Link href="/about" transitionTypes={["nav-forward"]} className="inline-flex min-h-11 items-center font-medium text-accent hover:underline">About</Link>
+                <Link href="/data-analytics/portfolio" transitionTypes={["nav-forward"]} className="inline-flex min-h-11 items-center font-medium text-accent hover:underline">Analyst portfolio</Link>
+                <a href={site.social.linkedin} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center font-medium text-accent hover:underline">LinkedIn</a>
+                <a href={site.social.github} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center font-medium text-accent hover:underline">GitHub</a>
+              </div>
             </div>
           </Reveal>
         </div>
