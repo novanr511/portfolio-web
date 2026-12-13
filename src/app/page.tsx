@@ -8,6 +8,8 @@ import { allStories } from "@/lib/data-stories";
 import { storyThumbs } from "@/lib/story-thumbs";
 import { storyTopic } from "@/lib/data-story-curation";
 import { analyticsWork } from "@/lib/data-analytics";
+import { existsSync } from "fs";
+import { join } from "path";
 
 /** Article inventory is read from the filesystem at render time */
 export const instant = false;
@@ -43,13 +45,6 @@ function formatDate(value: string) {
   });
 }
 
-const latestNoteSlugs = [
-  "bls-data-scientists-pay-employment-may2025",
-  "census-btos-business-ai-use-2025-2026",
-  "nces-data-science-completions-2020-2025",
-  "google-trends-by-region-index-explained",
-];
-
 export default async function Home() {
   const articles = await getSortedArticles();
   const heroArticle = articles[0];
@@ -57,11 +52,17 @@ export default async function Home() {
   const stories = allStories();
   const featuredStory = stories.find((s) => s.slug === "extreme-poverty-who-cut-it-fastest");
   const featuredStoryThumb = featuredStory ? storyThumbs[featuredStory.slug] : undefined;
-  const latestNotes = latestNoteSlugs.flatMap((slug) => {
-    const work = analyticsWork.find((w) => w.slug === slug);
-    return work ? [work] : [];
-  });
-  const heroNote = analyticsWork.find((w) => w.slug === "nces-data-science-completions-2020-2025");
+  // The notes rail rolls automatically: a data note enters it when its scene
+  // thumbnail exists in public/images/data-notes. The last four matching
+  // registry entries are shown, so a newly published note with a thumbnail
+  // replaces the oldest one in the rail without editing this file.
+  const thumbNotes = analyticsWork.filter(
+    (w) =>
+      w.kind === "Data note" &&
+      existsSync(join(process.cwd(), "public", "images", "data-notes", `${w.slug}-thumb.webp`))
+  );
+  const latestNotes = thumbNotes.slice(-4);
+  const heroNote = latestNotes[2] ?? latestNotes[0];
 
   const topicCounts = new Map<string, number>();
   for (const article of articles) {
@@ -80,7 +81,7 @@ export default async function Home() {
   const desks = ["Economy", "Health", "Energy", "Demography"]
     .map((desk) => ({
       desk,
-      items: stories.filter((s) => storyTopic(s) === desk).slice(0, 3),
+      items: stories.filter((s) => storyTopic(s) === desk).reverse().slice(0, 3),
     }))
     .filter((group) => group.items.length > 0);
 
