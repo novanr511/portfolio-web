@@ -441,6 +441,32 @@ export const analyticsWork: AnalyticsWork[] = [
     sourceUrl: "https://www.cdc.gov/nchs/data/databriefs/db508.pdf",
   },
   {
+    slug: "yrbs-persistent-sadness-hopelessness-2023",
+    name: "39.7% of US High School Students Felt Persistent Sadness or Hopelessness in 2023",
+    kind: "Data note",
+    domain: "Health & Wellness",
+    summary:
+      "CDC YRBS 2023 mental health indicators for US high school students with published confidence intervals: persistent sadness or hopelessness, poor mental health, and serious suicide consideration.",
+    tags: ["Data note", "Health & Wellness", "Primary source"],
+    href: "/data-analytics/notes/yrbs-persistent-sadness-hopelessness-2023",
+    year: "2026",
+    dataset: "High school student mental health indicators, YRBS 2023 (CDC MMWR)",
+    sourceUrl: "https://www.cdc.gov/mmwr/volumes/73/su/su7304a2.htm",
+  },
+  {
+    slug: "tweens-ai-chatbot-companion-use-2026",
+    name: "47% of Tweens Have Used an AI Chatbot or Companion",
+    kind: "Data note",
+    domain: "Education",
+    summary:
+      "Common Sense Census 2026: nearly half of tweens age 9 to 12 have ever used an AI chatbot or companion, within broader free-time AI use among youth and teens.",
+    tags: ["Data note", "Education", "Primary source"],
+    href: "/data-analytics/notes/tweens-ai-chatbot-companion-use-2026",
+    year: "2026",
+    dataset: "AI chatbot and companion use among tweens and teens, Common Sense Census 2026",
+    sourceUrl: "https://www.commonsensemedia.org/research/reports/ai-use-by-tweens-and-teens",
+  },
+  {
     slug: "census-btos-business-ai-use-2025-2026",
     name: "Businesses Using AI in the Last Two Weeks, 2025 to 2026: Census BTOS",
     kind: "Data note",
