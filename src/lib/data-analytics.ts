@@ -288,10 +288,10 @@ export const analyticsWork: AnalyticsWork[] = [
     slug: "oldest-and-youngest-world-leaders-2026",
     name: "The Oldest and Youngest World Leaders in December 2026",
     kind: "Data note",
-    domain: "Global",
+    domain: "World",
     summary:
       "Ages of current heads of state and government matched to birth dates, calculated at 14 Dec 2026, from the oldest at 93 to the youngest at 36, with the full matched ranking published as a download.",
-    tags: ["Data note", "Global", "Primary source"],
+    tags: ["Data note", "World", "Primary source"],
     href: "/data-analytics/notes/oldest-and-youngest-world-leaders-2026",
     year: "2026",
     dataset: "Current world leaders birth dates and ages at 14 Dec 2026, matched set (Wikipedia leaders list with Wikidata)",
