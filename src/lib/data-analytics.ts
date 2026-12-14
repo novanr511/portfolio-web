@@ -285,6 +285,19 @@ export const analyticsWork: AnalyticsWork[] = [
     sourceUrl: "https://date.nager.at/api/v3/availablecountries",
   },
   {
+    slug: "oldest-and-youngest-world-leaders-2026",
+    name: "The Oldest and Youngest World Leaders in December 2026",
+    kind: "Data note",
+    domain: "Global",
+    summary:
+      "Ages of current heads of state and government matched to birth dates, calculated at 14 Dec 2026, from the oldest at 93 to the youngest at 36, with the full matched ranking published as a download.",
+    tags: ["Data note", "Global", "Primary source"],
+    href: "/data-analytics/notes/oldest-and-youngest-world-leaders-2026",
+    year: "2026",
+    dataset: "Current world leaders birth dates and ages at 14 Dec 2026, matched set (Wikipedia leaders list with Wikidata)",
+    sourceUrl: "https://en.wikipedia.org/wiki/List_of_current_state_leaders",
+  },
+  {
     slug: "census-btos-business-ai-use-2025-2026",
     name: "Businesses Using AI in the Last Two Weeks, 2025 to 2026: Census BTOS",
     kind: "Data note",
