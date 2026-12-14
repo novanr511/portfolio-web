@@ -350,6 +350,32 @@ export const analyticsWork: AnalyticsWork[] = [
     sourceUrl: "https://ourworldindata.org/grapher/oil-production-by-country.csv",
   },
   {
+    slug: "dietary-supplement-use-adults-2017-2020",
+    name: "58.5% of US Adults Used a Dietary Supplement in the Past 30 Days",
+    kind: "Data note",
+    domain: "Health & Wellness",
+    summary:
+      "NHANES 2017 to March 2020 past-30-day dietary supplement use for US adults and children by sex and age, from NCHS NHSR No. 183, with vitamin D use shown separately.",
+    tags: ["Data note", "Health & Wellness", "Primary source"],
+    href: "/data-analytics/notes/dietary-supplement-use-adults-2017-2020",
+    year: "2026",
+    dataset: "Dietary supplement use in past 30 days by sex and age, NHANES 2017-2020 (NCHS NHSR 183)",
+    sourceUrl: "https://www.cdc.gov/nchs/data/nhsr/nhsr183.pdf",
+  },
+  {
+    slug: "us-data-center-electricity-share-2023-2028",
+    name: "US Data Centers Electricity Share: 4.4% in 2023, 6.7% to 12% by 2028",
+    kind: "Data note",
+    domain: "Energy",
+    summary:
+      "DOE announcement of the 2024 LBNL report: data centers used about 4.4% of total US electricity in 2023, projected at 6.7% to 12% by 2028 as consumption doubles or triples.",
+    tags: ["Data note", "Energy", "Primary source"],
+    href: "/data-analytics/notes/us-data-center-electricity-share-2023-2028",
+    year: "2026",
+    dataset: "Data centers share of total US electricity, 2023 actual and 2028 projected range (DOE/LBNL)",
+    sourceUrl: "https://www.energy.gov/articles/doe-releases-new-report-evaluating-increase-electricity-demand-data-centers",
+  },
+  {
     slug: "census-btos-business-ai-use-2025-2026",
     name: "Businesses Using AI in the Last Two Weeks, 2025 to 2026: Census BTOS",
     kind: "Data note",
