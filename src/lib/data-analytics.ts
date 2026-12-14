@@ -337,6 +337,19 @@ export const analyticsWork: AnalyticsWork[] = [
     sourceUrl: "https://fred.stlouisfed.org/graph/fredgraph.csv?id=LNS12300012",
   },
   {
+    slug: "us-oil-production-consumption-2000-2025",
+    name: "US Oil Production Doubled While Consumption Flattened, 2000 to 2025",
+    kind: "Data note",
+    domain: "Energy",
+    summary:
+      "Energy Institute oil production and consumption for the United States in terawatt-hours, 2000 to 2025, with the production-consumption balance calculated per year.",
+    tags: ["Data note", "Energy", "Primary source"],
+    href: "/data-analytics/notes/us-oil-production-consumption-2000-2025",
+    year: "2026",
+    dataset: "US oil production and consumption, 2000 to 2025 (Energy Institute via OWID)",
+    sourceUrl: "https://ourworldindata.org/grapher/oil-production-by-country.csv",
+  },
+  {
     slug: "census-btos-business-ai-use-2025-2026",
     name: "Businesses Using AI in the Last Two Weeks, 2025 to 2026: Census BTOS",
     kind: "Data note",
