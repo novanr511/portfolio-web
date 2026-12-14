@@ -376,6 +376,32 @@ export const analyticsWork: AnalyticsWork[] = [
     sourceUrl: "https://www.energy.gov/articles/doe-releases-new-report-evaluating-increase-electricity-demand-data-centers",
   },
   {
+    slug: "rent-burden-by-state-2024",
+    name: "46.3% of US Renters Pay Over 30% of Income in Rent",
+    kind: "Data note",
+    domain: "Macroeconomics",
+    summary:
+      "ACS 2024 rent burden by state from table B25070: the share of renter households paying at least 30% of income in gross rent, national rate 46.3% with Puerto Rico highest at 63.3%.",
+    tags: ["Data note", "Macroeconomics", "Primary source"],
+    href: "/data-analytics/notes/rent-burden-by-state-2024",
+    year: "2026",
+    dataset: "Renters paying 30% or more of income by state, ACS 2024 (US Census Bureau)",
+    sourceUrl: "https://data.census.gov/table/ACSDT1Y2024.B25070",
+  },
+  {
+    slug: "teens-ai-use-schoolwork-2026",
+    name: "70% of Teens Use AI for Schoolwork, and Most Say It Offloads Thinking",
+    kind: "Data note",
+    domain: "Education",
+    summary:
+      "Common Sense survey reported August 2026: 70% of US teens use AI for schoolwork, 63% of AI users get answers from it, and only 27% had a teacher discuss safe AI use.",
+    tags: ["Data note", "Education", "Primary source"],
+    href: "/data-analytics/notes/teens-ai-use-schoolwork-2026",
+    year: "2026",
+    dataset: "Teen AI use for schoolwork, survey reported August 2026 (Common Sense Media)",
+    sourceUrl: "https://about.commonsensemedia.org/research/reports/teens-ai-era-schoolwork-and-skills-matter",
+  },
+  {
     slug: "census-btos-business-ai-use-2025-2026",
     name: "Businesses Using AI in the Last Two Weeks, 2025 to 2026: Census BTOS",
     kind: "Data note",
